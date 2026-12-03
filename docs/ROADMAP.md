@@ -12,9 +12,10 @@
 - [x] Compile patched MelonLoader + matching Il2CppInterop / Cpp2IL dependencies **locally** (successful Windows source build, 108 tests, Dec 3)
 - [x] Audit the managed staged binary inventory (**116/116 Windows tests and all expected 5 binaries / 4 NuGet packs verified**)
 - [x] Compile `MelonLoader.NativeHost.dll` locally; confirmed Windows run, Dec 3
-- [ ] Compile NativeAOT `version.dll`: fix missing Visual Studio MSVC linker (preflight + process-local vcvarsall activation added; Windows retest pending)
-- [ ] Audit native `version.dll` / NativeHost in an isolated workspace before any game test
-- [ ] Validate transitive dependency closure and native exports before **any** isolated game-copy test
+- [x] Compile NativeAOT `version.dll` on Windows with MSVC linker / Windows SDK (verified user log Dec 3)
+- [x] Audit native `version.dll` / NativeHost PE headers, hashes and manifest in isolated workspace (passed)
+- [ ] Check the 497 exported native function names against pinned upstream `Exports.def` (read-only audit added; Windows result pending)
+- [ ] Validate full managed/native dependency closure and actual proxy forwarding **before** any isolated game-copy test
 - [ ] Confirm Unity 6000.6.10f1 / metadata108 compatibility in a separate game test setup **without DS-InteropFix**
 - [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets
 - [ ] Capture rack mount candidates on both floors and DMZ

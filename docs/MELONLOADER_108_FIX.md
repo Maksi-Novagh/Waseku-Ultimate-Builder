@@ -1,6 +1,6 @@
 # MelonLoader 0.7.3 / Unity 6000.6.10f1 / metadata v108 compatibility research
 
-**2026-12-03: Windows source compilation SUCCESSFUL; runtime and game compatibility NOT YET VERIFIED.**
+**2026-12-03: Windows managed and NativeAOT source compilation SUCCESSFUL; real Data Center metadata v108 runtime NOT YET VERIFIED.**
 
 ## Exact Data Center problem
 
@@ -185,6 +185,28 @@ pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Build
 Si `Check` indique que le composant MSVC n'est pas installé, ouvrir **Visual Studio Installer → Modifier (sur l'installation Visual Studio 2026) → Développement Desktop en C++** et vérifier la présence des outils **MSVC x64/x86 et Windows 10/11 SDK**. Après installation, recommencer `-Mode Check` puis `-Mode Build`. L'ancienne compilation .NET/Cpp2IL est réutilisable ; ne réinstallez pas SDK 10 et ne supprimez pas les sources. `Build-Native.ps1` ne touche pas à la partie de jeu déjà installée.
 
 Ce fix n'est pas encore validé par un run Windows. L'audit natif continuera à afficher `NO_GO` pour toute installation dans Data Center tant que bootstrap, les exports proxy, les assemblies gérées et les tests runtime n'ont pas réussi.
+
+## NativeAOT bootstrap compiled; next: read-only export table verification (2026-12-03)
+
+Le journal Windows a confirmé `Build-Native.ps1 -Mode Check` **réussi** avec le compilateur/éditeur de liens MSVC x64 et le SDK Windows activés par `vcvarsall.bat`. Ensuite, `-Mode Build` a compilé `MelonLoader.NativeHost.dll` (`net6/win-x64`) et **`version.dll` en NativeAOT** (`net9/win-x64`) avec le SDK .NET 10.0.404. Les deux binaires natifs ont passé `audit_native.py`, y compris l'en-tête PE32+ x64, un répertoire d'exports non vide, le manifeste d'origine et l'absence de fichier `DS-InteropFix`. Le bootstrap `version.dll` pèse **11 059 200 octets**. Aucun fichier du jeu ni aucune sauvegarde n'ont été modifiés. Le journal ne comprend pas de nouveau décompte de tests Python : le dernier était **133/133 réussis**.
+
+Deux avertissements AOT restent ouverts : `IL3050` (`TomletMain.TomlStringFrom` marqué `RequiresDynamicCode`) et `IL3053` (analyse AOT de `Tomlet`). Ils peuvent perturber la sérialisation des paramètres au démarrage ; ne pas assimiler compilation réussie à runtime stable.
+
+### Contrôler les 497 noms d'exports sans recopier de fichiers
+
+La source **épinglée** MelonLoader v0.7.3 contient `MelonLoader.Bootstrap/Exports.def` à l'objet Git **`d4ca03b78e870523fdf1bc6b036bd639adedd80c`**, qui définit **497 exports publics**. L'ancien audit prouvait seulement qu'un *répertoire* d'exports existe ; il ne parcourait pas la table des noms. Le script `audit_bootstrap_exports.py` vérifie maintenant, de façon sûre, la définition Git épinglée, le décompte de 497, les RVA de sections PE32+ x64, les tables des noms et ordinaux, puis compare les noms réellement présents dans `native-candidate/version.dll` aux noms attendus. Il ne fait aucun `LoadLibrary`, ne lance aucun exécutable et ne crée aucun fichier. Les valeurs sont résumées, pas les chemins privés.
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit
+# equivalent sans refaire le build :
+py -3 .\compat\melonloader\audit_bootstrap_exports.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"
+```
+
+**142 tests Python attendus** (133 validés sur le PC plus 9 nouveaux tests synthétiques du lecteur PE et de son intégration). Ils ont été validés localement pour les huit scénarios synthétiques ; l'intégration PowerShell et la vraie DLL attendent le test utilisateur. L'audit `-Mode Audit` exécute d'abord l'inventaire managed, puis l'inventaire natif, puis le contrôle des exports, sans recompiler. Le nouveau rapport devrait indiquer `bootstrap_public_export_names_match_pinned_source=true` si tous les noms concordent. Toute différence arrête l'audit et publie le nombre et au plus quinze noms manquants.
+
+**NO-GO maintenu :** vérifier des noms d'exports ne prouve **ni leur comportement ni les sauts de proxy** vers la DLL système, et ne valide pas les dépendances managées, le chargement .NET 6, les types Unity 6000.6, les métadonnées 108 ni les mods sans `DS-InteropFix`. Les deux audits signalent `installation_approved=false` et `go_no_go_for_game_install=NO_GO`. Avant tout essai en jeu : contrôle de fermeture des dépendances, environnement de test contrôlé sans remplacement de l'installation Steam ni utilisation des sauvegardes réelles.
 
 ## Native bootstrap and NativeHost: source-only Windows build candidate (2026-12-03)
 
