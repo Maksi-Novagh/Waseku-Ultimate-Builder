@@ -137,6 +137,27 @@ The audit reads the build manifest, the five required compiled binary entrypoint
 
 Before any actual test install, we must plan an **isolated copy** of Data Center using official, verified bootstrap components, assemble a complete dependency closure, ensure no DS-InteropFix plugin is present in that copy, and explicitly validate Unity 6000.6.10f1 native runtime support. A good audit alone is never permission to copy DLLs into Steam's main game directory.
 
+### NativeAOT linker not found — Visual Studio MSVC activation (2026-12-03)
+
+Le journal Windows a confirmé **124 tests sur 124** (2.242s), `Build-Native.ps1 -Mode Check` réussi et les cinq fichiers + quatre NuGet packs contrôlés. Le `-Mode Build` a sélectionné **SDK 10.0.404**, compilé **`MelonLoader.NativeHost.dll` avec succès**, puis a échoué pendant le build NativeAOT `MelonLoader.Bootstrap` `net9/win-x64` : `Platform linker not found` dans `Microsoft.NETCore.Native.Windows.targets` (.NET ILCompiler 9.0.23). `version.dll` **n'a pas été produit**. Avertissements `NU1701`, `IL3050` et `CA2200` non bloquants à ce stade.
+
+La documentation Microsoft [Native AOT prerequisites](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/) requiert **Visual Studio 2022 ou plus récent** avec la charge de travail **Desktop development with C++** (MSVC/link.exe et Windows SDK). Avoir Visual Studio 2026 et le SDK .NET 10 n'implique pas que le MSVC C++ workload soit installé ou que `link.exe` soit accessible depuis le terminal PowerShell ordinaire.
+
+Nous avons ajouté `MSVCToolchain.ps1`. Depuis **la copie locale** du dépôt, `Build-Native.ps1 -Mode Check` détecte maintenant `cl.exe`, `link.exe`, `lib.exe`, `rc.exe` de Windows SDK. Il utilise [vswhere](https://learn.microsoft.com/en-us/visualstudio/install/tools-for-managing-visual-studio-instances) pour identifier une installation VS avec composant `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, puis vérifie, sans changer l'environnement courant, que le batch `VC/Auxiliary/Build/vcvarsall.bat x64` peut établir les chemins de compilation. `Build` importe seulement PATH/LIB/INCLUDE et les variables SDK nécessaires dans **son propre processus PowerShell**, puis relance la compilation. Aucune installation automatique de Visual Studio ou écriture dans le jeu.
+
+Commandes :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Check
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Build
+```
+
+Si `Check` indique que le composant MSVC n'est pas installé, ouvrir **Visual Studio Installer → Modifier (sur l'installation Visual Studio 2026) → Développement Desktop en C++** et vérifier la présence des outils **MSVC x64/x86 et Windows 10/11 SDK**. Après installation, recommencer `-Mode Check` puis `-Mode Build`. L'ancienne compilation .NET/Cpp2IL est réutilisable ; ne réinstallez pas SDK 10 et ne supprimez pas les sources. `Build-Native.ps1` ne touche pas à la partie de jeu déjà installée.
+
+Ce fix n'est pas encore validé par un run Windows. L'audit natif continuera à afficher `NO_GO` pour toute installation dans Data Center tant que bootstrap, les exports proxy, les assemblies gérées et les tests runtime n'ont pas réussi.
+
 ## Native bootstrap and NativeHost: source-only Windows build candidate (2026-12-03)
 
 After the user's **116/116 tests** and successful read-only managed stage audit (`compiled_component_artifacts_verified=true`, all 5 binary PE signatures and all 4 local NuGet packs passed, no DS-InteropFix file, manifest pins verified), the next step is to compile the native bootstrap components without touching Data Center.

@@ -129,6 +129,61 @@ class NativeCandidateTests(unittest.TestCase):
             self.assertFalse(report["game_files_modified"])
             self.assertFalse(report["game_saves_written"])
 
+    def test_native_build_activates_msvc_before_compiling(self):
+        script = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('Join-Path $repoScriptDir "MSVCToolchain.ps1"', script)
+        self.assertIn('Test-WasekuMSVC -Activate', script)
+        self.assertLess(script.index('Test-WasekuMSVC -Activate'),
+                        script.index('Invoke-Verified dotnet (@('))
+        self.assertIn('if ($Mode -eq "Check") {\n    Test-WasekuMSVC', script)
+
+    def test_msvc_uses_vswhere_require_component_and_vcvarsall(self):
+        helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
+        self.assertIn('Microsoft.VisualStudio.Component.VC.Tools.x86.x64', helper)
+        self.assertIn("vswhere.exe", helper)
+        self.assertIn("vcvarsall.bat", helper)
+        self.assertIn('Get-MsvcToolPaths', helper)
+        self.assertIn('"link.exe"', helper)
+        self.assertIn('"rc.exe"', helper)
+        self.assertIn('Hostx64', helper)
+
+    def test_msvc_changes_only_process_environment_in_build_mode(self):
+        helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
+        self.assertIn('if ($Activate)', helper)
+        self.assertIn('SetEnvironmentVariable(', helper)
+        self.assertIn('"Process"', helper)
+        self.assertNotIn('"Machine"', helper)
+        self.assertNotIn('"User"', helper)
+        self.assertNotIn('setx ', helper)
+        self.assertNotIn('winget ', helper)
+        self.assertIn('No output from', helper)
+
+    def test_msvc_missing_workload_has_install_instructions(self):
+        helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
+        self.assertIn('Visual Studio Installer -> Modify', helper)
+        self.assertIn('Windows 10/11 SDK', helper)
+        self.assertIn('Desktop development with C++', helper)
+
+    def test_msvc_helper_pwsh_ast_parses_when_available(self):
+        import shutil
+        import subprocess
+        pwsh = shutil.which("pwsh")
+        if not pwsh:
+            self.skipTest("pwsh is unavailable on this test host")
+        path = str(SCRIPT.with_name("MSVCToolchain.ps1")).replace("'", "''")
+        command = (
+            "$tokens=$null; $errors=$null; "
+            f"[System.Management.Automation.Language.Parser]::ParseFile('{path}', "
+            "[ref]$tokens,[ref]$errors)|Out-Null; "
+            "if($errors.Count){$errors|ForEach-Object{"
+            "[Console]::Error.WriteLine($_.ToString())};exit 1};exit 0"
+        )
+        result = subprocess.run(
+            [pwsh, "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, timeout=30
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def test_build_script_targets_only_local_native_candidate(self):
         script = SCRIPT.read_text(encoding="utf-8")
         self.assertIn('Join-Path $Workspace "native-candidate"', script)

@@ -79,7 +79,13 @@ foreach ($relative in @(
 # inventory; it deliberately does not grant deployment permission.
 Invoke-Verified py @("-3", $readOnlyStageAudit, "--workspace", $Workspace)
 
+# The native compiler/linker must be activated from Visual Studio (vcvarsall)
+# even when VS 2026 is installed: an ordinary pwsh shell usually lacks it.
+# The helper never installs software and does not change machine settings.
+. (Join-Path $repoScriptDir "MSVCToolchain.ps1")
+
 if ($Mode -eq "Check") {
+    Test-WasekuMSVC
     Write-Host "[OK] Native source files and managed stage inventory found."
     Write-Host "[SAFE] Check did not compile or install anything."
     Write-Host "[NEXT] -Mode Build compiles NativeHost and version.dll into LOCALAPPDATA only."
@@ -89,6 +95,10 @@ if ($Mode -eq "Audit") {
     Invoke-Verified py @("-3", $nativeAudit, "--workspace", $Workspace)
     exit 0
 }
+
+# Import PATH/LIB/INCLUDE from VS vcvarsall.bat only into this pwsh process.
+# Abort before any native build if MSVC or Windows SDK is missing.
+Test-WasekuMSVC -Activate
 
 Assert-Executable "dotnet"
 $sdk10Installed = @(& dotnet --list-sdks | Where-Object { $_ -match '^10\.0\.\d+\s' })
