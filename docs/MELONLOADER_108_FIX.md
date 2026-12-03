@@ -1,6 +1,6 @@
 # MelonLoader 0.7.3 / Unity 6000.6.10f1 / metadata v108 compatibility research
 
-**2026-12-03: experimental SOURCE BUILD ONLY; NOT YET GAME-VERIFIED.**
+**2026-12-03: Windows source compilation SUCCESSFUL; runtime and game compatibility NOT YET VERIFIED.**
 
 ## Exact Data Center problem
 
@@ -113,9 +113,29 @@ pwsh -NoProfile -File .\compat\melonloader\Build-Compat.ps1 -Mode Build
 
 `Build` tries to pack local, mutually versioned Il2CppInterop libraries, compile the pinned MelonLoader v0.7.3 **managed** module, `Il2CppAssemblyGenerator` and IL2CPP support module, then publish Cpp2IL as a separate Windows x64 executable with its stripped-registration plugin. Outputs remain under `%LOCALAPPDATA%\WasekuMelonLoaderCompat\stage`.
 
-**This is an experimental compile prototype, NOT a known working build.** The current repository cannot compile the C# sources in this execution environment (no .NET SDK, no network to NuGet). Source API changes beyond `INetModuleResolver` may generate errors and will need to be patched based on the real Windows build output. In addition, `Il2CppInterop.Runtime` does not yet have proven native struct and hook support on Data Center 6000.6.10f1.
+**The complete currently selected managed source chain compiled successfully on the user's Windows PC.** This does not validate the native bootstrap, transitive runtime dependencies, Cpp2IL's analysis of the actual game, MelonLoader's initialization or Unity 6000.6.10f1. Our own execution environment lacks .NET 10; the verified compile log is from the Windows run on Dec 3.
 
 Do **not** copy the staged output over the live MelonLoader 0.7.3 install at this point; native/managed dependency packaging and test safety still need review. Do **not** delete DS-InteropFix from the working game until a separate test environment can run the new pipeline; keeping an original backup is crucial. Do not copy mismatched published DLLs from the internet.
+
+## Successful Windows compilation and offline stage audit (2026-12-03)
+
+The user ran `py -3 -m unittest discover -s tests -v`: **108 of 108 Python tests passed**. `Build-Compat.ps1 -Mode Build` also returned `[OK] Candidate compilation finished` after compiling and packing all four pinned Il2CppInterop libraries (Common, Generator, Runtime, HarmonySupport), compiling `MelonLoader.dll`, `Il2CppAssemblyGenerator.dll` and the `Il2Cpp` support module, and publishing a self-contained .NET 10 Cpp2IL executable and the stripped-code-registration plugin. All outputs remained under the user's isolated `%LOCALAPPDATA%/WasekuMelonLoaderCompat` workspace. **Some upstream nullability/compiler warnings, including 183 warnings in Runtime, were non-fatal**. One `NU1701` warning about `Microsoft.Bcl 1.1.10` on net6 is still worth checking before testing runtime.
+
+### Inspect the generated stage, without installing anything
+
+From the Waseku repo clone:
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+py -3 .\compat\melonloader\audit_stage.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"
+```
+
+The audit reads the build manifest, the five required compiled binary entrypoints, and four `.nupkg` files, ensuring PE headers, expected framework DLLs, source pins and local absence of a file named `DS-InteropFix`. It produces only **relative file labels, sizes, SHA-256 digests and non-sensitive statuses**. It does NOT run the game, load assemblies into memory, modify save data, read accounts or check native ABI compatibility. Return code 0 means only that the expected **compiled-component inventory is present**, not that it is deployable or safe to inject.
+
+**Mandatory NO-GO:** The original [MelonLoader v0.7.3 Windows x64 release](https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.3) includes the Windows native bootstrap `version.dll`, produced by the upstream `MelonLoader.Bootstrap.csproj`, and a separate `MelonLoader.NativeHost` component. Our initial managed-source build did **not** build or integrate them, and we have not audited the full transitive runtime deployment layout. The audit therefore ALWAYS reports `installation_approved=false` / `go_no_go_for_game_install=NO_GO`, even when every built file is present.
+
+Before any actual test install, we must plan an **isolated copy** of Data Center using official, verified bootstrap components, assemble a complete dependency closure, ensure no DS-InteropFix plugin is present in that copy, and explicitly validate Unity 6000.6.10f1 native runtime support. A good audit alone is never permission to copy DLLs into Steam's main game directory.
 
 ## Explicit acceptance gates for a future isolated test
 

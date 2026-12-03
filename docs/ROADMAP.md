@@ -9,7 +9,9 @@
 
 ## Phase 1 — Read-only diagnostics
 - [x] Document upstream Cpp2IL v108 / Il2CppInterop #266 duplicate-type fix / #297 AsmResolver 6 support, and stage reproducible local MelonLoader source patches
-- [ ] Compile patched MelonLoader and matching dependencies **locally**, then confirm Unity 6000.6.10f1 / metadata108 compatibility in a separate game test setup **without DS-InteropFix**
+- [x] Compile patched MelonLoader + matching Il2CppInterop / Cpp2IL dependencies **locally** (successful Windows source build, 108 tests, Dec 3)
+- [ ] Audit staged binaries and dependency closure; integrate verified native bootstrap / NativeHost **only in an isolated test copy**
+- [ ] Confirm Unity 6000.6.10f1 / metadata108 compatibility in a separate game test setup **without DS-InteropFix**
 - [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets
 - [ ] Capture rack mount candidates on both floors and DMZ
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors

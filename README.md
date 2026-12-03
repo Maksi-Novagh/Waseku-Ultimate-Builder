@@ -123,9 +123,9 @@ See [safe game-created save comparisons](docs/SAVE_COMPARISON.md).
 
 ### Experimental MelonLoader v108 compatibility source build
 
-The `compat/melonloader` folder contains a **pinned, isolated source-build prototype** for Data Center Unity 6000.6.10f1 / IL2CPP metadata 108. It uses Cpp2IL with v108 support, Il2CppInterop upstream fixes #266 and #297, and a read-only generated-DLL integrity check. **No DS-InteropFix dependency** is introduced; neither compilation nor in-game compatibility is established until tested on Windows.
+The `compat/melonloader` folder contains a **pinned, isolated compatibility build** for Data Center Unity 6000.6.10f1 / IL2CPP metadata 108. Windows testing on Dec 3 confirmed all selected components compiled (108/108 Python tests passed), using Cpp2IL with v108 support and Il2CppInterop upstream fixes #266/#297. **No DS-InteropFix dependency** is introduced. Native bootstrap packaging and **in-game operation remain unverified**; the stage folder is NOT install-ready.
 
-See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). Start with `pwsh -NoProfile -File .\compat\melonloader\Build-Compat.ps1 -Mode Prepare` to modify only isolated cloned source trees.
+See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a successful local `Build`, run the **read-only** `py -3 .\compat\melonloader\audit_stage.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"` before even considering isolated runtime tests; this **never authorizes live installation**.
 
 ## Source layout
 
