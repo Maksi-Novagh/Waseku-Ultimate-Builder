@@ -109,6 +109,12 @@ First run `prepare-rack-review` on your local 32-rack observation CSV; inspect e
 
 See [existing rack reconciliation guide](docs/RACK_RECONCILIATION.md).
 
+### Staged construction order (preview only)
+
+Use `preview-build-order` on the **private** proposed placement CSV and preserved rack CSV to create a gated phase-by-phase construction order, blocked-F2-UID list and preflight checklist. **All 450 roles remain `approved_for_build=NO` until the game itself is verified.**
+
+See [staged construction planning](docs/BUILD_SEQUENCE.md).
+
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe

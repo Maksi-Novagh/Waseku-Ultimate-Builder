@@ -26,6 +26,7 @@
 - [x] Add conservative two-floor + DMZ coordinate preview (reserving all existing racks, leaving unknown F2 UIDs blank)
 - [x] Add an offline manual rack-inventory checklist and **conditional** role-matching preview; defaults to no reuse or removal
 - [ ] Inspect each of the 32 racks in the actual game and reconcile verified existing racks before claiming 450 total
+- [x] Add a **read-only, all-gates-pending** staged construction order for the 450 projected racks
 - [ ] Compare economical and performance-friendly rack layouts
 
 ## Phase 3 — Controlled in-game construction

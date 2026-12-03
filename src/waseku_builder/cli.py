@@ -13,6 +13,7 @@ from .fabric_planner import (load_fabric_csv, plan_ethernet, audit_san, export_n
 from .san_repair import preview_san_repair, export_san_repair_preview
 from .physical_layout import PhysicalPlanError, plan_physical_layout, export_physical_layout
 from .rack_reconciliation import (ReconciliationError, prepare_rack_review, write_rack_review, preview_rack_reconciliation, export_reconciliation_preview)
+from .build_sequence import BuildSequenceError, plan_build_sequence, export_build_sequence
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -70,9 +71,25 @@ def main(argv: list[str] | None = None) -> int:
     reconcile.add_argument("--out-dir", type=Path, required=True)
     reconcile.add_argument("--expect-existing", type=int)
     reconcile.add_argument("--expect-roles", type=int)
+    sequence = sub.add_parser("preview-build-order", help="Export blocked and gated construction phases, never builds in-game")
+    sequence.add_argument("--placements", type=Path, required=True, help="Local new_rack_placements.csv")
+    sequence.add_argument("--existing", type=Path, required=True, help="Local existing_racks_reserved.csv")
+    sequence.add_argument("--out-dir", type=Path, required=True)
+    sequence.add_argument("--expect-new", type=int, help="Reject if number of proposed racks differs")
+    sequence.add_argument("--expect-existing", type=int, help="Reject if number of preserved racks differs")
     args = parser.parse_args(argv)
     try:
-        if args.command == "prepare-rack-review":
+        if args.command == "preview-build-order":
+            placements = load_csv(args.placements)
+            existing_racks = load_csv(args.existing)
+            if args.expect_new is not None and len(placements) != args.expect_new:
+                raise BuildSequenceError(f"Expected {args.expect_new} proposed racks, got {len(placements)}")
+            if args.expect_existing is not None and len(existing_racks) != args.expect_existing:
+                raise BuildSequenceError(f"Expected {args.expect_existing} existing racks, got {len(existing_racks)}")
+            order_preview = plan_build_sequence(placements, existing_racks)
+            export_build_sequence(order_preview, args.out_dir)
+            result = order_preview["summary"]
+        elif args.command == "prepare-rack-review":
             observed = load_csv(args.observed)
             review_rows = prepare_rack_review(observed)
             write_rack_review(review_rows, args.out)
