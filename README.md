@@ -80,6 +80,17 @@ py -3 -m waseku_builder.cli optimize-historical --apps "D:\WasekuPrivate\Waseku_
 ```
 
 The sample catalog contains **tentative historical prices and IOPS**, not independently verified current game specifications. The previous historical proposal used 437 compute racks; the new offline bin-packing trial found 430 with the same 5,530 servers. See [Local historical import](docs/HISTORICAL_IMPORT.md).
+### Offline Ethernet and SAN audits
+
+With a generated `compute_racks.csv`, run `plan-network` to model ports across two A/B fabrics. With your own local historical SAN request and storage-box CSVs, run `audit-san` to check capacity and identify missing redundant links.
+
+```powershell
+$env:PYTHONPATH = "src"
+py -3 -m waseku_builder.cli plan-network --racks ".\output\historical-private\compute_racks.csv" --out-dir ".\output\network-private"
+```
+
+See [network and SAN audits](docs/NETWORK_SAN_AUDIT.md). The legacy SAN source files are **not** distributed through this public repo.
+
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe

@@ -18,8 +18,10 @@
 - [ ] Rebuild service requests as versioned, permitted data and validate against the current game build
 - [x] Add an offline compute-only price/IOPS/47U heuristic with synthetic regression tests
 - [ ] Verify real SKU prices/IOPS and measure proposed cost/throughput against the in-game simulation
-- [ ] Validate spine / aggregation / leaf topology, LACP and routing
-- [ ] Validate redundant SAN fabrics, HBA capacities and storage allocation
+- [x] Add an offline port-budget and A/B leaf/aggregation/spine topology model (not game-verified)
+- [ ] Validate LACP, VLAN routing, cabling and the actual in-game link behavior
+- [x] Add a local SAN request/HBA/FC port and per-box A/B coverage audit (not game-verified)
+- [ ] Correct 3 historically single-fabric SAN boxes and validate FC switch cabling and ISL topology in-game
 - [ ] Compare economical and performance-friendly rack layouts
 
 ## Phase 3 — Controlled in-game construction

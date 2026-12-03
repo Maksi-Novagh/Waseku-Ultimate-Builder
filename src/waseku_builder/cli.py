@@ -9,6 +9,7 @@ from .unity_install import inspect_install, GameLayoutError
 from .melon_status import inspect_loader
 from .offline_optimizer import optimize, export_plan
 from .legacy_import import convert_historical_applications
+from .fabric_planner import (load_fabric_csv, plan_ethernet, audit_san, export_network, export_san_audit, FabricPlanError)
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -33,9 +34,34 @@ def main(argv: list[str] | None = None) -> int:
     hist.add_argument("--out-dir", type=Path, required=True)
     hist.add_argument("--expect-applications", type=int, help="Fail if CSV row count differs")
     hist.add_argument("--baseline-racks", type=int, help="Earlier compute-only rack count for a comparison")
+    net = sub.add_parser("plan-network", help="Model dual-fabric Ethernet for a local compute_racks.csv")
+    net.add_argument("--racks", type=Path, required=True)
+    net.add_argument("--out-dir", type=Path, required=True)
+    net.add_argument("--max-downlinks", type=int, default=8)
+    net.add_argument("--spines-per-fabric", type=int, default=4)
+    san = sub.add_parser("audit-san", help="Audit PRIVATE historical SAN CSVs; no writes to game files")
+    san.add_argument("--sr", type=Path, required=True)
+    san.add_argument("--boxes", type=Path, required=True)
+    san.add_argument("--out-dir", type=Path, required=True)
+    san.add_argument("--fc-switches-per-fabric", type=int, default=46)
     args = parser.parse_args(argv)
     try:
-        if args.command == "optimize-historical":
+        if args.command == "plan-network":
+            fabric_plan = plan_ethernet(
+                load_fabric_csv(args.racks),
+                max_downlinks_per_aggregation=args.max_downlinks,
+                spine_count_per_fabric=args.spines_per_fabric,
+            )
+            export_network(fabric_plan, args.out_dir)
+            result = fabric_plan["summary"]
+        elif args.command == "audit-san":
+            san_report = audit_san(
+                load_fabric_csv(args.sr), load_fabric_csv(args.boxes),
+                fc_switches_per_fabric=args.fc_switches_per_fabric,
+            )
+            export_san_audit(san_report, args.out_dir)
+            result = san_report
+        elif args.command == "optimize-historical":
             catalog = json.loads(args.catalog.read_text(encoding="utf-8-sig"))
             config, source = convert_historical_applications(args.apps, catalog)
             if args.expect_applications is not None and source["application_count"] != args.expect_applications:
@@ -88,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
             result["atlas_csv"] = str(args.out)
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
-    except (OSError, AtlasError, SaveHeaderError, GameLayoutError, ValueError) as exc:
+    except (OSError, AtlasError, SaveHeaderError, GameLayoutError, FabricPlanError, ValueError) as exc:
         parser.exit(2, f"Error: {exc}\n")
     return 2
 

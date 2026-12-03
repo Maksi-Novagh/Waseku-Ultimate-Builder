@@ -44,3 +44,7 @@ Thumbs.db
 /PRIVATE_INPUT/
 /Waseku_PLAN_114_applications.csv
 /data/private/
+
+# Locally supplied historical SAN source extracts
+/Waseku_PLAN_25_SR_SAN.csv
+/Waseku_CONFIG_103_boites_SAN.csv
