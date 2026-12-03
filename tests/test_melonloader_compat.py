@@ -143,6 +143,14 @@ class MelonSourcePatchTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
+    def test_melonloader_annotated_release_tag_pins_peeled_commit(self):
+        # The GitHub annotated tag v0.7.3 object 5a3c... points to a
+        # different *commit* object 982ed...; rev-parse HEAD returns the latter.
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        self.assertIn('Commit = "982ed9981ac5b0619648a2e79bcc02fd8861db33"', script)
+        self.assertNotIn('Commit = "5a3c483896bceffc474b053f760b1ae6bb2102fb"', script)
+        self.assertIn("if (-not (Test-Path -LiteralPath (Join-Path $Folder \".git\")))", script)
+
     def test_build_script_has_no_game_install_action(self):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
         self.assertIn('"Prepare", "Build"', script)

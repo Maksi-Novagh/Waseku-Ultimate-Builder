@@ -17,7 +17,10 @@ $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = "1"
 $Pins = [ordered]@{
     "MelonLoader" = @{
         Url = "https://github.com/LavaGang/MelonLoader.git"
-        Commit = "5a3c483896bceffc474b053f760b1ae6bb2102fb"
+        # Git tag v0.7.3 is ANNOTATED. Its tag-object SHA (5a3c4838...)
+        # resolves to the actual commit below. `git rev-parse HEAD` returns
+        # this peeled commit, not the annotated tag object's own SHA.
+        Commit = "982ed9981ac5b0619648a2e79bcc02fd8861db33"
     }
     "Il2CppInterop" = @{
         Url = "https://github.com/BepInEx/Il2CppInterop.git"

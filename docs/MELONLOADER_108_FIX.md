@@ -32,11 +32,15 @@ The source patch intentionally builds Il2CppInterop **from a pinned revision con
 
 | Project | Commit / tag |
 | --- | --- |
-| LavaGang/MelonLoader v0.7.3 | `5a3c483896bceffc474b053f760b1ae6bb2102fb` |
+| LavaGang/MelonLoader v0.7.3 (peeled commit) | `982ed9981ac5b0619648a2e79bcc02fd8861db33` |
 | BepInEx/Il2CppInterop master (2026-12-02) | `d4535df0840963916a6bd2df2d935453e035b9eb` |
 | SamboyCoding/Cpp2IL development (2026-09-12) | `b5ad444b82267cb1e4b88b8b373c008105bdea52` |
 
 The script changes a **local clone** of MelonLoader v0.7.3 to use AsmResolver 6.0.1 and the locally built `Il2CppInterop` version `1.6.0-waseku.1`. It replaces the now-obsolete `INetModuleResolver` generated-assembly reader with AsmResolver 6's `AssemblyDefinition.FromFile(... createRuntimeContext: false)`, preserves all official game files, and forces a complete interop regeneration on a changed generator version. It pins Cpp2IL locally instead of allowing an automatic downgrade to pre-release.21.
+
+### Annotated-tag source pin clarification (2026-12-03)
+
+The `v0.7.3` Git tag is annotated. Its **tag-object SHA** is `5a3c483896bceffc474b053f760b1ae6bb2102fb`, which points to the **actual source commit** `982ed9981ac5b0619648a2e79bcc02fd8861db33`. An earlier script incorrectly pinned the tag-object SHA and failed after the correct source was downloaded: local `git rev-parse HEAD` returned `982ed998...`. The pinned commit is now the peeled SHA, and rerunning `Prepare` resumes an existing correct checkout **without deleting or cloning MelonLoader again**.
 
 ## Preparation — absolutely no game changes
 
