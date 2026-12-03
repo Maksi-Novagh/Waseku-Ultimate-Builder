@@ -1,0 +1,39 @@
+"""CLI for the offline Waseku mounting-pad planner."""
+from __future__ import annotations
+import argparse
+import json
+from pathlib import Path
+from .atlas import load_csv, write_csv, build_atlas, assign_roles, AtlasError
+from .save_header import inspect_header, SaveHeaderError
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
+    sub = parser.add_subparsers(dest="command", required=True)
+    a = sub.add_parser("atlas", help="Build CSV atlas from YOUR OWN authorized inputs")
+    a.add_argument("--reference", type=Path, required=True, help="CSV: zone,uid,x,y,z")
+    a.add_argument("--observed", type=Path, help="CSV: uid,x,y,z (from your own save)")
+    a.add_argument("--roles", type=Path, help="CSV: rack_id,zone,role")
+    a.add_argument("--out", type=Path, required=True)
+    h = sub.add_parser("header", help="Read only the NRBF header/checksum of a .save file")
+    h.add_argument("save", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "header":
+            result = inspect_header(args.save)
+        else:
+            refs = load_csv(args.reference)
+            observed = load_csv(args.observed) if args.observed else []
+            atlas, result = build_atlas(refs, observed)
+            if args.roles:
+                atlas = assign_roles(atlas, load_csv(args.roles))
+                result["roles_assigned"] = sum(bool(r["assigned"]) for r in atlas)
+            write_csv(args.out, atlas)
+            result["atlas_csv"] = str(args.out)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    except (OSError, AtlasError, SaveHeaderError, ValueError) as exc:
+        parser.exit(2, f"Error: {exc}\n")
+    return 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())

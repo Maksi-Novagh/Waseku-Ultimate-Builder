@@ -1,0 +1,36 @@
+# Roadmap
+
+## Phase 0 — Public safe foundation (started)
+- [x] Initialize repository and project documentation
+- [x] Standard-library atlas parser with observed UID consistency checks
+- [x] Synthetic tests that do not require game installation
+- [x] Keep game saves, third-party editor resources and extracted proprietary assets out of source control
+- [ ] Verify first-floor reference provenance and redistribution rights
+
+## Phase 1 — Read-only diagnostics
+- [ ] Confirm MelonLoader 0.7.3 / Unity IL2CPP compatibility with game beta 1.1.99 on a **separate game test setup**
+- [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets
+- [ ] Capture rack mount candidates on both floors and DMZ
+- [ ] Compare captured scene identifiers against four observed F2 rack anchors
+
+## Phase 2 — Planning
+- [ ] Rebuild per-client requirements and service requests as versioned **derived, permitted** data
+- [ ] Establish cost and throughput formulas; measure against the in-game simulation
+- [ ] Validate spine / aggregation / leaf topology, LACP and routing
+- [ ] Validate redundant SAN fabrics, HBA capacities and storage allocation
+- [ ] Compare economical and performance-friendly rack layouts
+
+## Phase 3 — Controlled in-game construction
+- [ ] Identify **game-native** placement API, permissions and dependencies
+- [ ] Add visualization-only dry run; no object creation
+- [ ] Place a **single** test rack by the native game API, reload save and confirm persistence
+- [ ] Test rollback and compatibility checks
+- [ ] Expand only after safe one-object and one-connection tests pass
+
+## Phase 4 — Community wiki
+- [ ] Equipment catalog with price, EOL and capabilities
+- [ ] Network and SAN tutorial pages separating game simplifications from real engineering
+- [ ] Client catalog and complete SR index (permission/sourcing check before publishing)
+- [ ] Versioned screenshots and citation conventions
+
+No estimated completion dates: game integration cannot be validated in this environment.

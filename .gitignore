@@ -1,0 +1,39 @@
+# Local game saves / metadata
+*.save
+*.meta
+*.vdf
+*.sav
+*.bak
+*.tmp
+# Third-party binaries and imported source data (redistribution not cleared)
+*.exe
+*.dll
+*.pdb
+/data/reference_mounts_537.csv
+/data/observed_racks_v8.csv
+/data/rack_roles_457.csv
+/data/proposed_5530_servers.csv
+/data/requirements_*.csv
+# Local generated outputs / logs / runtime reports
+/output/
+/reports/
+/UserData/
+/MelonLoader/
+/Mods/
+*.jsonl
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+# .NET
+**/bin/
+**/obj/
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
