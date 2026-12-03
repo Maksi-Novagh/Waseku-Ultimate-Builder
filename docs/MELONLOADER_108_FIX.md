@@ -137,6 +137,46 @@ The audit reads the build manifest, the five required compiled binary entrypoint
 
 Before any actual test install, we must plan an **isolated copy** of Data Center using official, verified bootstrap components, assemble a complete dependency closure, ensure no DS-InteropFix plugin is present in that copy, and explicitly validate Unity 6000.6.10f1 native runtime support. A good audit alone is never permission to copy DLLs into Steam's main game directory.
 
+## Native bootstrap and NativeHost: source-only Windows build candidate (2026-12-03)
+
+After the user's **116/116 tests** and successful read-only managed stage audit (`compiled_component_artifacts_verified=true`, all 5 binary PE signatures and all 4 local NuGet packs passed, no DS-InteropFix file, manifest pins verified), the next step is to compile the native bootstrap components without touching Data Center.
+
+The [official MelonLoader v0.7.3 Windows workflow](https://github.com/LavaGang/MelonLoader/blob/v0.7.3/.github/workflows/compile_windows.yml) builds `MelonLoader.NativeHost` and `MelonLoader.Bootstrap` from the same source revision, using Windows native build tooling. The upstream `MelonLoader.Bootstrap.csproj` uses `PublishAot`, Windows `Exports.def`, `dobby.lib`, `plthook.lib`, a `net9` bootstrap target and a `RenameBinary` MSBuild target to produce the PE32+ native `version.dll`. Our earlier managed build omitted both the bootstrap and NativeHost.
+
+### Preflight only (no compilation)
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Check
+```
+
+This checks the pinned `v0.7.3` source commit, the expected Win-x64 native source and `.lib` inputs, and re-runs the **read-only managed stage audit**. It will refuse workspaces outside `%LOCALAPPDATA%/WasekuMelonLoaderCompat`. The suite adds 8 synthetic native-source and PE tests, so **124 total Python tests are expected**, subject to Windows validation.
+
+### Compile native candidate into the isolated workspace
+
+```powershell
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Build
+```
+
+The script compiles `MelonLoader.NativeHost.csproj` for `net6/win-x64`, then attempts to build the **upstream NativeAOT bootstrap** (`net9/win-x64`) using locally installed .NET SDK 10 and the upstream v0.7.3 Windows library inputs. NativeAOT may additionally require **Visual Studio C++ Build Tools, MSVC and the Windows SDK**, and NuGet may need to restore the .NET 9 targeting/AOT packs. The first run may reveal missing local tooling or SDK-version incompatibilities; no claim is made that this native source build is already tested.
+
+The expected outputs are under `%LOCALAPPDATA%/WasekuMelonLoaderCompat/native-candidate/`: `version.dll` (from the upstream bootstrap rename target), `MelonLoader/net6/MelonLoader.NativeHost.dll` and `waseku-native-manifest.json`. Nothing is copied into the Steam or game directory. The script will stop with an error if either expected output is absent.
+
+### Audit native candidate separately
+
+```powershell
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit
+# or equivalently, without re-running any compile:
+py -3 .\compat\melonloader\audit_native.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"
+```
+
+The native auditor inspects PE headers for both outputs, verifies the bootstrap is an **x64 PE32+ DLL with a nonempty export directory**, and checks SHA-256/provenance and safety flags. It does **NOT** inspect actual forwarded exports, the IL2CPP ABI, final dependency closure, the game process or saves. The report always states `go_no_go_for_game_install: NO_GO` and `installation_approved=false`, even if native files are present. Audit success means *inventory success only*.
+
+### Remaining steps after native compilation
+
+The `native-candidate` and previously built `stage` are deliberately **not combined or installed automatically**. Before any real isolated test, inspect native `version.dll` forwarded exports against the official release, verify managed dependencies and .NET 6 host configuration, assemble a complete copy of the game in a user-controlled test folder with original game files and clean mod folders, and use only a disposable test save. We will not deploy into the live Steam folder or remove an existing working `DS-InteropFix` plugin prematurely. The end goal is still to make the new source chain load mods **without** DS-InteropFix.
+
 ## Explicit acceptance gates for a future isolated test
 
 1. Source patches apply cleanly to the **pinned** commits and the .NET build passes.

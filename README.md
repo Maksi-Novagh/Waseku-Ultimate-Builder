@@ -127,6 +127,7 @@ The `compat/melonloader` folder contains a **pinned, isolated compatibility buil
 
 See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a successful local `Build`, run the **read-only** `py -3 .\compat\melonloader\audit_stage.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"` before even considering isolated runtime tests; this **never authorizes live installation**.
 
+**Native bootstrap research:** after the 116/116 Windows test and successful managed stage inventory, the separate `Build-Native.ps1` script supports a read-only `-Mode Check` and an opt-in `-Mode Build` that attempts to compile `NativeHost` and the official-source NativeAOT `version.dll` **only inside `%LOCALAPPDATA%`**. `audit_native.py` reports hashes/PE headers but **always refuses game installation**. See [the detailed procedure](docs/MELONLOADER_108_FIX.md).
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe
