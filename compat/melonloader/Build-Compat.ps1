@@ -213,10 +213,12 @@ foreach ($project in $packageProjects) {
         "-p:PackageVersion=$PackageVersion",
         "-p:GeneratePackageOnBuild=false"
     )
-    if ($project.Path -like "Il2CppInterop.Generator/*") {
-        # Generator is multi-targeted. Avoid unrelated net472 restore.
-        $sharedArgs += "-p:TargetFrameworks=netstandard2.1"
-    }
+    # NEVER force TargetFrameworks (plural) through global MSBuild props.
+    # It propagates into the Generator's ProjectReference to Common, which
+    # really targets netstandard2.0. Doing so changed the restore graph
+    # and caused NETSDK1005. TargetFramework (singular) selects the
+    # requested netstandard2.1 inner build without overriding references.
+    # dotnet build performs a fresh restore for this configuration.
 
     Write-Host "[BUILD] Compiling $($project.Path) before NuGet packaging."
     Invoke-Verified dotnet (@("build", $projectFile, "-c", "Release") + $sharedArgs)

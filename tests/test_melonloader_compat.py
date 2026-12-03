@@ -186,7 +186,7 @@ class MelonSourcePatchTests(unittest.TestCase):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
         self.assertIn('"pack", $projectFile, "-c", "Release", "--no-build"', script)
         self.assertIn('"-p:TargetFramework=$($project.Framework)"', script)
-        self.assertIn('$sharedArgs += "-p:TargetFrameworks=netstandard2.1"', script)
+        self.assertNotIn('$sharedArgs += "-p:TargetFrameworks=netstandard2.1"', script)
         self.assertNotIn('"-c", "Release", "-f", $project.Framework', script)
         self.assertIn('Invoke-Verified dotnet (@(', script)
 
@@ -201,7 +201,7 @@ class MelonSourcePatchTests(unittest.TestCase):
         self.assertIn('Invoke-Verified dotnet (@("build", $projectFile, "-c", "Release") + $sharedArgs)', loop)
         self.assertIn('"pack", $projectFile, "-c", "Release", "--no-build"', loop)
         self.assertIn('"-p:TargetFramework=$($project.Framework)"', loop)
-        self.assertIn('"-p:TargetFrameworks=netstandard2.1"', loop)
+        self.assertNotIn('"-p:TargetFrameworks=netstandard2.1"', loop)
         self.assertLess(loop.index('Invoke-Verified dotnet (@("build"'),
                         loop.index('Invoke-Verified dotnet (@(\n        "pack"'))
         self.assertIn('Test-Path -LiteralPath $expectedPackage', loop)
@@ -215,6 +215,18 @@ class MelonSourcePatchTests(unittest.TestCase):
         self.assertIn(') + $sharedArgs)', loop)
         self.assertEqual(loop.count(') + $sharedArgs)'), 2)
         self.assertNotIn('"pack", $projectFile, "-c", "Release", "-f"', loop)
+
+    def test_generator_reference_does_not_inherit_multitarget_override(self):
+        # A global -p:TargetFrameworks=netstandard2.1 flows to the
+        # Il2CppInterop.Common ProjectReference (really netstandard2.0),
+        # making its assets graph inconsistent: NETSDK1005.
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        loop = script.split("foreach ($project in $packageProjects) {", 1)[1]
+        loop = loop.split('foreach ($name in @("Common"', 1)[0]
+        self.assertIn('"-p:TargetFramework=$($project.Framework)"', loop)
+        self.assertNotIn("-p:TargetFrameworks=netstandard2.1", loop)
+        self.assertNotIn("--no-restore", loop)
+        self.assertIn('Invoke-Verified dotnet (@("build", $projectFile, "-c", "Release") + $sharedArgs)', loop)
 
     def test_build_pins_sdk10_in_isolated_checkouts(self):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")

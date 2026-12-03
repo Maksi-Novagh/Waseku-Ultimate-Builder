@@ -71,7 +71,7 @@ MelonLoader 0.7.3 compares Cpp2IL versions via `SemVersion`, with a cutoff at `2
 
 Windows validation on 2026-12-03: 98/98 tests passed, re-running Prepare succeeded, and the user's SDK list includes .NET `8.0.428`, `10.0.404` and `11.0.100`. The first Build attempt failed **before any C# compilation** with `MSB1001 Unknown switch: -f` from `dotnet pack`; `-f` is a `dotnet build` option, not a `dotnet pack` option.
 
-The build script now uses `-p:TargetFramework=...` when packing Il2CppInterop.Common, Generator, Runtime and HarmonySupport. The multi-targeted Generator is restricted to `netstandard2.1` with `-p:TargetFrameworks=netstandard2.1` to avoid restoring an unnecessary `net472` reference pack.
+The build script now uses `-p:TargetFramework=...` when packing Il2CppInterop.Common, Generator, Runtime and HarmonySupport. The multi-targeted Generator is built for `netstandard2.1` using the singular `TargetFramework` property. A later Windows test found that passing global plural `TargetFrameworks` broke `Common`'s target restore; that override has been removed.
 
 To avoid .NET SDK 11 being selected by default, Build creates or validates SDK-10 `global.json` files inside the private workspace and its Il2CppInterop/Cpp2IL local checkouts. `version=10.0.100` and `rollForward=latestFeature` select the user's installed SDK 10.0.404; upstream Cpp2IL's `test.runner` entry is preserved. These changes do not affect system-wide SDKs or the original Data Center installation. Running Prepare does not change SDK pins; Build selects them on demand.
 
@@ -83,9 +83,17 @@ Le 3 décembre, le test Windows a confirmé **101 tests sur 101**, la bonne sél
 
 Cause vérifiée dans le dépôt Il2CppInterop : `Directory.Build.props` définit `GeneratePackageOnBuild=true`. Microsoft précise que cela peut désactiver la compilation implicite de `dotnet pack` afin d'éviter une boucle de tâches. Voir [documentation `dotnet pack`](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-pack) et [NU5026](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu5026).
 
-**Nouvelle séquence, pour chaque bibliothèque :** `dotnet build` en Release avec `GeneratePackageOnBuild=false`, puis `dotnet pack --no-build` avec **les mêmes propriétés de version et framework**, et vérification de la présence du `.nupkg`. La cible `net472` reste exclue pour Generator. La préparation des sources n'est pas à refaire ; aucun fichier Data Center n'est écrit.
+**Nouvelle séquence, pour chaque bibliothèque :** `dotnet build` en Release avec `GeneratePackageOnBuild=false`, puis `dotnet pack --no-build` avec **les mêmes propriétés de version et framework**, et vérification de la présence du `.nupkg`. Generator est construit pour `netstandard2.1` grâce à `TargetFramework` (singulier) ; les références conservent leurs propres cibles. La préparation des sources n'est pas à refaire ; aucun fichier Data Center n'est écrit.
 
 Il est encore possible que le compilateur révèle des incompatibilités d'API ou des dépendances manquantes : le correctif n'est pas une validation du fonctionnement en jeu.
+### NETSDK1005 — ne pas transmettre TargetFrameworks aux dépendances
+
+Le 3 décembre, le test Windows a confirmé **103 tests sur 103**, la compilation et l'empaquetage réussis d'`Il2CppInterop.Common` (3 avertissements C# sans erreur), puis `NETSDK1005` au démarrage de `Il2CppInterop.Generator`. La restauration de la référence `Common` ne comportait plus sa cible propre `netstandard2.0`.
+
+Notre script transmettait `-p:TargetFrameworks=netstandard2.1` (pluriel), une propriété globale qui peut contaminer les références MSBuild : la bibliothèque `Common` cible `netstandard2.0`. Le correctif conserve **uniquement `-p:TargetFramework=netstandard2.1`** (singulier) pour le projet Generator, laissant MSBuild négocier son `ProjectReference` et régénérer automatiquement les fichiers `project.assets.json` correspondants. La documentation Microsoft indique qu'une propriété `TargetFramework` singulière sélectionne un framework sans nécessiter `TargetFrameworks` : https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props et https://learn.microsoft.com/en-us/dotnet/core/tools/sdk-errors/netsdk1005.
+
+Pas de nouvelle installation ni suppression du répertoire des sources. `Build` reste une compilation isolée sans modification du jeu ; ce correctif n'est pas encore validé par un run Windows.
+
 ## Optional experimental build (still no game changes)
 
 ```powershell
