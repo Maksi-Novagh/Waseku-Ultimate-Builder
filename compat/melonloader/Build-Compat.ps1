@@ -191,6 +191,15 @@ if ($LASTEXITCODE -ne 0 -or $selectedSdk -notmatch '^10\.0\.\d+$') {
 }
 Write-Host "[SDK] Isolated build is using .NET SDK $selectedSdk"
 
+# Constrain ONLY the Generator's local .csproj to netstandard2.1.
+# Its upstream project advertises net472 as well, so dotnet pack --no-build
+# otherwise looks for a net472 DLL that we deliberately never built (NU5026).
+# Do NOT pass global -p:TargetFrameworks: it breaks Common's restore
+# through Generator's ProjectReference and causes NETSDK1005.
+# Idempotent for a previously prepared source tree and no game file writes.
+Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_generator_target.py"),
+    "--workspace", $Workspace)
+
 # Build matching Il2CppInterop 1.6.0 source packages, including the upstream
 # July #266 fix (duplicate <>O) and Dec 2 #297 fix (AsmResolver 6.0.1).
 $packageProjects = @(

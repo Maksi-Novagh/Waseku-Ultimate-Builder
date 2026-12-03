@@ -94,6 +94,16 @@ Notre script transmettait `-p:TargetFrameworks=netstandard2.1` (pluriel), une pr
 
 Pas de nouvelle installation ni suppression du répertoire des sources. `Build` reste une compilation isolée sans modification du jeu ; ce correctif n'est pas encore validé par un run Windows.
 
+### NuGet `NU5026` lors du packaging de Generator (2026-12-03)
+
+Le test Windows du 3 décembre a confirmé **104 tests sur 104** et la compilation réussie de `Il2CppInterop.Common` **et** de `Il2CppInterop.Generator` en `netstandard2.1`. L'empaquetage de Generator échouait toutefois en `NU5026`, car NuGet cherchait également `Il2CppInterop.Generator.dll` dans le dossier **`net472`**, qui n'avait pas été compilé.
+
+Le projet upstream `Il2CppInterop.Generator.csproj` déclare `<TargetFrameworks>netstandard2.1;net472</TargetFrameworks>`. Passer la propriété plurielle `TargetFrameworks` globalement à `dotnet build` avait causé un autre bogue (`NETSDK1005`), parce qu'elle se propage à la dépendance `Common` dont la cible est `netstandard2.0`.
+
+Le correctif ajoute `compat/melonloader/fix_generator_target.py` : **uniquement dans la copie locale épinglée** d'Il2CppInterop, ce script remplace la propriété du projet Generator par `<TargetFramework>netstandard2.1</TargetFramework>` (singulier). La modification est idempotente et refuse les sources inattendues. La compilation et le packaging utilisent alors la même cible, tandis que Common garde sa cible d'origine. Aucune source upstream n'est renvoyée sur GitHub et aucun fichier Data Center n'est touché.
+
+Il est inutile de relancer Prepare : `Build` applique ce correctif automatiquement sur les sources déjà téléchargées, puis reprend la compilation. Le fonctionnement dans le jeu reste à tester.
+
 ## Optional experimental build (still no game changes)
 
 ```powershell

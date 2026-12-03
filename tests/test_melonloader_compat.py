@@ -228,6 +228,62 @@ class MelonSourcePatchTests(unittest.TestCase):
         self.assertNotIn("--no-restore", loop)
         self.assertIn('Invoke-Verified dotnet (@("build", $projectFile, "-c", "Release") + $sharedArgs)', loop)
 
+    def test_generator_project_retargets_only_netstandard21(self):
+        import importlib.util
+        helper = PATCH.with_name("fix_generator_target.py")
+        spec = importlib.util.spec_from_file_location("waseku_generator_target", helper)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        source = "<Project><TargetFrameworks>netstandard2.1;net472</TargetFrameworks></Project>"
+        changed, did_change = mod.change_target(source)
+        self.assertTrue(did_change)
+        self.assertIn("<TargetFramework>netstandard2.1</TargetFramework>", changed)
+        self.assertNotIn("net472", changed)
+        self.assertEqual(mod.change_target(changed), (changed, False))
+
+    def test_generator_project_retargeing_refuses_upstream_drift(self):
+        import importlib.util
+        helper = PATCH.with_name("fix_generator_target.py")
+        spec = importlib.util.spec_from_file_location("waseku_generator_target_drift", helper)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with self.assertRaises(mod.GeneratorTargetError):
+            mod.change_target("<TargetFrameworks>net8.0;net472</TargetFrameworks>")
+        with self.assertRaises(mod.GeneratorTargetError):
+            mod.change_target("<Project />")
+
+    def test_generator_project_patch_is_local_and_preserves_common(self):
+        import importlib.util
+        helper = PATCH.with_name("fix_generator_target.py")
+        spec = importlib.util.spec_from_file_location("waseku_generator_checkout", helper)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            git = root / "Il2CppInterop" / ".git"
+            git.mkdir(parents=True)
+            gen = root / mod.PROJECT
+            gen.parent.mkdir(parents=True)
+            gen.write_text("<TargetFrameworks>netstandard2.1;net472</TargetFrameworks>")
+            common = root / "Il2CppInterop" / "Il2CppInterop.Common" / "Il2CppInterop.Common.csproj"
+            common.parent.mkdir(parents=True)
+            common.write_text("<TargetFramework>netstandard2.0</TargetFramework>")
+            before_common = common.read_bytes()
+            result = mod.patch_checkout(root)
+            self.assertTrue(result["source_patched"])
+            self.assertFalse(result["game_files_modified"])
+            self.assertFalse(result["game_saves_written"])
+            self.assertEqual(common.read_bytes(), before_common)
+            second = mod.patch_checkout(root)
+            self.assertFalse(second["source_patched"])
+
+    def test_build_applies_generator_patch_before_nuget_pack(self):
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        self.assertIn('Join-Path $PSScriptRoot "fix_generator_target.py"', script)
+        self.assertLess(script.index('"fix_generator_target.py"'),
+                        script.index("foreach ($project in $packageProjects) {"))
+        self.assertNotIn('"-p:TargetFrameworks=netstandard2.1"', script)
+
     def test_build_pins_sdk10_in_isolated_checkouts(self):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
         self.assertIn("function Set-IsolatedSdkPin", script)
