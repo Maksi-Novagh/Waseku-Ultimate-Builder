@@ -77,6 +77,15 @@ To avoid .NET SDK 11 being selected by default, Build creates or validates SDK-1
 
 These are build-script corrections only; MelonLoader's full compile and runtime behavior are not yet established.
 
+### NuGet `NU5026` — correctif de compilation avant empaquetage (2026-12-03)
+
+Le 3 décembre, le test Windows a confirmé **101 tests sur 101**, la bonne sélection du SDK `10.0.404` et l'arrivée à l'empaquetage de `Il2CppInterop.Common`. `dotnet pack` échouait avec `NU5026` car `Il2CppInterop.Common.dll` n'existait pas encore dans `bin/Il2CppInterop.Common/netstandard2.0/`.
+
+Cause vérifiée dans le dépôt Il2CppInterop : `Directory.Build.props` définit `GeneratePackageOnBuild=true`. Microsoft précise que cela peut désactiver la compilation implicite de `dotnet pack` afin d'éviter une boucle de tâches. Voir [documentation `dotnet pack`](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-pack) et [NU5026](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu5026).
+
+**Nouvelle séquence, pour chaque bibliothèque :** `dotnet build` en Release avec `GeneratePackageOnBuild=false`, puis `dotnet pack --no-build` avec **les mêmes propriétés de version et framework**, et vérification de la présence du `.nupkg`. La cible `net472` reste exclue pour Generator. La préparation des sources n'est pas à refaire ; aucun fichier Data Center n'est écrit.
+
+Il est encore possible que le compilateur révèle des incompatibilités d'API ou des dépendances manquantes : le correctif n'est pas une validation du fonctionnement en jeu.
 ## Optional experimental build (still no game changes)
 
 ```powershell

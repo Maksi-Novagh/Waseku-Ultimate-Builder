@@ -200,20 +200,38 @@ $packageProjects = @(
     @{ Path = "Il2CppInterop.HarmonySupport/Il2CppInterop.HarmonySupport.csproj"; Framework = "net6.0" }
 )
 foreach ($project in $packageProjects) {
-    # dotnet pack does NOT support -f/--framework (unlike dotnet build).
-    # Provide an MSBuild property, excluding generator's unused net472 TFM.
-    $packArgs = @(
-        "pack", (Join-Path $io $project.Path),
-        "-c", "Release",
+    $projectFile = Join-Path $io $project.Path
+
+    # Upstream Directory.Build.props sets GeneratePackageOnBuild=true.
+    # This can disable the *implicit* build inside dotnet pack and trigger
+    # NU5026 (missing assembly). Build explicitly first, then pack the SAME
+    # configuration and framework without rebuilding. Disable auto-pack on
+    # build to avoid cyclic Build<->Pack targets.
+    $sharedArgs = @(
         "-p:TargetFramework=$($project.Framework)",
         "-p:Version=$PackageVersion",
         "-p:PackageVersion=$PackageVersion",
-        "-o", $feed
+        "-p:GeneratePackageOnBuild=false"
     )
     if ($project.Path -like "Il2CppInterop.Generator/*") {
-        $packArgs += "-p:TargetFrameworks=netstandard2.1"
+        # Generator is multi-targeted. Avoid unrelated net472 restore.
+        $sharedArgs += "-p:TargetFrameworks=netstandard2.1"
     }
-    Invoke-Verified dotnet $packArgs
+
+    Write-Host "[BUILD] Compiling $($project.Path) before NuGet packaging."
+    Invoke-Verified dotnet (@("build", $projectFile, "-c", "Release") + $sharedArgs)
+
+    Write-Host "[PACK] Packaging already-built $($project.Path)."
+    Invoke-Verified dotnet (@(
+        "pack", $projectFile, "-c", "Release", "--no-build",
+        "-o", $feed
+    ) + $sharedArgs)
+
+    $expectedPackageName = [IO.Path]::GetFileNameWithoutExtension($projectFile)
+    $expectedPackage = Join-Path $feed "$expectedPackageName.$PackageVersion.nupkg"
+    if (-not (Test-Path -LiteralPath $expectedPackage)) {
+        throw "Expected NuGet package was not generated: $expectedPackage"
+    }
 }
 foreach ($name in @("Common", "Generator", "Runtime", "HarmonySupport")) {
     $nupkg = Join-Path $feed "Il2CppInterop.$name.$PackageVersion.nupkg"

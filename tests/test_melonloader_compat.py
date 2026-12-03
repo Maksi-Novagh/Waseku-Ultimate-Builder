@@ -184,11 +184,37 @@ class MelonSourcePatchTests(unittest.TestCase):
 
     def test_dotnet_pack_uses_msbuild_framework_not_unsupported_f_flag(self):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
-        self.assertIn('"pack", (Join-Path $io $project.Path)', script)
+        self.assertIn('"pack", $projectFile, "-c", "Release", "--no-build"', script)
         self.assertIn('"-p:TargetFramework=$($project.Framework)"', script)
-        self.assertIn('$packArgs += "-p:TargetFrameworks=netstandard2.1"', script)
+        self.assertIn('$sharedArgs += "-p:TargetFrameworks=netstandard2.1"', script)
         self.assertNotIn('"-c", "Release", "-f", $project.Framework', script)
-        self.assertIn('Invoke-Verified dotnet $packArgs', script)
+        self.assertIn('Invoke-Verified dotnet (@(', script)
+
+    def test_explicit_build_precedes_pack_for_upstream_auto_pack_projects(self):
+        # Upstream Il2CppInterop's Directory.Build.props sets
+        # GeneratePackageOnBuild=true, which can suppress dotnet pack's
+        # implicit build and cause NU5026 when the DLL does not exist.
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        loop = script.split("foreach ($project in $packageProjects) {", 1)[1]
+        loop = loop.split('foreach ($name in @("Common"', 1)[0]
+        self.assertIn('"-p:GeneratePackageOnBuild=false"', loop)
+        self.assertIn('Invoke-Verified dotnet (@("build", $projectFile, "-c", "Release") + $sharedArgs)', loop)
+        self.assertIn('"pack", $projectFile, "-c", "Release", "--no-build"', loop)
+        self.assertIn('"-p:TargetFramework=$($project.Framework)"', loop)
+        self.assertIn('"-p:TargetFrameworks=netstandard2.1"', loop)
+        self.assertLess(loop.index('Invoke-Verified dotnet (@("build"'),
+                        loop.index('Invoke-Verified dotnet (@(\n        "pack"'))
+        self.assertIn('Test-Path -LiteralPath $expectedPackage', loop)
+
+    def test_package_version_and_framework_are_shared_between_build_and_pack(self):
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        loop = script.split("foreach ($project in $packageProjects) {", 1)[1]
+        loop = loop.split('foreach ($name in @("Common"', 1)[0]
+        self.assertIn('"-p:Version=$PackageVersion"', loop)
+        self.assertIn('"-p:PackageVersion=$PackageVersion"', loop)
+        self.assertIn(') + $sharedArgs)', loop)
+        self.assertEqual(loop.count(') + $sharedArgs)'), 2)
+        self.assertNotIn('"pack", $projectFile, "-c", "Release", "-f"', loop)
 
     def test_build_pins_sdk10_in_isolated_checkouts(self):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
