@@ -15,7 +15,8 @@
 - [x] Compile NativeAOT `version.dll` on Windows with MSVC linker / Windows SDK (verified user log Dec 3)
 - [x] Audit native `version.dll` / NativeHost PE headers, hashes and manifest in isolated workspace (passed)
 - [x] Confirm all 497 pinned native exports exist in `version.dll` (142/142 tests and actual Windows PE audit passed)
-- [ ] Investigate the 1 additional native export (498 total); strict match checker reports extra name, Windows rerun pending
+- [x] Identify the 1 additional native export as `get_hostfxr_path` from nethost; 144/144 tests verified on Windows, source-pinned explanatory check added
+- [ ] Inspect managed `.deps.json` and source output locations (read-only audit added; Windows report pending)
 - [ ] Validate full managed/native dependency closure and actual proxy forwarding **before** any isolated game-copy test
 - [ ] Confirm Unity 6000.6.10f1 / metadata108 compatibility in a separate game test setup **without DS-InteropFix**
 - [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets

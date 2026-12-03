@@ -127,7 +127,7 @@ The `compat/melonloader` folder contains a **pinned, isolated compatibility buil
 
 See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a successful local `Build`, run the **read-only** `py -3 .\compat\melonloader\audit_stage.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"` before even considering isolated runtime tests; this **never authorizes live installation**.
 
-**Native bootstrap compiled:** Windows x64 NativeHost and NativeAOT `version.dll` have built successfully and passed the PE header inventory audit. Run the new **read-only** export-table audit (`pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit`) to compare against 497 exports pinned in MelonLoader v0.7.3. None of these checks approves installation or verifies Unity metadata 108 runtime behavior; the live game is untouched. See [the detailed procedure](docs/MELONLOADER_108_FIX.md).
+**Native bootstrap and dependencies:** The Windows build and 144 Python tests succeeded. All 497 pinned MelonLoader exports were found; the 498th, `get_hostfxr_path`, is provided by .NET nethost linked by the pinned bootstrap project. Run `pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit` for **read-only** checks of PE headers, documented exports and `.deps.json` package DLL inventories. No binaries are copied or run, and the reports **never approve game installation**. See [the detailed procedure](docs/MELONLOADER_108_FIX.md).
 
 ## Source layout
 

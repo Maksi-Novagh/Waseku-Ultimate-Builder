@@ -15,8 +15,13 @@ import sys
 
 UPSTREAM_DEF_GIT_BLOB = "d4ca03b78e870523fdf1bc6b036bd639adedd80c"
 UPSTREAM_EXPORT_COUNT = 497
+# Pinned MelonLoader.Bootstrap.csproj (same upstream commit). The project links
+# libnethost via AppHostPath, which exposes get_hostfxr_path in .NET hosting.
+UPSTREAM_BOOTSTRAP_PROJECT_BLOB = "779890cae5f0791fb7b47b7eab10843a0a463e3b"
+HOST_API_EXPORT = "get_hostfxr_path"
 MELON_PIN = "982ed9981ac5b0619648a2e79bcc02fd8861db33"
 DEF_PATH = Path("MelonLoader/MelonLoader.Bootstrap/Exports.def")
+BOOTSTRAP_PROJECT_PATH = Path("MelonLoader/MelonLoader.Bootstrap/MelonLoader.Bootstrap.csproj")
 DLL_PATH = Path("native-candidate/version.dll")
 MANIFEST_PATH = Path("native-candidate/waseku-native-manifest.json")
 MAX_DLL_BYTES = 128 * 1024 * 1024
@@ -132,6 +137,30 @@ def pe_export_names(data: bytes) -> set[str]:
     return result
 
 
+def _source_link_contract_ok(path: Path, expected_blob: str) -> bool:
+    """Recognize only the upstream-pinned static libnethost link contract.
+
+    A stray extra named get_hostfxr_path is NOT classified as explained unless
+    this unchanged .csproj itself links the libnethost library. This check is
+    source provenance, not runtime/export-forwarding verification.
+    """
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 100_000:
+            return False
+        raw = path.read_bytes()
+        hashes = {git_blob_id(raw), git_blob_id(raw.replace(b"\r\n", b"\n"))}
+        if expected_blob not in hashes:
+            return False
+        text = raw.decode("utf-8-sig")
+    except (OSError, UnicodeError):
+        return False
+    return all((
+        "libnethost$(LibExt)" in text,
+        '<NativeLibrary Include="$(AppHostPath)" />' in text,
+        'Microsoft.NETCore.DotNetAppHost' in text,
+    ))
+
+
 def _manifest_ok(path: Path) -> bool:
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 100_000:
@@ -151,12 +180,15 @@ def _manifest_ok(path: Path) -> bool:
 
 
 def audit(workspace: Path, *, source_blob: str = UPSTREAM_DEF_GIT_BLOB,
-          expected_count: int = UPSTREAM_EXPORT_COUNT) -> dict:
+          expected_count: int = UPSTREAM_EXPORT_COUNT,
+          bootstrap_project_blob: str = UPSTREAM_BOOTSTRAP_PROJECT_BLOB) -> dict:
     def_file = workspace / DEF_PATH
     dll_file = workspace / DLL_PATH
     details = {"source_definition_pinned": False, "expected_exports": 0,
                "binary_exports": 0, "missing_count": 0, "extra_count": 0,
-               "missing_names": [], "extra_names": [], "error": None}
+               "missing_names": [], "extra_names": [], "error": None,
+               "static_nethost_source_link_verified": False,
+               "documented_nethost_extra_export": False}
     try:
         if def_file.is_symlink() or not def_file.is_file() or def_file.stat().st_size > 100_000:
             raise ExportAuditError("missing_or_untrusted_source_exports_def")
@@ -197,10 +229,21 @@ def audit(workspace: Path, *, source_blob: str = UPSTREAM_DEF_GIT_BLOB,
     # export was found. Report them so a reviewer can assess (and, only
     # after review, explicitly account for) compiler-generated names.
     passed = all_expected_present and details["extra_count"] == 0
+    details["static_nethost_source_link_verified"] = _source_link_contract_ok(
+        workspace / BOOTSTRAP_PROJECT_PATH, bootstrap_project_blob
+    )
+    details["documented_nethost_extra_export"] = (
+        all_expected_present
+        and details["extra_count"] == 1
+        and details["extra_names"] == [HOST_API_EXPORT]
+        and details["static_nethost_source_link_verified"]
+    )
+    known_inventory = passed or details["documented_nethost_extra_export"]
     return {
         "audit_kind": "READ_ONLY_NATIVE_EXPORT_NAME_TABLE_AUDIT",
         "all_pinned_export_names_present": all_expected_present,
         "bootstrap_public_export_names_match_pinned_source": passed,
+        "bootstrap_export_inventory_explained": known_inventory,
         "details": details,
         "forwarding_behavior_verified": False,
         "dependency_closure_verified": False,
@@ -222,7 +265,9 @@ def main() -> int:
         return 2
     result = audit(options.workspace)
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 0 if result["bootstrap_public_export_names_match_pinned_source"] else 1
+    # The pinned nethost extra is documented, but never converts the strict
+    # 497-name identity check to true or grants permission to run the game.
+    return 0 if result["bootstrap_export_inventory_explained"] else 1
 
 
 if __name__ == "__main__":

@@ -186,6 +186,32 @@ Si `Check` indique que le composant MSVC n'est pas installé, ouvrir **Visual St
 
 Ce fix n'est pas encore validé par un run Windows. L'audit natif continuera à afficher `NO_GO` pour toute installation dans Data Center tant que bootstrap, les exports proxy, les assemblies gérées et les tests runtime n'ont pas réussi.
 
+## Extra export explained: .NET nethost; read-only dependency inventory (2026-12-03)
+
+Le journal Windows du 3 décembre a validé **144/144 tests**. Le contrôle strict a révélé le nom de l'unique export supplémentaire dans notre `version.dll` NativeAOT : **`get_hostfxr_path`**. Les **497 exports de `Exports.def` sont présents**, aucun n'est manquant. `bootstrap_public_export_names_match_pinned_source=false` est donc *correct* : 498 ne signifie pas une égalité stricte avec 497.
+
+Microsoft documente `get_hostfxr_path` comme l'API native de **nethost** qui permet de localiser la bibliothèque d'hébergement **hostfxr**. Références officielles : https://github.com/dotnet/runtime/blob/main/src/native/corehost/nethost/nethost.h et https://learn.microsoft.com/en-us/dotnet/core/tutorials/netcore-hosting . Le projet **pinned** MelonLoader v0.7.3 `MelonLoader.Bootstrap/MelonLoader.Bootstrap.csproj`, Git blob `779890cae5f0791fb7b47b7eab10843a0a463e3b`, lie effectivement `libnethost` via la propriété `AppHostPath` et `<NativeLibrary Include="$(AppHostPath)" />`. La provenance explique donc cet export. Le code ne prouve pas l'implémentation réelle ni le fonctionnement du proxy après chargement du jeu.
+
+`audit_bootstrap_exports.py` conserve la correspondance **stricte** à `false` s'il existe un export supplémentaire, mais ajoute un second verdict `bootstrap_export_inventory_explained`. Celui-ci accepte **uniquement** l'extra `get_hostfxr_path` et uniquement si le projet source local est identique au Git blob officiel, fait référence à `libnethost` et que les 497 exports officiels sont tous présents. Un deuxième extra, une définition inattendue, un fichier projet modifié ou un export manquant est refusé. `installation_approved=false` et `go_no_go_for_game_install=NO_GO` demeurent inchangés.
+
+### Diagnostic des dépendances sans duplication de fichiers
+
+Le nouveau `audit_runtime_layout.py` est une analyse **en lecture seule** des dossiers `stage/MelonLoader/net6`, `native-candidate/MelonLoader/net6` et du publish self-contained `Cpp2IL`. Il recherche les `MelonLoader.deps.json`, `MelonLoader.NativeHost.deps.json`, `Cpp2IL.deps.json` et les `.runtimeconfig.json` pertinents ; lit leurs entrées de DLL de paquets et compte les bibliothèques présentes, manquantes ou dispersées entre les deux sorties gérées. Il n'exécute pas de programme, ne touche pas aux fichiers de Data Center, ne crée aucune seconde distribution, et n'expose pas les chemins privés dans son rapport.
+
+Ce diagnostic **ne valide pas** les imports Windows natifs, la résolution réelle des assemblies, les bibliothèques du runtime partagé, les branchements proxy, les appels `Class::Init` Unity 6000.6 ni les métadonnées 108. Même si toutes les dépendances nommées dans les manifestes sont présentes, `full_dependency_closure_verified` reste à `false`. L'absence de manifeste est signalée comme information manquante plutôt que supposée correcte.
+
+Après mise à jour, les commandes sont :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit
+# ou uniquement le diagnostic des dépendances :
+py -3 .\compat\melonloader\audit_runtime_layout.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"
+```
+
+Le mode `Audit` exécute maintenant successivement les inventaires géré et natif, le contrôle d'exports documentés, puis le diagnostic de dépendances. **153 tests Python sont attendus** (144 confirmés sur Windows, +2 pour nethost et +7 pour le diagnostic/layout). Aucune recompilation ni téléchargement n'est nécessaire. L'objectif suivant est de comprendre les bibliothèques manquantes avant un premier lancement contrôlé ; ne pas modifier l'installation Steam, supprimer `DS-InteropFix`, ni utiliser les sauvegardes réelles.
+
 ## Native bootstrap export discrepancy — one additional name (2026-12-03)
 
 Le journal Windows a confirmé **142 tests sur 142** et `Build-Native.ps1 -Mode Audit` avec les audits du stage géré, des binaires natifs et de la table d'exports réussis. Son rapport indique **497 noms attendus, 498 noms présents, aucun nom manquant, mais un nom supplémentaire**. L'ancienne sortie `bootstrap_public_export_names_match_pinned_source=true` signifiait seulement « les 497 noms attendus sont présents », car notre condition omettait de vérifier `extra_count == 0`. Cette appellation était donc trompeuse.

@@ -49,6 +49,7 @@ $repoScriptDir = $PSScriptRoot
 $readOnlyStageAudit = Join-Path $repoScriptDir "audit_stage.py"
 $nativeAudit = Join-Path $repoScriptDir "audit_native.py"
 $exportAudit = Join-Path $repoScriptDir "audit_bootstrap_exports.py"
+$layoutAudit = Join-Path $repoScriptDir "audit_runtime_layout.py"
 
 Assert-Executable "py"
 if (-not (Test-Path -LiteralPath (Join-Path $melon ".git"))) {
@@ -96,6 +97,7 @@ if ($Mode -eq "Audit") {
     # Audit is read-only and needs no MSVC activation or recompilation.
     Invoke-Verified py @("-3", $nativeAudit, "--workspace", $Workspace)
     Invoke-Verified py @("-3", $exportAudit, "--workspace", $Workspace)
+    Invoke-Verified py @("-3", $layoutAudit, "--workspace", $Workspace)
     exit 0
 }
 
@@ -189,6 +191,7 @@ try {
 
     Invoke-Verified py @("-3", $nativeAudit, "--workspace", $Workspace)
     Invoke-Verified py @("-3", $exportAudit, "--workspace", $Workspace)
+    Invoke-Verified py @("-3", $layoutAudit, "--workspace", $Workspace)
     Write-Host "[OK] Native compilation candidate available in isolated workspace."
     Write-Host "[NO-GO] Not an installable game package; never copy version.dll to the live game."
 }

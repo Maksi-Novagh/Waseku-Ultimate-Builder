@@ -106,6 +106,39 @@ class TestBootstrapExportAudit(unittest.TestCase):
             self.assertEqual(result["details"]["extra_names"], ["UnexpectedNativeExport"])
             self.assertEqual(result["go_no_go_for_game_install"], "NO_GO")
 
+    def test_linked_nethost_export_is_explained_but_not_exact_match(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            git_sha = setup(root, names=NAMES + ["get_hostfxr_path"])
+            link = root / mod.BOOTSTRAP_PROJECT_PATH
+            link.parent.mkdir(parents=True, exist_ok=True)
+            content = (b'<Project><ItemGroup>'
+                       b'<NativeLibrary Include="$(AppHostPath)" />'
+                       b'</ItemGroup><PropertyGroup>'
+                       b'libnethost$(LibExt)'
+                       b'Microsoft.NETCore.DotNetAppHost'
+                       b'</PropertyGroup></Project>')
+            link.write_bytes(content)
+            link_sha = mod.git_blob_id(content)
+            result = mod.audit(root, source_blob=git_sha,
+                               expected_count=len(NAMES),
+                               bootstrap_project_blob=link_sha)
+            self.assertTrue(result["all_pinned_export_names_present"])
+            self.assertFalse(result["bootstrap_public_export_names_match_pinned_source"])
+            self.assertTrue(result["bootstrap_export_inventory_explained"])
+            self.assertTrue(result["details"]["documented_nethost_extra_export"])
+            self.assertFalse(result["installation_approved"])
+
+    def test_nethost_export_is_not_approved_without_exact_pinned_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            git_sha = setup(root, names=NAMES + ["get_hostfxr_path"])
+            result = mod.audit(root, source_blob=git_sha,
+                               expected_count=len(NAMES))
+            self.assertFalse(result["bootstrap_export_inventory_explained"])
+            self.assertFalse(result["details"]["static_nethost_source_link_verified"])
+            self.assertFalse(result["installation_approved"])
+
     def test_exact_match_reports_no_extras(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
