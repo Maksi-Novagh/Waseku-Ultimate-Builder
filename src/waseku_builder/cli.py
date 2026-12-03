@@ -12,6 +12,7 @@ from .legacy_import import convert_historical_applications
 from .fabric_planner import (load_fabric_csv, plan_ethernet, audit_san, export_network, export_san_audit, FabricPlanError)
 from .san_repair import preview_san_repair, export_san_repair_preview
 from .physical_layout import PhysicalPlanError, plan_physical_layout, export_physical_layout
+from .rack_reconciliation import (ReconciliationError, prepare_rack_review, write_rack_review, preview_rack_reconciliation, export_reconciliation_preview)
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -59,9 +60,41 @@ def main(argv: list[str] | None = None) -> int:
     physical.add_argument("--expect-compute", type=int, help="Fail if compute rack count differs from expected")
     physical.add_argument("--expect-existing", type=int, help="Fail if observed existing rack count differs")
     physical.add_argument("--expect-planned", type=int, help="Fail if total new planned rack count differs")
+    review = sub.add_parser("prepare-rack-review", help="Create an UNREVIEWED inventory checklist for existing racks")
+    review.add_argument("--observed", type=Path, required=True)
+    review.add_argument("--out", type=Path, required=True, help="Local CSV path, refusing overwrite")
+    reconcile = sub.add_parser("preview-rack-reconciliation", help="Preview only user-verified rack reuse/removal proposals")
+    reconcile.add_argument("--observed", type=Path, required=True)
+    reconcile.add_argument("--review", type=Path, required=True)
+    reconcile.add_argument("--placements", type=Path, required=True)
+    reconcile.add_argument("--out-dir", type=Path, required=True)
+    reconcile.add_argument("--expect-existing", type=int)
+    reconcile.add_argument("--expect-roles", type=int)
     args = parser.parse_args(argv)
     try:
-        if args.command == "plan-physical":
+        if args.command == "prepare-rack-review":
+            observed = load_csv(args.observed)
+            review_rows = prepare_rack_review(observed)
+            write_rack_review(review_rows, args.out)
+            result = {
+                "status": "UNREVIEWED - manual in-game inspection required",
+                "existing_racks_to_review": len(review_rows),
+                "review_csv": str(args.out),
+                "racks_automatically_reused": 0,
+                "game_saves_written": False,
+            }
+        elif args.command == "preview-rack-reconciliation":
+            observed = load_csv(args.observed)
+            review_rows = load_csv(args.review)
+            roles = load_csv(args.placements)
+            if args.expect_existing is not None and len(observed) != args.expect_existing:
+                raise ReconciliationError("Observed rack count differs from --expect-existing")
+            if args.expect_roles is not None and len(roles) != args.expect_roles:
+                raise ReconciliationError("Planned role count differs from --expect-roles")
+            preview = preview_rack_reconciliation(observed, review_rows, roles)
+            export_reconciliation_preview(preview, args.out_dir)
+            result = preview["summary"]
+        elif args.command == "plan-physical":
             reference = load_csv(args.reference)
             observed = load_csv(args.observed)
             compute = load_csv(args.racks)

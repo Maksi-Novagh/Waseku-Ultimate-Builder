@@ -24,7 +24,8 @@
 - [x] Generate a **read-only preview** of the 3 missing A/B SAN links with post-repair aggregate port checks
 - [ ] Physically verify and correct these links in a backed-up game test; validate FC switch ports, cabling and ISL topology
 - [x] Add conservative two-floor + DMZ coordinate preview (reserving all existing racks, leaving unknown F2 UIDs blank)
-- [ ] Reconcile the 32 existing racks with functional roles before claiming a 450-physical-rack final build
+- [x] Add an offline manual rack-inventory checklist and **conditional** role-matching preview; defaults to no reuse or removal
+- [ ] Inspect each of the 32 racks in the actual game and reconcile verified existing racks before claiming 450 total
 - [ ] Compare economical and performance-friendly rack layouts
 
 ## Phase 3 — Controlled in-game construction

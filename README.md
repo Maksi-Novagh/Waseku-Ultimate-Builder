@@ -103,6 +103,12 @@ Use `plan-physical` with your own **local** historic pad CSV, observed racks CSV
 
 **Important:** this first conservative plan adds 450 *new* functional roles to 32 preserved physical racks: **482 physical rack objects**, until existing rack roles are verified and reconciled. This does not claim that 450 total physical racks have been built or validated.
 
+### Reconcile existing rack inventory (manual verification)
+
+First run `prepare-rack-review` on your local 32-rack observation CSV; inspect each rack in the game and only then, if appropriate, set explicit reuse or removal proposals. Run `preview-rack-reconciliation` against the generated checklist and the 450 planned roles to compare conditional physical counts. Both commands are read-only with respect to the game and never silently mark existing racks as reusable.
+
+See [existing rack reconciliation guide](docs/RACK_RECONCILIATION.md).
+
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe
