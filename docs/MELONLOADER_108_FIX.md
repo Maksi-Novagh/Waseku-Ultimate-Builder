@@ -63,6 +63,10 @@ $w = Join-Path $env:LOCALAPPDATA 'WasekuMelonLoaderCompat'
 git -C "$w\MelonLoader" diff
 ```
 
+### Modern Cpp2IL runtime gate correction
+
+MelonLoader 0.7.3 compares Cpp2IL versions via `SemVersion`, with a cutoff at `2022.1.0-pre-release.18`. Our pinned modern Cpp2IL uses the suffix `development.1743`, which sorts **below** `pre-release.18`; without a correction, MelonLoader would incorrectly select the legacy `.NET Framework` executable. An **idempotent second-stage patch** now updates only the locally cloned MelonLoader source to recognize `2022.1.0-development.0` as its minimum modern Cpp2IL version. This runs for previously prepared workspaces when `Prepare` is repeated; no source re-clone or game installation change is needed.
+
 ## Optional experimental build (still no game changes)
 
 ```powershell

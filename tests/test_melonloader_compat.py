@@ -151,6 +151,37 @@ class MelonSourcePatchTests(unittest.TestCase):
         self.assertNotIn('Commit = "5a3c483896bceffc474b053f760b1ae6bb2102fb"', script)
         self.assertIn("if (-not (Test-Path -LiteralPath (Join-Path $Folder \".git\")))", script)
 
+    def test_netcore_gate_keeps_modern_cpp2il_on_net_runtime(self):
+        import importlib.util
+        script = PATCH.with_name("fix_netcore_gate.py")
+        spec = importlib.util.spec_from_file_location("fix_netcore_gate", script)
+        fix = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fix)
+        source = (
+            'internal static SemVersion NetCoreMinVersion = SemVersion.Parse("2022.1.0-pre-release.18");\n'
+            'Version = "2022.1.0-development.1743";\n'
+        )
+        patched, changed = fix.upgrade_text(source)
+        self.assertTrue(changed)
+        self.assertIn('NetCoreMinVersion = SemVersion.Parse("2022.1.0-development.0")', patched)
+        self.assertEqual(fix.upgrade_text(patched), (patched, False))
+
+    def test_netcore_gate_rejects_mismatched_upstream(self):
+        import importlib.util
+        script = PATCH.with_name("fix_netcore_gate.py")
+        spec = importlib.util.spec_from_file_location("fix_netcore_gate_mismatch", script)
+        fix = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fix)
+        with self.assertRaises(fix.GateError):
+            fix.upgrade_text('Version = "2022.1.0-pre-release.21";')
+        with self.assertRaises(fix.GateError):
+            fix.upgrade_text('Version = "2022.1.0-development.1743";')
+
+    def test_prepare_invokes_idempotent_netcore_gate_patch(self):
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        self.assertIn('Join-Path $PSScriptRoot "fix_netcore_gate.py"', script)
+        self.assertLess(script.index('"fix_netcore_gate.py"'), script.index('if ($Mode -eq "Prepare")'))
+
     def test_build_script_has_no_game_install_action(self):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
         self.assertIn('"Prepare", "Build"', script)

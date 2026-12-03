@@ -120,6 +120,13 @@ else {
     Write-Host "[INFO] Source patch marker already present. Reusing the isolated source tree."
 }
 
+# Second-stage idempotent fix for a previously prepared MelonLoader checkout.
+# 0.7.3 Semver incorrectly classifies "development.1743" as older than
+# "pre-release.18"; explicitly select the bundled .NET 10-compatible Cpp2IL.
+# Run on every Prepare/Build: it is safe for the already patched workspace.
+Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_netcore_gate.py"),
+    "--workspace", $Workspace)
+
 if ($Mode -eq "Prepare") {
     Write-Host "[OK] Local source checkouts and patches prepared. The game has not been touched."
     Write-Host "[NEXT] Review upstream diffs with git -C Workspace/MelonLoader diff."
