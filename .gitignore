@@ -37,3 +37,10 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Private application extracts and local offline-plan previews
+/private-preview/
+/private-data/
+/PRIVATE_INPUT/
+/Waseku_PLAN_114_applications.csv
+/data/private/

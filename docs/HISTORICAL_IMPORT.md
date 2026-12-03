@@ -12,7 +12,7 @@ This optional bridge ingests a **player-held, local** `Waseku_PLAN_114_applicati
 git pull origin main
 py -3 -m unittest discover -s tests -v
 $env:PYTHONPATH = "src"
-py -3 -m waseku_builder.cli optimize-historical --apps "D:\\WasekuPrivate\\Waseku_PLAN_114_applications.csv" --catalog ".\\data\\examples\\historical_catalog_assumptions.json" --out-dir ".\\output\\historical-private" --expect-applications 114 --baseline-racks 437
+py -3 -m waseku_builder.cli optimize-historical --apps "D:\WasekuPrivate\Waseku_PLAN_114_applications.csv" --catalog ".\data\examples\historical_catalog_assumptions.json" --out-dir ".\output\historical-private" --expect-applications 114 --baseline-racks 437
 ```
 
 Replace the private CSV path with the actual location. This repository does **not** distribute that input CSV, its corresponding save, personal network settings or client names.
