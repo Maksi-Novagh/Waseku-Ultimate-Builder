@@ -17,7 +17,8 @@
 - [x] Confirm all 497 pinned native exports exist in `version.dll` (142/142 tests and actual Windows PE audit passed)
 - [x] Identify the 1 additional native export as `get_hostfxr_path` from nethost; 144/144 tests verified on Windows, source-pinned explanatory check added
 - [x] Inspect `.deps.json` and `.runtimeconfig.json`: 153/153 Windows tests; 0 missing package DLL assets, 0 split package DLLs
-- [ ] Verify virtual zero-copy distribution layout and installed .NET 6 runtime (source-pinned bootstrap audit added; Windows report pending)
+- [x] Verify zero-copy overlay layout: 8/8 required files, 49 identical overlaps, 0 conflicting overlaps, 313 unique files, .NET 6 present (**161/161 Windows tests**)
+- [ ] Inspect native Windows PE imports and pinned proxy forwarding SOURCE before isolated smoke test (read-only audit added; Windows output pending)
 - [ ] Validate full managed/native dependency closure and actual proxy forwarding **before** any isolated game-copy test
 - [ ] Confirm Unity 6000.6.10f1 / metadata108 compatibility in a separate game test setup **without DS-InteropFix**
 - [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets

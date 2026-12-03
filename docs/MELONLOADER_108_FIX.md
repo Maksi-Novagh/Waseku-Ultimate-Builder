@@ -186,6 +186,26 @@ Si `Check` indique que le composant MSVC n'est pas installé, ouvrir **Visual St
 
 Ce fix n'est pas encore validé par un run Windows. L'audit natif continuera à afficher `NO_GO` pour toute installation dans Data Center tant que bootstrap, les exports proxy, les assemblies gérées et les tests runtime n'ont pas réussi.
 
+## Validation de l'assemblage virtuel et imports natifs (3 décembre 2026)
+
+Le journal Windows a confirmé **161/161 tests en 3,257 s**, les audits précédents tous réussis, **8/8 fichiers essentiels présents**, **49 chemins en double mais fichiers identiques**, **0 collision avec des contenus différents**, **313 fichiers uniques** dans l'union virtuelle, ainsi que `Microsoft.NETCore.App` **6.x installé** (`net6_available=true`). `virtual_file_layout_consistent=true` confirme uniquement la cohérence statique des chemins de sortie ; ce n'est pas une installation ou un démarrage validé. Aucun téléchargement, build, fusion de dossiers ou modification des sauvegardes n'est nécessaire.
+
+### Dernière vérification statique avant d'étudier un test contrôlé
+
+Les sources épinglées MelonLoader v0.7.3 montrent que le bootstrap Windows exécute `ProxyResolver.Init(hModule)` lorsqu'il est chargé. Si la DLL s'appelle `version.dll`, `ProxyMap` sélectionne `VersionExports`. `ProxyResolver.cs` essaie d'abord une éventuelle **`version_original.dll`** adjacente, sinon la **`version.dll` du répertoire système Windows**, obtient les pointeurs des exports d'origine, puis écrit un saut natif dans ses propres points d'entrée via `VirtualProtect`. Ce mécanisme de *patch des fonctions exportées au runtime* ne peut pas être validé par le simple examen de la table d'exports. Les fichiers sources sont contrôlés par leur Git blob épinglé : `ProxyResolver.cs` `d8a4010dcf879270188e6d8b2f440473e008706d`, `ProxyMap.cs` `c5de75d38a6c72d92954d309f23eb3086cf2bb5c`, `Exports.cs` `bdbbf6877ff6a37a47a2b3c87934ce13ccc808e5`.
+
+Un nouvel outil `audit_native_imports.py` lit **sans charger/exécuter** le bootstrap `native-candidate/version.dll` (PE32+ x64), récupère les modules des répertoires `IMAGE_IMPORT_DESCRIPTOR` et d'imports différés, et affiche uniquement les noms de bibliothèques + un décompte des modules qui ne correspondent pas à une courte liste de noms Windows courants. Une présence dans cette liste **ne valide pas** la signature, la résolution d'un symbole, l'ordre de recherche des DLL ou la sécurité d'un hook. `version.dll` dans sa propre table d'imports sera signalé comme nécessitant une analyse. Les imports par RVA invalides, noms de modules inattendus, descripteurs non terminés ou fichiers sources non épinglés échouent sans autorisation de déploiement. Le contrôle n'ouvre aucune DLL système et n'interroge aucun processus de jeu.
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit
+# Ou uniquement l'inventaire des imports natifs :
+py -3 .\compat\melonloader\audit_native_imports.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"
+```
+
+La suite passe à **170 tests attendus** : 161 réussis sur Windows, +9 nouveaux tests synthétiques du lecteur PE et de son intégration. Le contrôle `READ_ONLY_WINDOWS_PE_IMPORT_NAMES_AND_PROXY_SOURCE` indique `x64_import_tables_parsed`, `pinned_upstream_proxy_forwarding_SOURCE_verified`, `non_allowlisted_import_module_candidates` et `import_name_inventory_requires_review`. **Un code de sortie 1 n'indique pas forcément une DLL cassée** : il peut signaler une dépendance dont le nom doit simplement être étudié. Si le rapport est propre, le fonctionnement de `ProxyResolver`, les dépendances résolues dans un vrai processus, la compatibilité native Unity 6000.6 et les métadonnées 108 devront encore être démontrés dans un environnement isolé. Le statut restera `installation_approved=false` / `NO_GO`.
+
 ## Layout des sorties natives et diagnostic .NET 6 (3 décembre 2026)
 
 Le journal Windows a confirmé **153 tests sur 153 en 3,069 s** et les quatre audits `Build-Native.ps1 -Mode Audit` achevés : stage géré OK, binaires NativeAOT / NativeHost OK, 497 exports MelonLoader présents avec le seul `get_hostfxr_path` de `nethost` reconnu, et inventaire `.deps.json` des 3 composants sans DLL de paquet manquante. Comptes observés : **Cpp2IL 11 DLL de paquets, MelonLoader 44, NativeHost 0** (uniquement les paquets explicitement listés dans les manifestes, pas la fermeture complète des dépendances). Les dossiers `stage` et `native-candidate` sont toujours distincts.

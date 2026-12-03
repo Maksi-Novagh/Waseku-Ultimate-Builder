@@ -51,6 +51,7 @@ $nativeAudit = Join-Path $repoScriptDir "audit_native.py"
 $exportAudit = Join-Path $repoScriptDir "audit_bootstrap_exports.py"
 $layoutAudit = Join-Path $repoScriptDir "audit_runtime_layout.py"
 $overlayAudit = Join-Path $repoScriptDir "audit_overlay_plan.py"
+$importAudit = Join-Path $repoScriptDir "audit_native_imports.py"
 
 Assert-Executable "py"
 if (-not (Test-Path -LiteralPath (Join-Path $melon ".git"))) {
@@ -100,6 +101,7 @@ if ($Mode -eq "Audit") {
     Invoke-Verified py @("-3", $exportAudit, "--workspace", $Workspace)
     Invoke-Verified py @("-3", $layoutAudit, "--workspace", $Workspace)
     Invoke-Verified py @("-3", $overlayAudit, "--workspace", $Workspace, "--check-system-runtime")
+    Invoke-Verified py @("-3", $importAudit, "--workspace", $Workspace)
     exit 0
 }
 
@@ -195,6 +197,7 @@ try {
     Invoke-Verified py @("-3", $exportAudit, "--workspace", $Workspace)
     Invoke-Verified py @("-3", $layoutAudit, "--workspace", $Workspace)
     Invoke-Verified py @("-3", $overlayAudit, "--workspace", $Workspace, "--check-system-runtime")
+    Invoke-Verified py @("-3", $importAudit, "--workspace", $Workspace)
     Write-Host "[OK] Native compilation candidate available in isolated workspace."
     Write-Host "[NO-GO] Not an installable game package; never copy version.dll to the live game."
 }
