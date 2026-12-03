@@ -1,0 +1,68 @@
+# Waseku Ultimate Builder
+
+Community-driven, **unofficial** tools for planning and documenting large Data Center installations.
+
+> Status: **alpha / research**. Targets Data Center beta 1.1.99. Nothing in this repository is an official Waseku product. There is **no working automatic in-game builder or save writer**.
+
+## Goals
+
+- **Atlas:** inspect rack mount points for the ground floor, second floor and DMZ.
+- **Planner:** assign System X, RISC, Mainframe, GPU, core/spine/leaf, firewall and SAN racks.
+- **Probe:** research Unity/MelonLoader runtime metadata **read-only**, with explicit opt-in.
+- **Wiki:** document equipment, clients, networking, service requests and SAN.
+- **Validation:** test proposed plans before any attempt to automate placement through game methods.
+
+## Current findings
+
+| Area | Mount points | Confidence |
+| --- | ---: | --- |
+| First floor | 512 | Historic editor reference; cross-checked against 22 installed racks |
+| Second floor | 512 candidate coordinates | Waseku confirmed the raised floor layout; only 4 rack UIDs observed |
+| DMZ | 24 | Historic editor reference; cross-checked against 6 installed racks |
+| Special/other | 1 | Historic editor reference; not counted as a normal rack |
+
+The second floor appears elevated by **5 Unity units** (observed rack heights: Y=1 and Y=6). **Never infer an unobserved pad UID from coordinates.**
+
+## Safety first
+
+A previous experimental save adding a 33rd rack **froze the game during loading**. Its validity was not established by a successful binary decode. For that reason:
+
+- This repository **does not include or create modified game saves**.
+- Do not test experimental modifications against your only save.
+- Back up `.save` and `.meta` files before any modding.
+- Treat the optional IL2CPP probe as **uncompiled / unverified**, even if it is intended to read only.
+- No third-party game binaries, private saves, purchased assets or unlicensed editor resources are checked in.
+
+## Quick start (Python, no game modification)
+
+Python 3.10+ and the standard library are enough to run the initial atlas tooling and tests.
+
+```powershell
+py -3 -m unittest discover -s tests -v
+$env:PYTHONPATH = "src"
+py -3 -m waseku_builder.cli --help
+```
+
+The atlas CLI takes **your local CSV inputs**; this public repository intentionally omits the raw 537-row table extracted from a third-party save editor pending redistribution permission.
+
+Example usage after providing authorized local data:
+
+```powershell
+$env:PYTHONPATH = "src"
+py -3 -m waseku_builder.cli atlas --reference "D:\Waseku\mounts.csv" --observed "D:\Waseku\observed.csv" --out "D:\Waseku\atlas.csv"
+```
+
+## Source layout
+
+- `src/waseku_builder/` — safe offline atlas builder and CSV CLI
+- `tests/` — synthetic fixtures: no game assets or real saves needed
+- `docs/` — documented facts, assumptions, safety, roadmap
+- `mod/` — experimental runtime-probe documentation (not required for offline planning)
+
+## Project policy
+
+All operations must be **preview / read-only by default**. Any future in-game deployment requires a separate explicit opt-in, a reversible test slot and a successful in-game save/reload verification. We do not run paid GitHub Actions for builds.
+
+This is community research; not affiliated with or endorsed by Waseku.
+
+**Licensing:** the author has not selected a license yet. Do not copy third-party editor data, assets or code into this repository without permission.
