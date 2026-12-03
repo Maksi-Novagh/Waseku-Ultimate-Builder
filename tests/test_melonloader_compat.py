@@ -113,6 +113,36 @@ class MelonSourcePatchTests(unittest.TestCase):
         self.assertIn("PEReader", checker)
         self.assertNotIn("File.WriteAllBytes", checker)
 
+
+    def test_build_script_has_no_ambiguous_colon_interpolation(self):
+        # A plain "$Name: text" is a parser error in PowerShell, even when
+        # the colon is intended as punctuation.
+        import re
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        self.assertNotRegex(script, r"\$[A-Za-z_][A-Za-z_0-9]*:(?=\s)")
+        self.assertIn('throw "${Name}: folder already exists', script)
+
+    def test_build_script_parses_with_pwsh_when_installed(self):
+        import shutil
+        import subprocess
+        pwsh = shutil.which("pwsh")
+        if not pwsh:
+            self.skipTest("PowerShell 7 not present on this test host")
+        script_path = str(PATCH.with_name("Build-Compat.ps1")).replace("'", "''")
+        command = (
+            "$tokens = $null; $errors = $null; "
+            f"[System.Management.Automation.Language.Parser]::ParseFile('{script_path}', "
+            "[ref]$tokens, [ref]$errors) | Out-Null; "
+            "if ($errors.Count -ne 0) { "
+            "$errors | ForEach-Object { [Console]::Error.WriteLine($_.ToString()) }; exit 1 "
+            "}; exit 0"
+        )
+        result = subprocess.run(
+            [pwsh, "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def test_build_script_has_no_game_install_action(self):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
         self.assertIn('"Prepare", "Build"', script)

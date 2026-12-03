@@ -52,7 +52,7 @@ function Ensure-PinnedCheckout {
     $info = $Pins[$Name]
     if (-not (Test-Path -LiteralPath (Join-Path $Folder ".git"))) {
         if (Test-Path -LiteralPath $Folder) {
-            throw "$Name: folder already exists without .git. Choose a clean Workspace."
+            throw "${Name}: folder already exists without .git. Choose a clean Workspace."
         }
         New-Item -ItemType Directory -Path $Folder -Force | Out-Null
         Invoke-Verified git @("-C", $Folder, "init", "-q")
@@ -80,6 +80,19 @@ function Ensure-PinnedCheckout {
 
 Assert-Tool "git"
 Assert-Tool "py"
+
+# Fail fast in Build mode before network cloning or touching any source tree.
+# Prepare intentionally works with the user's installed .NET SDK 8.
+if ($Mode -eq "Build") {
+    Assert-Tool "dotnet"
+    $sdkMajor = @(& dotnet --list-sdks | ForEach-Object {
+        if ($_ -match '^(\d+)\.') { [int]$Matches[1] }
+    })
+    if (-not ($sdkMajor | Where-Object { $_ -ge 10 })) {
+        throw ".NET SDK 10 or later is required for the pinned Cpp2IL net10.0 build. Found: $(dotnet --list-sdks). Install SDK 10 from https://dotnet.microsoft.com/download/dotnet/10.0; Prepare mode works without it."
+    }
+}
+
 $Workspace = [System.IO.Path]::GetFullPath($Workspace)
 New-Item -Path $Workspace -ItemType Directory -Force | Out-Null
 
@@ -111,13 +124,7 @@ if ($Mode -eq "Prepare") {
     return
 }
 
-Assert-Tool "dotnet"
-$sdkMajor = @(& dotnet --list-sdks | ForEach-Object {
-    if ($_ -match '^(\d+)\.') { [int]$Matches[1] }
-})
-if (-not ($sdkMajor | Where-Object { $_ -ge 10 })) {
-    throw ".NET SDK 10 or later is required to build Cpp2IL at pinned commit b5ad444 (net10.0). Install official SDK."
-}
+# The SDK prerequisite was already checked before the source checkouts.
 
 $ml = Join-Path $Workspace "MelonLoader"
 $io = Join-Path $Workspace "Il2CppInterop"
