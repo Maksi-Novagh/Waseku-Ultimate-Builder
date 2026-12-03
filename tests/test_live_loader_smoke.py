@@ -1,0 +1,130 @@
+"""Synthetic tests for reversible live-loader smoke: never touch game files."""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "compat/melonloader/live_loader_smoke.py"
+sys.path.insert(0, str(SCRIPT.parent))
+spec = importlib.util.spec_from_file_location("live_loader_smoke", SCRIPT)
+smoke = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(smoke)
+
+
+def fixture(base: Path, existing: bool = True):
+    game = base / "Data Center"
+    game.mkdir()
+    stage = base / "stage/MelonLoader"
+    native = base / "native"
+    (stage / "net6").mkdir(parents=True)
+    (native / "MelonLoader/net6").mkdir(parents=True)
+    (stage / "net6/MelonLoader.dll").write_bytes(b"new loader")
+    (native / "MelonLoader/net6/MelonLoader.NativeHost.dll").write_bytes(b"native host")
+    (native / "version.dll").write_bytes(b"new proxy")
+    if existing:
+        (game / "version.dll").write_bytes(b"old proxy")
+        (game / "MelonLoader").mkdir()
+        (game / "MelonLoader/Latest.log").write_bytes(b"old log")
+        (game / "Mods").mkdir()
+        (game / "Mods/DS-InteropFix.dll").write_bytes(b"old mod")
+        (game / "UserData").mkdir()
+        (game / "UserData/player-config.json").write_text("saved preferences")
+    return game, stage, native
+
+
+class LiveSmokeTests(unittest.TestCase):
+    def test_roundtrip_existing_game_loader(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d))
+            smoke.prepare_payload(game, stage, native)
+            self.assertEqual((game / "version.dll").read_bytes(), b"new proxy")
+            self.assertFalse((game / "Mods/DS-InteropFix.dll").exists())
+            self.assertTrue((game / "MelonLoader/net6/MelonLoader.NativeHost.dll").exists())
+            self.assertEqual(smoke.load_state(game / smoke.BACKUP_NAME)["phase"], "installed")
+            (game / "MelonLoader/Latest.log").write_text("[ERROR] Failed to load GameAssembly")
+            self.assertIn("Failed to load GameAssembly", smoke.report(game)["recent_error_lines"][0])
+            smoke.restore_payload(game)
+            self.assertEqual((game / "version.dll").read_bytes(), b"old proxy")
+            self.assertTrue((game / "Mods/DS-InteropFix.dll").exists())
+            self.assertEqual((game / "UserData/player-config.json").read_text(), "saved preferences")
+            self.assertEqual((game / "MelonLoader/Latest.log").read_bytes(), b"old log")
+            self.assertFalse((game / smoke.BACKUP_NAME).exists())
+
+    def test_roundtrip_fresh_game(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d), existing=False)
+            smoke.prepare_payload(game, stage, native)
+            smoke.restore_payload(game)
+            self.assertFalse((game / "version.dll").exists())
+            self.assertFalse((game / "MelonLoader").exists())
+            self.assertFalse((game / "Mods").exists())
+
+    def test_twice_refuses_to_overwrite_backup(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d))
+            smoke.prepare_payload(game, stage, native)
+            with self.assertRaisesRegex(smoke.SmokeError, "BACKUP_ALREADY_PRESENT"):
+                smoke.prepare_payload(game, stage, native)
+            smoke.restore_payload(game)
+
+    def test_partial_prepare_restores_originals(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d))
+            backup = game / smoke.BACKUP_NAME
+            (backup / "original").mkdir(parents=True)
+            smoke.save_state(backup, {"schema": 1, "phase": "preparing",
+                                      "original_names": ["version.dll", "MelonLoader", "Mods", "UserData"]})
+            (game / "version.dll").replace(backup / "original/version.dll")
+            (game / "Mods").replace(backup / "original/Mods")
+            smoke.restore_payload(game)
+            self.assertEqual((game / "version.dll").read_bytes(), b"old proxy")
+            self.assertTrue((game / "Mods/DS-InteropFix.dll").exists())
+            self.assertEqual((game / "MelonLoader/Latest.log").read_bytes(), b"old log")
+
+    def test_catches_copy_failure_and_restores_originals(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d))
+            with patch.object(smoke.shutil, "copytree", side_effect=OSError("synthetic")):
+                with self.assertRaisesRegex(smoke.SmokeError, "ORIGINALS_RESTORED"):
+                    smoke.prepare_payload(game, stage, native)
+            self.assertEqual((game / "version.dll").read_bytes(), b"old proxy")
+            self.assertTrue((game / "Mods/DS-InteropFix.dll").exists())
+
+    def test_symlink_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d), existing=False)
+            target = Path(d) / "target"
+            target.write_bytes(b"keep")
+            try:
+                (game / "version.dll").symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation unavailable")
+            with self.assertRaisesRegex(smoke.SmokeError, "SYMLINK"):
+                smoke.prepare_payload(game, stage, native)
+            self.assertEqual(target.read_bytes(), b"keep")
+
+    def test_logs_redact_private_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d) / "Data Center"
+            game.mkdir()
+            raw = r"[ERROR] C:\Users\Alice\AppData\Private 12345678901234567 test@example.com"
+            result = smoke.redact(raw, game)
+            for private in ("Alice", "12345678901234567", "test@example.com"):
+                self.assertNotIn(private, result)
+
+    def test_report_before_prepare_refuses(self):
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d) / "Data Center"
+            game.mkdir()
+            with self.assertRaisesRegex(smoke.SmokeError, "BACKUP_STATE_NOT_FOUND"):
+                smoke.report(game)
+
+
+if __name__ == "__main__":
+    unittest.main()
