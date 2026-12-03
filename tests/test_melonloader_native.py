@@ -137,6 +137,14 @@ class NativeCandidateTests(unittest.TestCase):
                         script.index('Invoke-Verified dotnet (@('))
         self.assertIn('if ($Mode -eq "Check") {\n    Test-WasekuMSVC', script)
 
+    def test_msvc_multiline_boolean_operators_continue_after_operator(self):
+        # PowerShell only continues multiline expressions after -and, not
+        # before it; a leading -and caused its Missing closing ')' error.
+        helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
+        self.assertNotRegex(helper, r"(?m)^\s+-and\b")
+        self.assertIn('($existing.Count -eq $requiredTools.Count) -and', helper)
+        self.assertIn('(-not [string]::IsNullOrWhiteSpace($env:INCLUDE))', helper)
+
     def test_msvc_uses_vswhere_require_component_and_vcvarsall(self):
         helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
         self.assertIn('Microsoft.VisualStudio.Component.VC.Tools.x86.x64', helper)
@@ -180,9 +188,12 @@ class NativeCandidateTests(unittest.TestCase):
         )
         result = subprocess.run(
             [pwsh, "-NoProfile", "-NonInteractive", "-Command", command],
-            capture_output=True, text=True, timeout=30
+            capture_output=True, timeout=30
         )
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        diagnostic = ((result.stderr or b"") + (result.stdout or b"")).decode(
+            "utf-8", errors="replace"
+        )
+        self.assertEqual(result.returncode, 0, diagnostic)
 
     def test_build_script_targets_only_local_native_candidate(self):
         script = SCRIPT.read_text(encoding="utf-8")
@@ -212,9 +223,12 @@ class NativeCandidateTests(unittest.TestCase):
         )
         result = subprocess.run(
             [pwsh, "-NoProfile", "-NonInteractive", "-Command", command],
-            capture_output=True, text=True, timeout=30
+            capture_output=True, timeout=30
         )
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        diagnostic = ((result.stderr or b"") + (result.stdout or b"")).decode(
+            "utf-8", errors="replace"
+        )
+        self.assertEqual(result.returncode, 0, diagnostic)
 
 
 if __name__ == "__main__":

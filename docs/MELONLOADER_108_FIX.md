@@ -137,6 +137,24 @@ The audit reads the build manifest, the five required compiled binary entrypoint
 
 Before any actual test install, we must plan an **isolated copy** of Data Center using official, verified bootstrap components, assemble a complete dependency closure, ensure no DS-InteropFix plugin is present in that copy, and explicitly validate Unity 6000.6.10f1 native runtime support. A good audit alone is never permission to copy DLLs into Steam's main game directory.
 
+### PowerShell preflight parser and Windows test encoding fix (2026-12-03)
+
+Le journal Windows suivant confirme que **128 des 129 tests passaient**, avec un échec **uniquement dans le test AST du nouveau module MSVC** : Python 3.15 tentait de décoder la sortie de PowerShell en UTF-8 alors que la console émettait au moins un octet non UTF-8 (`UnicodeDecodeError 0xb7`), produisant ensuite `TypeError: NoneType + str`. Le `Build-Native.ps1 -Mode Check` et `-Mode Build` échouaient tous deux lors du chargement du module avec `Parenthèse fermante ')' manquante dans l'expression`. L'audit de l'étape managed continuait à réussir. Ces messages ne prouvent **aucune** tentative de compilation NativeAOT lors de ce run : l'échec se produit avant le contrôle MSVC.
+
+Cause syntaxique : le bloc `$existingValid` dans `MSVCToolchain.ps1` commençait plusieurs lignes par `-and`, alors que la continuation implicite PowerShell attend l'opérateur **à la fin de la ligne précédente**. Le correctif remplace chaque condition par une sous-expression parenthésée suivie de `-and`. La construction du chemin de `vswhere.exe` est également simplifiée. Les deux tests de parse PowerShell capturent désormais les sorties brutes (`text=False`) et utilisent `decode('utf-8', errors='replace')` pour ne jamais masquer un problème de syntaxe par une erreur d'encodage. Une régression statique interdit les `-and` au début de ligne. Cela porte la suite à **130 tests**, à confirmer sur Windows.
+
+Après mise à jour :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Check
+# uniquement si Check confirme la présence des outils MSVC/SDK :
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Build
+```
+
+Ne supprimez pas les sources, ne réinstallez pas .NET 10 et ne copiez aucune DLL dans Data Center. Le `version.dll` NativeAOT reste à compiler et la compatibilité runtime IL2CPP 108 à prouver.
+
 ### NativeAOT linker not found — Visual Studio MSVC activation (2026-12-03)
 
 Le journal Windows a confirmé **124 tests sur 124** (2.242s), `Build-Native.ps1 -Mode Check` réussi et les cinq fichiers + quatre NuGet packs contrôlés. Le `-Mode Build` a sélectionné **SDK 10.0.404**, compilé **`MelonLoader.NativeHost.dll` avec succès**, puis a échoué pendant le build NativeAOT `MelonLoader.Bootstrap` `net9/win-x64` : `Platform linker not found` dans `Microsoft.NETCore.Native.Windows.targets` (.NET ILCompiler 9.0.23). `version.dll` **n'a pas été produit**. Avertissements `NU1701`, `IL3050` et `CA2200` non bloquants à ce stade.

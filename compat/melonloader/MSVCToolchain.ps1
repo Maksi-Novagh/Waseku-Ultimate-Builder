@@ -40,14 +40,16 @@ function Test-WasekuMSVC {
     }
 
     $existing = Get-MsvcToolPaths -CandidatePath $env:PATH
+    # PowerShell continuation is valid AFTER a binary operator.
+    # Putting -and at the start of the next line breaks the parser.
     $existingValid = (
-        $existing.Count -eq $requiredTools.Count
-        -and $existing["cl.exe"] -match '\\VC\\Tools\\MSVC\\'
-        -and $existing["link.exe"] -match '\\VC\\Tools\\MSVC\\'
-        -and $existing["lib.exe"] -match '\\VC\\Tools\\MSVC\\'
-        -and $existing["link.exe"] -match '\\Hostx64\\x64\\'
-        -and -not [string]::IsNullOrWhiteSpace($env:LIB)
-        -and -not [string]::IsNullOrWhiteSpace($env:INCLUDE)
+        ($existing.Count -eq $requiredTools.Count) -and
+        ($existing["cl.exe"] -match '\\VC\\Tools\\MSVC\\') -and
+        ($existing["link.exe"] -match '\\VC\\Tools\\MSVC\\') -and
+        ($existing["lib.exe"] -match '\\VC\\Tools\\MSVC\\') -and
+        ($existing["link.exe"] -match '\\Hostx64\\x64\\') -and
+        (-not [string]::IsNullOrWhiteSpace($env:LIB)) -and
+        (-not [string]::IsNullOrWhiteSpace($env:INCLUDE))
     )
     if ($existingValid) {
         Write-Host "[MSVC] Existing x64 C++ developer environment detected (cl/link/lib/rc)."
@@ -57,9 +59,10 @@ function Test-WasekuMSVC {
     # vswhere is installed with VS 2022/2026 and can locate Community,
     # Professional, Enterprise, or Build Tools installations. We require
     # the installed VC.Tools.x86.x64 component, not merely the VS IDE.
-    $vswherePath = Join-Path (
-        [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)
-    ) "Microsoft Visual Studio/Installer/vswhere.exe"
+    $vsProgramFiles = [System.Environment]::GetFolderPath(
+        [System.Environment+SpecialFolder]::ProgramFilesX86
+    )
+    $vswherePath = Join-Path -Path $vsProgramFiles -ChildPath "Microsoft Visual Studio/Installer/vswhere.exe"
     if (-not (Test-Path -LiteralPath $vswherePath -PathType Leaf)) {
         $vswhereCmd = Get-Command "vswhere.exe" -CommandType Application -ErrorAction SilentlyContinue
         if ($vswhereCmd) {
