@@ -121,6 +121,12 @@ The `compare-saves` command can compare **two local .save copies** (before/after
 
 See [safe game-created save comparisons](docs/SAVE_COMPARISON.md).
 
+### Experimental MelonLoader v108 compatibility source build
+
+The `compat/melonloader` folder contains a **pinned, isolated source-build prototype** for Data Center Unity 6000.6.10f1 / IL2CPP metadata 108. It uses Cpp2IL with v108 support, Il2CppInterop upstream fixes #266 and #297, and a read-only generated-DLL integrity check. **No DS-InteropFix dependency** is introduced; neither compilation nor in-game compatibility is established until tested on Windows.
+
+See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). Start with `pwsh -NoProfile -File .\compat\melonloader\Build-Compat.ps1 -Mode Prepare` to modify only isolated cloned source trees.
+
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe

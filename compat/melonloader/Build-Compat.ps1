@@ -1,0 +1,211 @@
+# Windows PowerShell 7+: reproduce an EXTERNAL, isolated source build.
+# Never installs anything into Data Center. Never modifies user .save/.meta.
+# This is an experimental *compile candidate*; no in-game support is claimed.
+[CmdletBinding()]
+param(
+    [ValidateSet("Prepare", "Build")]
+    [string] $Mode = "Prepare",
+
+    [string] $Workspace = (Join-Path $env:LOCALAPPDATA "WasekuMelonLoaderCompat")
+)
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+$env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = "1"
+
+$Pins = [ordered]@{
+    "MelonLoader" = @{
+        Url = "https://github.com/LavaGang/MelonLoader.git"
+        Commit = "5a3c483896bceffc474b053f760b1ae6bb2102fb"
+    }
+    "Il2CppInterop" = @{
+        Url = "https://github.com/BepInEx/Il2CppInterop.git"
+        Commit = "d4535df0840963916a6bd2df2d935453e035b9eb"
+    }
+    "Cpp2IL" = @{
+        Url = "https://github.com/SamboyCoding/Cpp2IL.git"
+        Commit = "b5ad444b82267cb1e4b88b8b373c008105bdea52"
+    }
+}
+
+$PackageVersion = "1.6.0-waseku.1"
+
+function Invoke-Verified {
+    param([string] $Executable, [string[]] $Arguments)
+    Write-Host ("[RUN] " + $Executable + " " + ($Arguments -join " "))
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Executable exited with code $LASTEXITCODE"
+    }
+}
+
+function Assert-Tool {
+    param([string] $Name)
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+        throw "Required tool missing from PATH: $Name"
+    }
+}
+
+function Ensure-PinnedCheckout {
+    param([string] $Name, [string] $Folder)
+    $info = $Pins[$Name]
+    if (-not (Test-Path -LiteralPath (Join-Path $Folder ".git"))) {
+        if (Test-Path -LiteralPath $Folder) {
+            throw "$Name: folder already exists without .git. Choose a clean Workspace."
+        }
+        New-Item -ItemType Directory -Path $Folder -Force | Out-Null
+        Invoke-Verified git @("-C", $Folder, "init", "-q")
+        Invoke-Verified git @("-C", $Folder, "remote", "add", "origin", $info.Url)
+
+        # Sparse checkout prevents downloading bundled third-party game test
+        # binaries from Cpp2IL. Nothing is committed back to these repositories.
+        if ($Name -eq "Cpp2IL") {
+            Invoke-Verified git @("-C", $Folder, "sparse-checkout", "init", "--cone")
+            Invoke-Verified git @("-C", $Folder, "sparse-checkout", "set",
+                "Cpp2IL", "Cpp2IL.Core", "LibCpp2IL", "StableNameDotNet",
+                "WasmDisassembler", "Cpp2IL.Plugin.StrippedCodeRegSupport",
+                "Cpp2IL.Plugin.BuildReport", "Cpp2IL.Plugin.ControlFlowGraph",
+                "Cpp2IL.Plugin.Mfuscator", "Cpp2IL.Plugin.Pdb")
+        }
+        Invoke-Verified git @("-C", $Folder, "-c", "protocol.version=2",
+            "fetch", "--depth", "1", "--filter=blob:none", "origin", $info.Commit)
+        Invoke-Verified git @("-C", $Folder, "checkout", "--detach", "FETCH_HEAD")
+    }
+    $actual = (& git -C $Folder rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $actual -ne $info.Commit) {
+        throw "$Name commit mismatch: $actual; expected $($info.Commit)"
+    }
+}
+
+Assert-Tool "git"
+Assert-Tool "py"
+$Workspace = [System.IO.Path]::GetFullPath($Workspace)
+New-Item -Path $Workspace -ItemType Directory -Force | Out-Null
+
+foreach ($name in $Pins.Keys) {
+    Ensure-PinnedCheckout $name (Join-Path $Workspace $name)
+}
+
+$patchMarker = Join-Path $Workspace "waseku-patch-applied.json"
+if (-not (Test-Path -LiteralPath $patchMarker)) {
+    $checker = Join-Path $PSScriptRoot "AssemblyIntegrityChecker.cs"
+    Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "patch_source.py"),
+        "--workspace", $Workspace, "--checker-source", $checker)
+    [ordered]@{
+        MelonLoader = $Pins.MelonLoader.Commit
+        Il2CppInterop = $Pins.Il2CppInterop.Commit
+        Cpp2IL = $Pins.Cpp2IL.Commit
+        InteropPackageVersion = $PackageVersion
+        Patch = "Read-only assembly checker, AsmResolver 6.0.1, Cpp2IL v108"
+    } | ConvertTo-Json | Set-Content -LiteralPath $patchMarker -Encoding utf8
+}
+else {
+    Write-Host "[INFO] Source patch marker already present. Reusing the isolated source tree."
+}
+
+if ($Mode -eq "Prepare") {
+    Write-Host "[OK] Local source checkouts and patches prepared. The game has not been touched."
+    Write-Host "[NEXT] Review upstream diffs with git -C Workspace/MelonLoader diff."
+    Write-Host "[NEXT] Build only with Build-Compat.ps1 -Mode Build -Workspace PATH."
+    return
+}
+
+Assert-Tool "dotnet"
+$sdkMajor = @(& dotnet --list-sdks | ForEach-Object {
+    if ($_ -match '^(\d+)\.') { [int]$Matches[1] }
+})
+if (-not ($sdkMajor | Where-Object { $_ -ge 10 })) {
+    throw ".NET SDK 10 or later is required to build Cpp2IL at pinned commit b5ad444 (net10.0). Install official SDK."
+}
+
+$ml = Join-Path $Workspace "MelonLoader"
+$io = Join-Path $Workspace "Il2CppInterop"
+$cpp = Join-Path $Workspace "Cpp2IL"
+$feed = Join-Path $Workspace "local-nuget"
+$stage = Join-Path $Workspace "stage"
+New-Item -ItemType Directory -Path $feed, $stage -Force | Out-Null
+
+# Build matching Il2CppInterop 1.6.0 source packages, including the upstream
+# July #266 fix (duplicate <>O) and Dec 2 #297 fix (AsmResolver 6.0.1).
+$packageProjects = @(
+    "Il2CppInterop.Common/Il2CppInterop.Common.csproj",
+    "Il2CppInterop.Generator/Il2CppInterop.Generator.csproj",
+    "Il2CppInterop.Runtime/Il2CppInterop.Runtime.csproj",
+    "Il2CppInterop.HarmonySupport/Il2CppInterop.HarmonySupport.csproj"
+)
+foreach ($project in $packageProjects) {
+    Invoke-Verified dotnet @("pack", (Join-Path $io $project),
+        "-c", "Release", "-p:Version=$PackageVersion",
+        "-p:PackageVersion=$PackageVersion", "-o", $feed)
+}
+foreach ($name in @("Common", "Generator", "Runtime", "HarmonySupport")) {
+    $nupkg = Join-Path $feed "Il2CppInterop.$name.$PackageVersion.nupkg"
+    if (-not (Test-Path -LiteralPath $nupkg)) {
+        throw "Local package missing: $nupkg"
+    }
+}
+
+# Register the local package feed only inside the CLONED MelonLoader config.
+$nugetConfig = Join-Path $ml "NuGet.config"
+if (-not ((Get-Content -LiteralPath $nugetConfig -Raw) -match 'WasekuPinnedLocal')) {
+    Invoke-Verified dotnet @("nuget", "add", "source", $feed, "--name", "WasekuPinnedLocal", "--configfile", $nugetConfig)
+}
+
+# Build managed MelonLoader + its patched generator. No native bootstrap is
+# replaced or built. All candidate outputs remain in Workspace/stage.
+$props = @(
+    "-p:Platform=x64",
+    "-p:ForceRID=win-x64",
+    "-p:Il2CppInteropVersion=$PackageVersion",
+    "-p:AsmResolverVersion=6.0.1",
+    "-p:SolutionDir=$ml\",
+    "-p:MLOutDir=$stage"
+)
+Invoke-Verified dotnet (@("build", (Join-Path $ml "MelonLoader/MelonLoader.csproj"),
+    "-c", "Release", "-f", "net6") + $props)
+Invoke-Verified dotnet (@("build", (Join-Path $ml "Dependencies/Il2CppAssemblyGenerator/Il2CppAssemblyGenerator.csproj"),
+    "-c", "Release", "-f", "net6") + $props)
+Invoke-Verified dotnet (@("build", (Join-Path $ml "Dependencies/SupportModules/Il2Cpp/Il2Cpp.csproj"),
+    "-c", "Release", "-f", "net6") + $props)
+
+# Separate Cpp2IL executable uses .NET 10; self-contained publish keeps it
+# separate from the game's MelonLoader (.NET 6 managed side).
+$cppStage = Join-Path $stage "MelonLoader/Dependencies/Il2CppAssemblyGenerator/Cpp2IL"
+New-Item -ItemType Directory -Path $cppStage -Force | Out-Null
+Invoke-Verified dotnet @("publish", (Join-Path $cpp "Cpp2IL/Cpp2IL.csproj"),
+    "-c", "Release", "-f", "net10.0", "-r", "win-x64",
+    "--self-contained", "true", "-p:PublishTrimmed=false", "-p:PublishSingleFile=false",
+    "-o", $cppStage)
+
+$pluginBuild = Join-Path $stage "Cpp2ILPluginBuild"
+Invoke-Verified dotnet @("build", (Join-Path $cpp "Cpp2IL.Plugin.StrippedCodeRegSupport/Cpp2IL.Plugin.StrippedCodeRegSupport.csproj"),
+    "-c", "Release", "-f", "net10.0", "-o", $pluginBuild)
+$pluginName = "Cpp2IL.Plugin.StrippedCodeRegSupport.dll"
+$pluginPath = Join-Path $pluginBuild $pluginName
+if (-not (Test-Path -LiteralPath $pluginPath)) {
+    throw "Pinned StrippedCodeRegSupport plugin missing after build"
+}
+New-Item -ItemType Directory -Path (Join-Path $cppStage "Plugins") -Force | Out-Null
+Copy-Item -LiteralPath $pluginPath -Destination (Join-Path $cppStage "Plugins/$pluginName")
+
+# Do NOT install, inject, delete DS-InteropFix, overwrite DLLs in Data Center,
+# regenerate game interop files, or edit the user's save.
+$manifest = [ordered]@{
+    Status = "EXPERIMENTAL COMPILED SOURCE CANDIDATE - NOT RUNTIME VERIFIED"
+    UnityExpected = "6000.6.10f1"
+    MetadataExpected = 108
+    MelonLoaderSource = $Pins.MelonLoader.Commit
+    Il2CppInteropSource = $Pins.Il2CppInterop.Commit
+    Cpp2ILSource = $Pins.Cpp2IL.Commit
+    Il2CppInteropPackage = $PackageVersion
+    OutputDirectory = $stage
+    DSInteropFixDependency = $false
+    GameFilesModified = $false
+    GameSavesWritten = $false
+}
+$manifest | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $stage "waseku-build-manifest.json") -Encoding utf8
+
+Write-Host "[OK] Candidate compilation finished in the separate workspace."
+Write-Host "[SAFE] No installation in Data Center occurred."
+Write-Host "[NEXT] Inspect stage files + versions; do NOT copy the compiled pack into the live game yet."

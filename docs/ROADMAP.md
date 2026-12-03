@@ -8,7 +8,8 @@
 - [ ] Verify first-floor reference provenance and redistribution rights
 
 ## Phase 1 — Read-only diagnostics
-- [ ] Confirm MelonLoader 0.7.3 / Unity IL2CPP compatibility with game beta 1.1.99 on a **separate game test setup**
+- [x] Document upstream Cpp2IL v108 / Il2CppInterop #266 duplicate-type fix / #297 AsmResolver 6 support, and stage reproducible local MelonLoader source patches
+- [ ] Compile patched MelonLoader and matching dependencies **locally**, then confirm Unity 6000.6.10f1 / metadata108 compatibility in a separate game test setup **without DS-InteropFix**
 - [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets
 - [ ] Capture rack mount candidates on both floors and DMZ
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors

@@ -1,0 +1,88 @@
+# MelonLoader 0.7.3 / Unity 6000.6.10f1 / metadata v108 compatibility research
+
+**2026-12-03: experimental SOURCE BUILD ONLY; NOT YET GAME-VERIFIED.**
+
+## Exact Data Center problem
+
+User's real log: `MelonLoader v0.7.3 Open-Beta`, Unity `6000.6.10f1`, metadata 108, GameAssembly x64. Bootstrap and `DS-InteropFix_v1.0.0` plugin load, but the bundled Cpp2IL `2022.1.0-pre-release.21` errors before generator work:
+
+```text
+System.FormatException: Unsupported metadata version found! We support 23-106, got 108
+```
+
+Separately, older MelonLoader/Il2CppInterop generated invalid `UnityEngine.CoreModule.dll` with duplicate compiler-generated `<>O` types. `DS-InteropFix` repairs this *after generation*, not the v108 Cpp2IL error. Its public source repository contains the README and licence but does not publish the DLL source code.
+
+## Upstream fixes that are NOW available
+
+| Component / concern | Upstream fix | Status as checked on 2026-12-03 |
+| --- | --- | --- |
+| Cpp2IL metadata 107/108 | [Cpp2IL commit 01c1748](https://github.com/SamboyCoding/Cpp2IL/commit/01c1748) | Merged July 19, 2026; pinned CLI source at `b5ad444b82267cb1e4b88b8b373c008105bdea52` targets net10.0 |
+| Corrupt duplicate `<>O` types | [Il2CppInterop PR #266](https://github.com/BepInEx/Il2CppInterop/pull/266) | **Merged July 8, 2026** into `Pass79UnstripTypes` |
+| AsmResolver 6.0.1 API | [Il2CppInterop PR #297](https://github.com/BepInEx/Il2CppInterop/pull/297) | **Merged Dec 2, 2026**; tested generating interop assemblies for Unity 6000.6.0f1 |
+| Full IL2CPP native runtime on Unity 6000.6 | [Il2CppInterop PR #298](https://github.com/BepInEx/Il2CppInterop/pull/298) and [PR #292](https://github.com/BepInEx/Il2CppInterop/pull/292) | **Unmerged / unverified for this exact game** as of research; native struct layouts and Class::Init may still fail |
+| Official MelonLoader release | [MelonLoader releases](https://github.com/LavaGang/MelonLoader/releases) | Latest published 0.7.3; its source pins AsmResolver beta.5 and Il2CppInterop 1.5.1-ci.845 |
+
+### Why DS-InteropFix becomes unnecessary *in the proposed toolchain*
+
+The source patch intentionally builds Il2CppInterop **from a pinned revision containing upstream PR #266**, which changes generation itself so orphan nested/compiler types are not emitted. A separate `AssemblyIntegrityChecker.cs` validates generated managed DLL metadata **before MelonLoader activates them**; it rejects duplicates and orphaned nested TypeDef rows without changing the DLL. We do not vendor DS-InteropFix or install a substitute DLL plugin.
+
+**Caveat:** the checker is defensive; the absence of the type problem is still to be confirmed on the real game's v108 output. A clean generator run, working support module, successful mod load and stable game are four separate milestones.
+
+## Pinned upstream sources (downloaded by the script only)
+
+| Project | Commit / tag |
+| --- | --- |
+| LavaGang/MelonLoader v0.7.3 | `5a3c483896bceffc474b053f760b1ae6bb2102fb` |
+| BepInEx/Il2CppInterop master (2026-12-02) | `d4535df0840963916a6bd2df2d935453e035b9eb` |
+| SamboyCoding/Cpp2IL development (2026-09-12) | `b5ad444b82267cb1e4b88b8b373c008105bdea52` |
+
+The script changes a **local clone** of MelonLoader v0.7.3 to use AsmResolver 6.0.1 and the locally built `Il2CppInterop` version `1.6.0-waseku.1`. It replaces the now-obsolete `INetModuleResolver` generated-assembly reader with AsmResolver 6's `AssemblyDefinition.FromFile(... createRuntimeContext: false)`, preserves all official game files, and forces a complete interop regeneration on a changed generator version. It pins Cpp2IL locally instead of allowing an automatic downgrade to pre-release.21.
+
+## Preparation — absolutely no game changes
+
+Requirements: Windows 11 x64, PowerShell 7, Git, Python 3, internet access to upstream GitHub and NuGet. For compilation, **.NET SDK 10** is needed because the pinned Cpp2IL project targets net10.0. A .NET 9 runtime alone does not meet that requirement. Visual Studio 2026 may provide the needed build tools, but confirm with `dotnet --list-sdks`.
+
+From `Waseku-Ultimate-Builder` checkout:
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Compat.ps1 -Mode Prepare
+```
+
+`Prepare` checks out three pinned repositories under `%LOCALAPPDATA%\WasekuMelonLoaderCompat`, patches **local source only**, verifies that no upstream fragment drifted and outputs a source patch marker. It does NOT touch Steam, `Data Center.exe`, `GameAssembly.dll`, `MelonLoader` installed inside the game, `Mods/Plugins` or any `.save`/`.meta` file. No runner or paid GitHub Actions required.
+
+Inspect the local modifications:
+
+```powershell
+$w = Join-Path $env:LOCALAPPDATA 'WasekuMelonLoaderCompat'
+git -C "$w\MelonLoader" diff
+```
+
+## Optional experimental build (still no game changes)
+
+```powershell
+dotnet --list-sdks
+pwsh -NoProfile -File .\compat\melonloader\Build-Compat.ps1 -Mode Build
+```
+
+`Build` tries to pack local, mutually versioned Il2CppInterop libraries, compile the pinned MelonLoader v0.7.3 **managed** module, `Il2CppAssemblyGenerator` and IL2CPP support module, then publish Cpp2IL as a separate Windows x64 executable with its stripped-registration plugin. Outputs remain under `%LOCALAPPDATA%\WasekuMelonLoaderCompat\stage`.
+
+**This is an experimental compile prototype, NOT a known working build.** The current repository cannot compile the C# sources in this execution environment (no .NET SDK, no network to NuGet). Source API changes beyond `INetModuleResolver` may generate errors and will need to be patched based on the real Windows build output. In addition, `Il2CppInterop.Runtime` does not yet have proven native struct and hook support on Data Center 6000.6.10f1.
+
+Do **not** copy the staged output over the live MelonLoader 0.7.3 install at this point; native/managed dependency packaging and test safety still need review. Do **not** delete DS-InteropFix from the working game until a separate test environment can run the new pipeline; keeping an original backup is crucial. Do not copy mismatched published DLLs from the internet.
+
+## Explicit acceptance gates for a future isolated test
+
+1. Source patches apply cleanly to the **pinned** commits and the .NET build passes.
+2. Candidate deployment staged to a **separate backup-able test copy** of Data Center, never the main Steam installation or save.
+3. Cpp2IL reads metadata **108** without error, and generates valid assemblies.
+4. `AssemblyIntegrityChecker` passes: no orphan/duplicate types and no need for `DS-InteropFix`.
+5. MelonLoader's IL2CPP support module loads, then a minimal read-only MelonMod loads.
+6. The game reaches its menu, exits normally, reloads a test-slot save, and its original installation remains intact.
+
+Until all gates pass, do not claim MelonLoader is **repaired** or that mods are functional on the exact build.
+
+## Remaining unresolved native risk
+
+Even when metadata 108 parsing and interop generation work, Unity 6000.5+ changed native IL2CPP layouts and `Class::Init` discovery. Some community PRs for the runtime are still open; a successful *compiler* or *generator* log is not enough. If the test crashes after assembly generation, collect only redacted error/class-init/support-module lines and stop before loading a real save.
