@@ -32,16 +32,21 @@ MAX_REPORT_NAMES = 30
 MODULE_NAME = re.compile(r"[A-Za-z0-9._+\-]{1,128}\.dll", re.ASCII | re.I)
 SYSTEM_DLLS = {
     "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll",
-    "combase.dll", "crypt32.dll", "gdi32.dll", "gdi32full.dll",
+    "combase.dll", "crypt32.dll", "dbghelp.dll", "gdi32.dll", "gdi32full.dll",
     "imm32.dll", "iphlpapi.dll", "kernel32.dll", "kernelbase.dll",
-    "msvcrt.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll",
+    "msvcrt.dll", "ncrypt.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll",
     "rpcrt4.dll", "secur32.dll", "setupapi.dll", "shell32.dll",
     "shlwapi.dll", "user32.dll", "userenv.dll", "uxtheme.dll",
     "winhttp.dll", "ws2_32.dll", "normaliz.dll", "ucrtbase.dll",
     "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll",
 }
-# IMPORTANT: This is only a list of common system-name candidates.
-# A name matching it is NOT verification that Windows will resolve the DLL.
+# DbgHelp.dll (PE debugging) is documented by Microsoft and ships with
+# Windows: https://learn.microsoft.com/en-us/windows/win32/debug/dbghelp-versions
+# NCrypt.dll is the documented Windows CNG key-storage API:
+# https://learn.microsoft.com/en-us/windows/win32/api/ncrypt/nf-ncrypt-ncryptisalgsupported
+# IMPORTANT: This is ONLY a list of documented DLL *name candidates*.
+# It is NOT a security trust list: DLL provenance, search order, exports,
+# Authenticode and runtime binding are all UNVERIFIED by this offline tool.
 
 
 class PEImportError(ValueError):

@@ -93,6 +93,31 @@ class NativeImportTests(unittest.TestCase):
             self.assertFalse(output["installation_approved"])
             self.assertEqual(output["go_no_go_for_game_install"], "NO_GO")
 
+    def test_documented_dbghelp_and_ncrypt_names_are_recognized(self):
+        # Both modules are Microsoft-documented Windows DLLs. We deliberately
+        # recognize their exact names, not prefixes or arbitrary vendor DLLs.
+        for name in ("dbghelp.dll", "ncrypt.dll"):
+            with self.subTest(name=name):
+                self.assertTrue(auditmod.is_system_name_candidate(name))
+        self.assertFalse(auditmod.is_system_name_candidate("fake-dbghelp.dll"))
+        self.assertFalse(auditmod.is_system_name_candidate("somevendor.dll"))
+
+    def test_documented_import_modules_do_not_imply_runtime_binding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pins = setup(root, modules=("kernel32.dll", "dbghelp.dll", "ncrypt.dll"))
+            report = auditmod.audit(root, source_pins=pins)
+            self.assertTrue(report["x64_import_tables_parsed"])
+            self.assertEqual(report["ordinary_import_module_count"], 3)
+            self.assertEqual(report["non_allowlisted_import_module_candidates"], [])
+            self.assertFalse(report["import_name_inventory_requires_review"])
+            # This is static name classification, NOT trusted module loading.
+            self.assertFalse(report["native_import_bindings_verified"])
+            self.assertFalse(report["windows_dll_search_order_verified"])
+            self.assertFalse(report["proxy_jump_forwarding_runtime_verified"])
+            self.assertFalse(report["installation_approved"])
+            self.assertEqual(report["go_no_go_for_game_install"], "NO_GO")
+
     def test_unknown_module_marks_review_without_guessing_resolvability(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)

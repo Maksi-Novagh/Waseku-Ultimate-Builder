@@ -186,6 +186,24 @@ Si `Check` indique que le composant MSVC n'est pas installé, ouvrir **Visual St
 
 Ce fix n'est pas encore validé par un run Windows. L'audit natif continuera à afficher `NO_GO` pour toute installation dans Data Center tant que bootstrap, les exports proxy, les assemblies gérées et les tests runtime n'ont pas réussi.
 
+## Reconnaissance des DLL Windows dbghelp et ncrypt (3 décembre 2026)
+
+Le journal Windows après commit `1a3ce5e` a confirmé **170 tests sur 170 réussis** (3,505 s). Les inventaires managed, natif, exports et disposition virtuelle ont continué à réussir. Le dernier audit `READ_ONLY_WINDOWS_PE_IMPORT_NAMES_AND_PROXY_SOURCE` a lu **17 modules importés** depuis `version.dll`, avec `x64_import_tables_parsed=true`, `error=null`, `contains_version_dll_self_import=false`, aucun import différé et `pinned_upstream_proxy_forwarding_SOURCE_verified=true`.
+
+Deux DLL ont été signalées par **la petite liste de noms reconnus**, sans erreur de format PE : **`dbghelp.dll`** et **`ncrypt.dll`**. Elles sont documentées par Microsoft : DbgHelp (debugging/symboles PE) https://learn.microsoft.com/en-us/windows/win32/debug/dbghelp-versions et CNG NCrypt https://learn.microsoft.com/en-us/windows/win32/api/ncrypt/nf-ncrypt-ncryptisalgsupported (Requirement: DLL Ncrypt.dll). Un fichier portant ce nom n'est **pas forcément authentique**, car la résolution Windows dépend du chemin et du contexte ; ce contrôle n'analyse ni signatures Authenticode, ni exports de système, ni chargement réel.
+
+`audit_native_imports.py` ajoute **uniquement ces deux noms exacts** à la liste des modules Windows courants. Les noms inconnus continuent à déclencher `import_name_inventory_requires_review=true` et le code de sortie 1 ; l'import circulaire de `version.dll`, les sources proxy modifiées ou une table PE invalide restent bloquants. Deux tests de régression couvrent les DLL documentées et garantissent que la reconnaissance ne modifie **aucun** indicateur de validation du runtime. Suite attendue : **172 tests** (170 confirmés sur Windows, +2 à confirmer).
+
+Relancer le contrôle, sans build ni copie du jeu :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit
+```
+
+Le dernier audit devrait désormais afficher `non_allowlisted_import_module_count=0`, `contains_version_dll_self_import=false` et `import_name_inventory_requires_review=false`. **Ce résultat est seulement un inventaire de noms**, pas un test de résolution de DLL, de forwarding par saut natif, de support Unity 6000.6/metadata 108, ni une autorisation d'installer `version.dll` dans le dossier du jeu. Rester en NO_GO pour le jeu live et ses sauvegardes.
+
 ## Validation de l'assemblage virtuel et imports natifs (3 décembre 2026)
 
 Le journal Windows a confirmé **161/161 tests en 3,257 s**, les audits précédents tous réussis, **8/8 fichiers essentiels présents**, **49 chemins en double mais fichiers identiques**, **0 collision avec des contenus différents**, **313 fichiers uniques** dans l'union virtuelle, ainsi que `Microsoft.NETCore.App` **6.x installé** (`net6_available=true`). `virtual_file_layout_consistent=true` confirme uniquement la cohérence statique des chemins de sortie ; ce n'est pas une installation ou un démarrage validé. Aucun téléchargement, build, fusion de dossiers ou modification des sauvegardes n'est nécessaire.
