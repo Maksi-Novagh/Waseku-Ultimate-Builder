@@ -94,6 +94,28 @@ class TestBootstrapExportAudit(unittest.TestCase):
             self.assertEqual(result["go_no_go_for_game_install"],"NO_GO")
             self.assertEqual(result["details"]["binary_exports"],len(NAMES))
 
+    def test_unexpected_extra_export_is_reported_and_requires_review(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            git_sha = setup(root, names=NAMES + ["UnexpectedNativeExport"])
+            result = mod.audit(root, source_blob=git_sha, expected_count=len(NAMES))
+            self.assertTrue(result["all_pinned_export_names_present"])
+            self.assertFalse(result["bootstrap_public_export_names_match_pinned_source"])
+            self.assertEqual(result["details"]["missing_count"], 0)
+            self.assertEqual(result["details"]["extra_count"], 1)
+            self.assertEqual(result["details"]["extra_names"], ["UnexpectedNativeExport"])
+            self.assertEqual(result["go_no_go_for_game_install"], "NO_GO")
+
+    def test_exact_match_reports_no_extras(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            git_sha = setup(root)
+            result = mod.audit(root, source_blob=git_sha, expected_count=len(NAMES))
+            self.assertTrue(result["all_pinned_export_names_present"])
+            self.assertTrue(result["bootstrap_public_export_names_match_pinned_source"])
+            self.assertEqual(result["details"]["extra_count"], 0)
+            self.assertEqual(result["details"]["extra_names"], [])
+
     def test_missing_export_fails_closed(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)

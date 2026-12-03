@@ -156,7 +156,7 @@ def audit(workspace: Path, *, source_blob: str = UPSTREAM_DEF_GIT_BLOB,
     dll_file = workspace / DLL_PATH
     details = {"source_definition_pinned": False, "expected_exports": 0,
                "binary_exports": 0, "missing_count": 0, "extra_count": 0,
-               "missing_names": [], "error": None}
+               "missing_names": [], "extra_names": [], "error": None}
     try:
         if def_file.is_symlink() or not def_file.is_file() or def_file.stat().st_size > 100_000:
             raise ExportAuditError("missing_or_untrusted_source_exports_def")
@@ -176,17 +176,30 @@ def audit(workspace: Path, *, source_blob: str = UPSTREAM_DEF_GIT_BLOB,
         exported = pe_export_names(dll_file.read_bytes())
         details["binary_exports"] = len(exported)
         missing = sorted(expected - exported)
-        extras = exported - expected
-        details.update({"missing_count": len(missing), "extra_count": len(extras),
-                        "missing_names": missing[:15]})
+        extras = sorted(exported - expected)
+        details.update({
+            "missing_count": len(missing),
+            "extra_count": len(extras),
+            "missing_names": missing[:15],
+            "extra_names": extras[:15],
+        })
     except (OSError, ExportAuditError) as exc:
         details["error"] = str(exc) if isinstance(exc, ExportAuditError) else "unreadable_file"
     details["manifest_valid"] = _manifest_ok(workspace / MANIFEST_PATH)
-    passed = (details["error"] is None and details["source_definition_pinned"]
-              and details["expected_exports"] == expected_count
-              and details["missing_count"] == 0 and details["manifest_valid"])
+    all_expected_present = (
+        details["error"] is None
+        and details["source_definition_pinned"]
+        and details["expected_exports"] == expected_count
+        and details["missing_count"] == 0
+        and details["manifest_valid"]
+    )
+    # A strict identity check must reject extras, even if every required
+    # export was found. Report them so a reviewer can assess (and, only
+    # after review, explicitly account for) compiler-generated names.
+    passed = all_expected_present and details["extra_count"] == 0
     return {
         "audit_kind": "READ_ONLY_NATIVE_EXPORT_NAME_TABLE_AUDIT",
+        "all_pinned_export_names_present": all_expected_present,
         "bootstrap_public_export_names_match_pinned_source": passed,
         "details": details,
         "forwarding_behavior_verified": False,

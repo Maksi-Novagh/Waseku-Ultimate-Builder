@@ -186,6 +186,22 @@ Si `Check` indique que le composant MSVC n'est pas installé, ouvrir **Visual St
 
 Ce fix n'est pas encore validé par un run Windows. L'audit natif continuera à afficher `NO_GO` pour toute installation dans Data Center tant que bootstrap, les exports proxy, les assemblies gérées et les tests runtime n'ont pas réussi.
 
+## Native bootstrap export discrepancy — one additional name (2026-12-03)
+
+Le journal Windows a confirmé **142 tests sur 142** et `Build-Native.ps1 -Mode Audit` avec les audits du stage géré, des binaires natifs et de la table d'exports réussis. Son rapport indique **497 noms attendus, 498 noms présents, aucun nom manquant, mais un nom supplémentaire**. L'ancienne sortie `bootstrap_public_export_names_match_pinned_source=true` signifiait seulement « les 497 noms attendus sont présents », car notre condition omettait de vérifier `extra_count == 0`. Cette appellation était donc trompeuse.
+
+Nous corrigeons l'audit en séparant **`all_pinned_export_names_present`** (vrai si tous les 497 noms officiels sont présents) de **`bootstrap_public_export_names_match_pinned_source`** (vrai uniquement si aucun nom supplémentaire ni manquant). Le résultat inclut désormais `details.extra_names`, liste tronquée à 15 noms pour éviter les sorties gigantesques. Deux nouveaux tests synthétiques vérifient le refus des exports supplémentaires non examinés et la réussite des listes identiques. **144 tests attendus** sur Windows.
+
+Pour identifier l'export inattendu **sans reconstruire `version.dll` et sans copie du jeu** :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+py -3 .\compat\melonloader\audit_bootstrap_exports.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"
+```
+
+Le script peut maintenant retourner le code 1 : ce n'est pas une erreur de compilation ni de fichier, mais la **correspondance stricte non satisfaite**. Examiner la valeur `details.extra_names`, qui doit permettre de reconnaître un éventuel export NativeAOT implicite ou de détecter une divergence inattendue. N'ajouter aucune exception automatique avant d'avoir identifié et compris le nom. Le chargement du jeu et la compatibilité des dépendances restent `NO_GO`.
+
 ## NativeAOT bootstrap compiled; next: read-only export table verification (2026-12-03)
 
 Le journal Windows a confirmé `Build-Native.ps1 -Mode Check` **réussi** avec le compilateur/éditeur de liens MSVC x64 et le SDK Windows activés par `vcvarsall.bat`. Ensuite, `-Mode Build` a compilé `MelonLoader.NativeHost.dll` (`net6/win-x64`) et **`version.dll` en NativeAOT** (`net9/win-x64`) avec le SDK .NET 10.0.404. Les deux binaires natifs ont passé `audit_native.py`, y compris l'en-tête PE32+ x64, un répertoire d'exports non vide, le manifeste d'origine et l'absence de fichier `DS-InteropFix`. Le bootstrap `version.dll` pèse **11 059 200 octets**. Aucun fichier du jeu ni aucune sauvegarde n'ont été modifiés. Le journal ne comprend pas de nouveau décompte de tests Python : le dernier était **133/133 réussis**.
