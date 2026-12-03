@@ -67,6 +67,16 @@ git -C "$w\MelonLoader" diff
 
 MelonLoader 0.7.3 compares Cpp2IL versions via `SemVersion`, with a cutoff at `2022.1.0-pre-release.18`. Our pinned modern Cpp2IL uses the suffix `development.1743`, which sorts **below** `pre-release.18`; without a correction, MelonLoader would incorrectly select the legacy `.NET Framework` executable. An **idempotent second-stage patch** now updates only the locally cloned MelonLoader source to recognize `2022.1.0-development.0` as its minimum modern Cpp2IL version. This runs for previously prepared workspaces when `Prepare` is repeated; no source re-clone or game installation change is needed.
 
+### Isolated .NET SDK selection and NuGet pack correction
+
+Windows validation on 2026-12-03: 98/98 tests passed, re-running Prepare succeeded, and the user's SDK list includes .NET `8.0.428`, `10.0.404` and `11.0.100`. The first Build attempt failed **before any C# compilation** with `MSB1001 Unknown switch: -f` from `dotnet pack`; `-f` is a `dotnet build` option, not a `dotnet pack` option.
+
+The build script now uses `-p:TargetFramework=...` when packing Il2CppInterop.Common, Generator, Runtime and HarmonySupport. The multi-targeted Generator is restricted to `netstandard2.1` with `-p:TargetFrameworks=netstandard2.1` to avoid restoring an unnecessary `net472` reference pack.
+
+To avoid .NET SDK 11 being selected by default, Build creates or validates SDK-10 `global.json` files inside the private workspace and its Il2CppInterop/Cpp2IL local checkouts. `version=10.0.100` and `rollForward=latestFeature` select the user's installed SDK 10.0.404; upstream Cpp2IL's `test.runner` entry is preserved. These changes do not affect system-wide SDKs or the original Data Center installation. Running Prepare does not change SDK pins; Build selects them on demand.
+
+These are build-script corrections only; MelonLoader's full compile and runtime behavior are not yet established.
+
 ## Optional experimental build (still no game changes)
 
 ```powershell

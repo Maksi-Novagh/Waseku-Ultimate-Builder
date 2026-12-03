@@ -182,6 +182,31 @@ class MelonSourcePatchTests(unittest.TestCase):
         self.assertIn('Join-Path $PSScriptRoot "fix_netcore_gate.py"', script)
         self.assertLess(script.index('"fix_netcore_gate.py"'), script.index('if ($Mode -eq "Prepare")'))
 
+    def test_dotnet_pack_uses_msbuild_framework_not_unsupported_f_flag(self):
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        self.assertIn('"pack", (Join-Path $io $project.Path)', script)
+        self.assertIn('"-p:TargetFramework=$($project.Framework)"', script)
+        self.assertIn('$packArgs += "-p:TargetFrameworks=netstandard2.1"', script)
+        self.assertNotIn('"-c", "Release", "-f", $project.Framework', script)
+        self.assertIn('Invoke-Verified dotnet $packArgs', script)
+
+    def test_build_pins_sdk10_in_isolated_checkouts(self):
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        self.assertIn("function Set-IsolatedSdkPin", script)
+        self.assertIn('(Join-Path $Workspace "global.json")', script)
+        self.assertIn('(Join-Path $io "global.json")', script)
+        self.assertIn('(Join-Path $cpp "global.json")', script)
+        self.assertIn('$json["sdk"]["version"] = "10.0.100"', script)
+        self.assertIn('$json["sdk"]["rollForward"] = "latestFeature"', script)
+        self.assertIn("Set-Location -LiteralPath $Workspace", script)
+        self.assertIn('Write-Host "[SDK] Isolated build is using .NET SDK $selectedSdk"', script)
+
+    def test_build_requires_sdk10_specifically_not_11_only(self):
+        script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
+        self.assertIn('$sdk10Installed', script)
+        self.assertNotIn('$sdkMajor', script)
+        self.assertIn("SDK 10.x is required", script)
+
     def test_build_script_has_no_game_install_action(self):
         script = PATCH.with_name("Build-Compat.ps1").read_text(encoding="utf-8")
         self.assertIn('"Prepare", "Build"', script)

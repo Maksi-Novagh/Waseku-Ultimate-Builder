@@ -88,11 +88,9 @@ Assert-Tool "py"
 # Prepare intentionally works with the user's installed .NET SDK 8.
 if ($Mode -eq "Build") {
     Assert-Tool "dotnet"
-    $sdkMajor = @(& dotnet --list-sdks | ForEach-Object {
-        if ($_ -match '^(\d+)\.') { [int]$Matches[1] }
-    })
-    if (-not ($sdkMajor | Where-Object { $_ -ge 10 })) {
-        throw ".NET SDK 10 or later is required for the pinned Cpp2IL net10.0 build. Found: $(dotnet --list-sdks). Install SDK 10 from https://dotnet.microsoft.com/download/dotnet/10.0; Prepare mode works without it."
+    $sdk10Installed = @(& dotnet --list-sdks | Where-Object { $_ -match '^10\.0\.\d+\s' })
+    if ($sdk10Installed.Count -eq 0) {
+        throw ".NET SDK 10.x is required for the pinned Cpp2IL net10.0 build. Found: $(dotnet --list-sdks). Install SDK 10 from https://dotnet.microsoft.com/download/dotnet/10.0; Prepare mode works without it."
     }
 }
 
@@ -143,6 +141,56 @@ $feed = Join-Path $Workspace "local-nuget"
 $stage = Join-Path $Workspace "stage"
 New-Item -ItemType Directory -Path $feed, $stage -Force | Out-Null
 
+# Prevent SDK 11 from silently replacing SDK 10. Only local source
+# checkouts and workspace are changed, not system-wide SDK configuration.
+function Set-IsolatedSdkPin {
+    param([string] $ConfigPath)
+    if (Test-Path -LiteralPath $ConfigPath) {
+        $json = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json -AsHashtable
+        if (-not ($json -is [System.Collections.IDictionary])) {
+            throw "Unexpected SDK config structure: $ConfigPath"
+        }
+    }
+    else {
+        $json = [ordered]@{}
+    }
+    if ($json.Contains("sdk")) {
+        $current = $json["sdk"]
+        if (-not ($current -is [System.Collections.IDictionary])) {
+            throw "Unexpected SDK config content: $ConfigPath"
+        }
+        if ($current.Contains("version") -and $current["version"] -notin @("8.0.0", "10.0.100")) {
+            throw "Unrecognized SDK pin; refusing to overwrite: $ConfigPath"
+        }
+    }
+    else {
+        $json["sdk"] = [ordered]@{}
+    }
+    $json["sdk"]["version"] = "10.0.100"
+    $json["sdk"]["rollForward"] = "latestFeature"
+    $json["sdk"]["allowPrerelease"] = $false
+    $desired = $json | ConvertTo-Json -Depth 12
+    if (-not (Test-Path -LiteralPath $ConfigPath) -or
+        (Get-Content -LiteralPath $ConfigPath -Raw).Trim() -ne $desired.Trim()) {
+        Set-Content -LiteralPath $ConfigPath -Value $desired -Encoding utf8
+    }
+}
+foreach ($sdkConfig in @(
+    (Join-Path $Workspace "global.json"),
+    (Join-Path $io "global.json"),
+    (Join-Path $cpp "global.json")
+)) {
+    Set-IsolatedSdkPin $sdkConfig
+}
+# The dotnet CLI starts global.json discovery from the working directory.
+# This script is a separate pwsh process; the caller's directory is unchanged.
+Set-Location -LiteralPath $Workspace
+$selectedSdk = (& dotnet --version).Trim()
+if ($LASTEXITCODE -ne 0 -or $selectedSdk -notmatch '^10\.0\.\d+$') {
+    throw "Pinned workspace SDK 10 selection failed: $selectedSdk"
+}
+Write-Host "[SDK] Isolated build is using .NET SDK $selectedSdk"
+
 # Build matching Il2CppInterop 1.6.0 source packages, including the upstream
 # July #266 fix (duplicate <>O) and Dec 2 #297 fix (AsmResolver 6.0.1).
 $packageProjects = @(
@@ -152,12 +200,20 @@ $packageProjects = @(
     @{ Path = "Il2CppInterop.HarmonySupport/Il2CppInterop.HarmonySupport.csproj"; Framework = "net6.0" }
 )
 foreach ($project in $packageProjects) {
-    # Explicit TFMs avoid requesting net472 reference packs when the
-    # patched MelonLoader generator itself runs on net6.
-    Invoke-Verified dotnet @("pack", (Join-Path $io $project.Path),
-        "-c", "Release", "-f", $project.Framework,
-        "-p:Version=$PackageVersion", "-p:PackageVersion=$PackageVersion",
-        "-o", $feed)
+    # dotnet pack does NOT support -f/--framework (unlike dotnet build).
+    # Provide an MSBuild property, excluding generator's unused net472 TFM.
+    $packArgs = @(
+        "pack", (Join-Path $io $project.Path),
+        "-c", "Release",
+        "-p:TargetFramework=$($project.Framework)",
+        "-p:Version=$PackageVersion",
+        "-p:PackageVersion=$PackageVersion",
+        "-o", $feed
+    )
+    if ($project.Path -like "Il2CppInterop.Generator/*") {
+        $packArgs += "-p:TargetFrameworks=netstandard2.1"
+    }
+    Invoke-Verified dotnet $packArgs
 }
 foreach ($name in @("Common", "Generator", "Runtime", "HarmonySupport")) {
     $nupkg = Join-Path $feed "Il2CppInterop.$name.$PackageVersion.nupkg"
