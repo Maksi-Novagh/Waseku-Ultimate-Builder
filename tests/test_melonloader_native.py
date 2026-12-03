@@ -155,6 +155,30 @@ class NativeCandidateTests(unittest.TestCase):
         self.assertIn('"rc.exe"', helper)
         self.assertIn('Hostx64', helper)
 
+    def test_msvc_discovers_vs2026_without_vswhere_exe(self):
+        helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
+        self.assertIn('$vsVersions = @("18", "2022", "2019", "2017")', helper)
+        self.assertIn('"Community", "Professional", "Enterprise", "BuildTools", "Insiders"', helper)
+        self.assertIn('Microsoft Visual Studio/$version/$edition/VC/Auxiliary/Build/vcvarsall.bat', helper)
+        self.assertIn('foreach ($root in $vsRoots)', helper)
+        self.assertIn('VSINSTALLDIR', helper)
+        self.assertNotIn("vswhere.exe is also missing", helper)
+
+    def test_msvc_vswhere_failure_is_not_fatal_before_folder_fallback(self):
+        helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
+        self.assertIn('foreach ($vswherePath in ($vswhereCandidates | Select-Object -Unique))', helper)
+        self.assertIn('if ($LASTEXITCODE -ne 0) {', helper)
+        self.assertLess(helper.index('$vsVersions = @("18"'), helper.index('if (-not $vcvarsall)'))
+        self.assertIn('Test-Path -LiteralPath $candidate -PathType Leaf', helper)
+
+    def test_msvc_preflight_does_not_scan_entire_drive_or_download_binaries(self):
+        helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
+        self.assertNotIn('Get-ChildItem -Recurse', helper)
+        self.assertNotIn('Invoke-WebRequest', helper)
+        self.assertNotIn('Start-BitsTransfer', helper)
+        self.assertNotIn('Install-Package', helper)
+        self.assertIn('Installed VS x64 compiler/linker/Windows SDK found', helper)
+
     def test_msvc_changes_only_process_environment_in_build_mode(self):
         helper = SCRIPT.with_name("MSVCToolchain.ps1").read_text(encoding="utf-8")
         self.assertIn('if ($Activate)', helper)

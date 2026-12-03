@@ -56,44 +56,84 @@ function Test-WasekuMSVC {
         return
     }
 
-    # vswhere is installed with VS 2022/2026 and can locate Community,
-    # Professional, Enterprise, or Build Tools installations. We require
-    # the installed VC.Tools.x86.x64 component, not merely the VS IDE.
-    $vsProgramFiles = [System.Environment]::GetFolderPath(
-        [System.Environment+SpecialFolder]::ProgramFilesX86
-    )
-    $vswherePath = Join-Path -Path $vsProgramFiles -ChildPath "Microsoft Visual Studio/Installer/vswhere.exe"
-    if (-not (Test-Path -LiteralPath $vswherePath -PathType Leaf)) {
-        $vswhereCmd = Get-Command "vswhere.exe" -CommandType Application -ErrorAction SilentlyContinue
-        if ($vswhereCmd) {
-            $vswherePath = $vswhereCmd.Source
-        }
-        else {
-            throw "MSVC x64 linker not configured. vswhere.exe is also missing. Install/modify Visual Studio 2026 with 'Desktop development with C++' and Windows SDK, then rerun Check. Existing .NET SDK 10 alone is insufficient."
+    # Discover Visual Studio without requiring vswhere.exe: VS 2026 uses
+    # Program Files\Microsoft Visual Studio\18\<edition> by default, while
+    # VS 2022 commonly uses Program Files\Microsoft Visual Studio\2022.
+    # Only conventional paths are inspected; do not scan entire disks.
+    $vsRoots = @(
+        $env:ProgramFiles,
+        [System.Environment]::GetFolderPath(
+            [System.Environment+SpecialFolder]::ProgramFilesX86
+        )
+    ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Select-Object -Unique
+
+    $vswhereCandidates = [System.Collections.Generic.List[string]]::new()
+    foreach ($root in $vsRoots) {
+        $candidate = Join-Path -Path $root -ChildPath "Microsoft Visual Studio/Installer/vswhere.exe"
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $vswhereCandidates.Add($candidate)
         }
     }
+    $vswhereCmd = Get-Command "vswhere.exe" -CommandType Application -ErrorAction SilentlyContinue
+    if ($vswhereCmd) {
+        $vswhereCandidates.Add($vswhereCmd.Source)
+    }
 
+    $vcvarsCandidates = [System.Collections.Generic.List[string]]::new()
     $vsArgs = @(
         "-latest", "-prerelease", "-products", "*", "-requires",
         "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
         "-property", "installationPath"
     )
-    $instances = @(& $vswherePath @vsArgs)
-    if ($LASTEXITCODE -ne 0) {
-        throw "vswhere failed to locate Visual Studio C++ toolchains."
+    foreach ($vswherePath in ($vswhereCandidates | Select-Object -Unique)) {
+        $instances = @(& $vswherePath @vsArgs)
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[MSVC] vswhere failed; checking known VS installation directories."
+            continue
+        }
+        foreach ($instance in $instances) {
+            $installPath = ([string] $instance).Trim()
+            if (-not $installPath) { continue }
+            $vcvarsCandidates.Add(
+                (Join-Path -Path $installPath -ChildPath "VC/Auxiliary/Build/vcvarsall.bat")
+            )
+        }
     }
+
+    # VS 2026 = version 18; earlier releases use year folders.
+    # List editions explicitly rather than recursively scanning Program Files.
+    $vsVersions = @("18", "2022", "2019", "2017")
+    $vsEditions = @("Community", "Professional", "Enterprise", "BuildTools", "Insiders")
+    foreach ($root in $vsRoots) {
+        foreach ($version in $vsVersions) {
+            foreach ($edition in $vsEditions) {
+                $vcvarsCandidates.Add(
+                    (Join-Path -Path $root -ChildPath (
+                        "Microsoft Visual Studio/$version/$edition/VC/Auxiliary/Build/vcvarsall.bat"
+                    ))
+                )
+            }
+        }
+    }
+
+    # Custom installation support for Developer PowerShell or a user-supplied
+    # VSINSTALLDIR environment variable, with no arbitrary filesystem scan.
+    if (-not [string]::IsNullOrWhiteSpace($env:VSINSTALLDIR)) {
+        $vcvarsCandidates.Add(
+            (Join-Path -Path $env:VSINSTALLDIR -ChildPath "VC/Auxiliary/Build/vcvarsall.bat")
+        )
+    }
+
     $vcvarsall = $null
-    foreach ($instance in $instances) {
-        $installPath = ([string] $instance).Trim()
-        if (-not $installPath) { continue }
-        $candidate = Join-Path $installPath "VC/Auxiliary/Build/vcvarsall.bat"
+    foreach ($candidate in ($vcvarsCandidates | Select-Object -Unique)) {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             $vcvarsall = $candidate
             break
         }
     }
     if (-not $vcvarsall) {
-        throw "Visual Studio is present, but MSVC x64 tools are not installed. Open Visual Studio Installer -> Modify -> Desktop development with C++ (MSVC x64/x86 build tools and Windows 10/11 SDK), apply changes, then retry. NativeHost and .NET 10 are already compiled."
+        throw "Cannot find Visual Studio x64 C++ developer environment (vswhere is optional; VS 2026 paths checked). Open Visual Studio Installer -> Modify -> Desktop development with C++ and Windows 10/11 SDK, or open x64 Native Tools terminal. For a custom path, set VSINSTALLDIR to the Visual Studio installation directory."
     }
 
     # vcvarsall is a .bat file: its environment changes do NOT propagate to

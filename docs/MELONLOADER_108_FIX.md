@@ -137,6 +137,16 @@ The audit reads the build manifest, the five required compiled binary entrypoint
 
 Before any actual test install, we must plan an **isolated copy** of Data Center using official, verified bootstrap components, assemble a complete dependency closure, ensure no DS-InteropFix plugin is present in that copy, and explicitly validate Unity 6000.6.10f1 native runtime support. A good audit alone is never permission to copy DLLs into Steam's main game directory.
 
+### Visual Studio 2026 : detection directe sans vswhere.exe (2026-12-03)
+
+Le journal Windows a confirmé **130 tests sur 130**, puis le script Build-Native.ps1 -Mode Check a validé tout le stage géré, mais s'est arrêté sur le message **vswhere.exe is also missing**. Cette erreur de découverte n'établit pas à elle seule que Visual Studio ou MSVC est absent.
+
+Notre MSVCToolchain.ps1 ne dépend plus de vswhere. Si vswhere est présent, ses installations sont interrogées en premier, sinon la recherche continue sans erreur dans des emplacements précis : Program Files / Microsoft Visual Studio / 18 / edition (Visual Studio 2026), puis 2022, 2019, 2017, sous les éditions Community, Professional, Enterprise, BuildTools et Insiders. Une installation personnalisée est supportée si VSINSTALLDIR pointe sur son dossier racine. Aucune exploration récursive du disque ni installation automatique n'est effectuée. Source : documentation Microsoft Visual Studio 2026 C++ command-line build tools https://learn.microsoft.com/en-us/cpp/build/building-on-the-command-line?view=msvc-160.
+
+Le script vérifie ensuite réellement cl.exe, link.exe, lib.exe, le compilateur de ressources du SDK Windows rc.exe et les variables LIB/INCLUDE. Sans ces outils, il indiquera explicitement d'ouvrir Visual Studio Installer, de modifier l'installation et d'activer **Desktop development with C++**, **MSVC x64/x86 build tools** et **Windows 10/11 SDK**. Cette validation ne touche pas au jeu.
+
+Validation à refaire sur Windows : git pull ; py -3 -m unittest discover -s tests -v ; pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Check. La suite comprend désormais **133 tests**, 3 nouveaux en attente. Seulement si Check réussit : relancer -Mode Build. Le stage géré et NativeHost sont déjà compilés, aucune reconstruction préalable n'est nécessaire.
+
 ### PowerShell preflight parser and Windows test encoding fix (2026-12-03)
 
 Le journal Windows suivant confirme que **128 des 129 tests passaient**, avec un échec **uniquement dans le test AST du nouveau module MSVC** : Python 3.15 tentait de décoder la sortie de PowerShell en UTF-8 alors que la console émettait au moins un octet non UTF-8 (`UnicodeDecodeError 0xb7`), produisant ensuite `TypeError: NoneType + str`. Le `Build-Native.ps1 -Mode Check` et `-Mode Build` échouaient tous deux lors du chargement du module avec `Parenthèse fermante ')' manquante dans l'expression`. L'audit de l'étape managed continuait à réussir. Ces messages ne prouvent **aucune** tentative de compilation NativeAOT lors de ce run : l'échec se produit avant le contrôle MSVC.
