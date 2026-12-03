@@ -91,6 +91,12 @@ py -3 -m waseku_builder.cli plan-network --racks ".\output\historical-private\co
 
 See [network and SAN audits](docs/NETWORK_SAN_AUDIT.md). The legacy SAN source files are **not** distributed through this public repo.
 
+### SAN A/B repair preview
+
+Run `preview-san-repair` on the **local** SAN request and storage-box CSVs to generate a minimum-link A/B connectivity proposal and validate total FC fabric port headroom. It exports only redacted action rows and a report. **It never modifies source inputs or game saves, and does not assign physical FC switch ports.**
+
+See [network and SAN audits](docs/NETWORK_SAN_AUDIT.md#preview-san-ab-link-repairs-read-only).
+
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe

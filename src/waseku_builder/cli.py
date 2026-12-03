@@ -10,6 +10,7 @@ from .melon_status import inspect_loader
 from .offline_optimizer import optimize, export_plan
 from .legacy_import import convert_historical_applications
 from .fabric_planner import (load_fabric_csv, plan_ethernet, audit_san, export_network, export_san_audit, FabricPlanError)
+from .san_repair import preview_san_repair, export_san_repair_preview
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -44,6 +45,11 @@ def main(argv: list[str] | None = None) -> int:
     san.add_argument("--boxes", type=Path, required=True)
     san.add_argument("--out-dir", type=Path, required=True)
     san.add_argument("--fc-switches-per-fabric", type=int, default=46)
+    fix = sub.add_parser("preview-san-repair", help="PREVIEW missing A/B FC box links; never changes game or source CSVs")
+    fix.add_argument("--sr", type=Path, required=True)
+    fix.add_argument("--boxes", type=Path, required=True)
+    fix.add_argument("--out-dir", type=Path, required=True)
+    fix.add_argument("--fc-switches-per-fabric", type=int, default=46)
     args = parser.parse_args(argv)
     try:
         if args.command == "plan-network":
@@ -54,6 +60,13 @@ def main(argv: list[str] | None = None) -> int:
             )
             export_network(fabric_plan, args.out_dir)
             result = fabric_plan["summary"]
+        elif args.command == "preview-san-repair":
+            repair_preview = preview_san_repair(
+                load_fabric_csv(args.sr), load_fabric_csv(args.boxes),
+                fc_switches_per_fabric=args.fc_switches_per_fabric,
+            )
+            export_san_repair_preview(repair_preview, args.out_dir)
+            result = repair_preview["summary"]
         elif args.command == "audit-san":
             san_report = audit_san(
                 load_fabric_csv(args.sr), load_fabric_csv(args.boxes),

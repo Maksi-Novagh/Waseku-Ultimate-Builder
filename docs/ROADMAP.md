@@ -21,7 +21,8 @@
 - [x] Add an offline port-budget and A/B leaf/aggregation/spine topology model (not game-verified)
 - [ ] Validate LACP, VLAN routing, cabling and the actual in-game link behavior
 - [x] Add a local SAN request/HBA/FC port and per-box A/B coverage audit (not game-verified)
-- [ ] Correct 3 historically single-fabric SAN boxes and validate FC switch cabling and ISL topology in-game
+- [x] Generate a **read-only preview** of the 3 missing A/B SAN links with post-repair aggregate port checks
+- [ ] Physically verify and correct these links in a backed-up game test; validate FC switch ports, cabling and ISL topology
 - [ ] Compare economical and performance-friendly rack layouts
 
 ## Phase 3 — Controlled in-game construction

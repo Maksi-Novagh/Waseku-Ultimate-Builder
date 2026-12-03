@@ -60,3 +60,31 @@ Result: `san_audit.json`, with capacity errors, redundancy issues and repair por
 - No independently verified in-game connection semantics or second-floor UID coverage.
 - SAN zoning, ISL topology, storage-box hardware ports, cabling, and live service-request satisfaction remain unverified.
 - No direct `.save` editing will resume until a reproducible one-object game-native insertion and reload test is successful.
+
+### Preview SAN A/B link repairs (read-only)
+
+After the historical `audit-san` command reports missing A/B connections, generate a **proposal only**. This command never edits the input CSVs, game saves or game installation:
+
+```powershell
+$env:PYTHONPATH = "src"
+py -3 -m waseku_builder.cli preview-san-repair --sr "D:\WasekuPrivate\PRIVATE_INPUT\Waseku_PLAN_25_SR_SAN.csv" --boxes "D:\WasekuPrivate\PRIVATE_INPUT\Waseku_CONFIG_103_boites_SAN.csv" --out-dir ".\output\san-repair-private"
+```
+
+It exports `san_repair_actions.csv` and `san_repair_preview.json`. The historical model suggests exactly three additions:
+
+| Storage box | Missing fabric | Before | Proposed |
+| --- | --- | --- | --- |
+| `SAN-BOX-033` | B | A=1, B=0 | A=1, B=1 |
+| `SAN-BOX-046` | A | A=0, B=1 | A=1, B=1 |
+| `SAN-BOX-063` | B | A=1, B=0 | A=1, B=1 |
+
+| Aggregate FC endpoints | Before | After proposal | Capacity per fabric |
+| --- | ---: | ---: | ---: |
+| Fabric A | 635 | 636 | 644 |
+| Fabric B | 636 | 638 | 644 |
+
+**Important:** this proves only that the proposed additions fit an **aggregate** historic FC port-count model. It does NOT identify free physical ports on particular FC switches, prove a storage box accepts an extra cable, verify zoning/ISL topology, or guarantee full-speed failure recovery. The cost of the missing cables or optics is not included. `game_applied` and every hardware verification flag remain false.
+
+The command does not create even a modified CSV copy of the input boxes; it exports only a list of hypothetical actions and a sanitized summary. Do not copy raw client names, personal save files or full game logs into the repository.
+
+To check the code locally, run `py -3 -m unittest discover -s tests -v`. The new module adds six synthetic tests, increasing the suite from 41 to 47. Actual in-game verification remains an open blocker.
