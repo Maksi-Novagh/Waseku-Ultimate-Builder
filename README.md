@@ -121,9 +121,20 @@ The `compare-saves` command can compare **two local .save copies** (before/after
 
 See [safe game-created save comparisons](docs/SAVE_COMPARISON.md).
 
+### First real game metadata 108 test — **no game launch**
+
+After **172/172 Windows tests** and clean static checks of the locally compiled MelonLoader stack, the next safe milestone is to execute pinned Cpp2IL directly against the **actual game metadata 108**, without generating DLL output or installing anything into Steam. Close Data Center, then use the real-data smoke runner:
+
+```powershell
+git pull origin main
+py -3 .\compat\melonloader\smoke_cpp2il108.py --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+```
+
+See [the actual-game smoke test](docs/REAL_GAME_SMOKE_TEST.md) for what it does and does not prove. It does NOT validate the bootstrap in-game, touch saves, or install version.dll. The game's own loader remains unchanged.
+
 ### Experimental MelonLoader v108 compatibility source build
 
-The `compat/melonloader` folder contains a **pinned, isolated compatibility build** for Data Center Unity 6000.6.10f1 / IL2CPP metadata 108. Windows testing on Dec 3 confirmed all selected components compiled (108/108 Python tests passed), using Cpp2IL with v108 support and Il2CppInterop upstream fixes #266/#297. **No DS-InteropFix dependency** is introduced. Native bootstrap packaging and **in-game operation remain unverified**; the stage folder is NOT install-ready.
+The `compat/melonloader` folder contains a **pinned, isolated compatibility build** for Data Center Unity 6000.6.10f1 / IL2CPP metadata 108. Windows has confirmed **172/172 tests**, managed and NativeAOT compilation, 497/497 MelonLoader exports (plus the documented nethost export), a conflict-free virtual layout and a clean **static** Windows import-name inventory. **No DS-InteropFix dependency** is introduced. **Runtime game launching and mod operation remain unverified**; these source-build outputs are NOT install-ready.
 
 See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a successful local `Build`, run the **read-only** `py -3 .\compat\melonloader\audit_stage.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"` before even considering isolated runtime tests; this **never authorizes live installation**.
 
