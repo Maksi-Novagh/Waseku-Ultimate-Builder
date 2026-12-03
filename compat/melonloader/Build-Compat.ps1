@@ -129,15 +129,18 @@ New-Item -ItemType Directory -Path $feed, $stage -Force | Out-Null
 # Build matching Il2CppInterop 1.6.0 source packages, including the upstream
 # July #266 fix (duplicate <>O) and Dec 2 #297 fix (AsmResolver 6.0.1).
 $packageProjects = @(
-    "Il2CppInterop.Common/Il2CppInterop.Common.csproj",
-    "Il2CppInterop.Generator/Il2CppInterop.Generator.csproj",
-    "Il2CppInterop.Runtime/Il2CppInterop.Runtime.csproj",
-    "Il2CppInterop.HarmonySupport/Il2CppInterop.HarmonySupport.csproj"
+    @{ Path = "Il2CppInterop.Common/Il2CppInterop.Common.csproj"; Framework = "netstandard2.0" },
+    @{ Path = "Il2CppInterop.Generator/Il2CppInterop.Generator.csproj"; Framework = "netstandard2.1" },
+    @{ Path = "Il2CppInterop.Runtime/Il2CppInterop.Runtime.csproj"; Framework = "net6.0" },
+    @{ Path = "Il2CppInterop.HarmonySupport/Il2CppInterop.HarmonySupport.csproj"; Framework = "net6.0" }
 )
 foreach ($project in $packageProjects) {
-    Invoke-Verified dotnet @("pack", (Join-Path $io $project),
-        "-c", "Release", "-p:Version=$PackageVersion",
-        "-p:PackageVersion=$PackageVersion", "-o", $feed)
+    # Explicit TFMs avoid requesting net472 reference packs when the
+    # patched MelonLoader generator itself runs on net6.
+    Invoke-Verified dotnet @("pack", (Join-Path $io $project.Path),
+        "-c", "Release", "-f", $project.Framework,
+        "-p:Version=$PackageVersion", "-p:PackageVersion=$PackageVersion",
+        "-o", $feed)
 }
 foreach ($name in @("Common", "Generator", "Runtime", "HarmonySupport")) {
     $nupkg = Join-Path $feed "Il2CppInterop.$name.$PackageVersion.nupkg"
