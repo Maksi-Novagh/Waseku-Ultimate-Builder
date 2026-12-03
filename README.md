@@ -127,7 +127,7 @@ The `compat/melonloader` folder contains a **pinned, isolated compatibility buil
 
 See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a successful local `Build`, run the **read-only** `py -3 .\compat\melonloader\audit_stage.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"` before even considering isolated runtime tests; this **never authorizes live installation**.
 
-**Native bootstrap and dependencies:** The Windows build and 144 Python tests succeeded. All 497 pinned MelonLoader exports were found; the 498th, `get_hostfxr_path`, is provided by .NET nethost linked by the pinned bootstrap project. Run `pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit` for **read-only** checks of PE headers, documented exports and `.deps.json` package DLL inventories. No binaries are copied or run, and the reports **never approve game installation**. See [the detailed procedure](docs/MELONLOADER_108_FIX.md).
+**Native bootstrap and dependencies:** NativeHost and NativeAOT `version.dll` are compiled, with **153/153 Windows tests** and all 497 pinned exports verified (the additional .NET `get_hostfxr_path` export is explained). Package DLL dependencies in `.deps.json` have **0 missing in the examined folders**. A new **zero-copy virtual overlay / .NET 6 runtime audit** checks how stage and native-candidate would fit together without creating another distribution or running the game: `pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit`. The status is still **NO-GO** for installation and IL2CPP 108 runtime until validated in isolation. See [the detailed procedure](docs/MELONLOADER_108_FIX.md).
 
 ## Source layout
 

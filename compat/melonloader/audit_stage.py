@@ -182,7 +182,7 @@ def audit(workspace: Path) -> dict:
         "auditor_wrote_to_stage": False,
         "notes": [
             "PE signatures and NuGet contents establish inventory only, not runtime compatibility.",
-            "The original Windows x64 release also includes a native version.dll bootstrap and NativeHost that this source-only build does not produce.",
+            "The managed stage alone does not include native version.dll / NativeHost; those were built separately under native-candidate.",
             "Runtime Class::Init and Unity 6000.6 native structures remain unverified.",
             "Never replace DLLs in the live Steam installation or edit saves based on this report.",
         ],

@@ -186,6 +186,30 @@ Si `Check` indique que le composant MSVC n'est pas installé, ouvrir **Visual St
 
 Ce fix n'est pas encore validé par un run Windows. L'audit natif continuera à afficher `NO_GO` pour toute installation dans Data Center tant que bootstrap, les exports proxy, les assemblies gérées et les tests runtime n'ont pas réussi.
 
+## Layout des sorties natives et diagnostic .NET 6 (3 décembre 2026)
+
+Le journal Windows a confirmé **153 tests sur 153 en 3,069 s** et les quatre audits `Build-Native.ps1 -Mode Audit` achevés : stage géré OK, binaires NativeAOT / NativeHost OK, 497 exports MelonLoader présents avec le seul `get_hostfxr_path` de `nethost` reconnu, et inventaire `.deps.json` des 3 composants sans DLL de paquet manquante. Comptes observés : **Cpp2IL 11 DLL de paquets, MelonLoader 44, NativeHost 0** (uniquement les paquets explicitement listés dans les manifestes, pas la fermeture complète des dépendances). Les dossiers `stage` et `native-candidate` sont toujours distincts.
+
+Le diagnostic affiche `native_host.runtimeconfig.json` absent. **Ce n'est pas forcément un problème** : dans la révision MelonLoader v0.7.3 épinglée, `MelonLoader.Bootstrap/RuntimeHandlers/Dotnet/DotnetHandler.cs` (Git blob `e7cb023c4341da1e33d20b3d8bbd4e8783f43d63`) recherche précisément, dans `MelonLoader/net6`, **`MelonLoader.runtimeconfig.json`** et **`MelonLoader.NativeHost.dll`**. Le bootstrap utilise le premier pour `hostfxr_initialize_for_runtime_config`, puis charge le second. Le projet `NativeHost` est une bibliothèque DLL, pas une application avec son propre fichier de configuration requis.
+
+Attention à l'espace disque : le même bootstrap peut déclencher une **tentative d'installation/téléchargement de .NET 6** si aucun `hostfxr` approprié n'est trouvé. Une installation de .NET SDK 10 ne garantit **pas** la présence du runtime partagé .NET 6. Il faut donc effectuer une pré-vérification du runtime et des chemins avant d'envisager de lancer un jeu.
+
+### Prévisualiser l'assemblage SANS copier les fichiers
+
+Un nouvel outil `audit_overlay_plan.py` examine les **deux dossiers de sortie en lecture seule** et simule leur union par chemins relatifs Windows. Il vérifie les huit points critiques, le source `DotnetHandler.cs` épinglé, le fichier `MelonLoader.runtimeconfig.json` ciblé en `net6.0`, les chemins identiques dans les deux sorties (SHA-256 uniquement en cas de doublon), et les collisions avec contenu différent. Un chemin similaire dont les fichiers diffèrent **bloque** la prévisualisation : aucun choix implicite de version. Le script ne crée aucun répertoire de fusion et n'exécute pas la DLL.
+
+Dans `Build-Native.ps1 -Mode Audit`, il exécute aussi `dotnet --list-runtimes` (lecture seule) et ne rapporte que `Microsoft.NETCore.App 6.x` présent/absent, **sans diffuser le chemin privé d'installation**. Cela ne détecte pas automatiquement les runtimes portables fournis par un jeu, ni ne prouve que le bootstrap y accède réellement. Si le runtime 6 manque, ne pas lancer le jeu : inspecter les options de runtime supportées avant toute installation supplémentaire.
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Audit
+# Prévisualisation seule, sans les autres audits :
+py -3 .\compat\melonloader\audit_overlay_plan.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat" --check-system-runtime
+```
+
+La suite comporte désormais **161 tests attendus** (153 réussis sur Windows, +8 synthétiques sur l'union virtuelle et le runtime), à valider sur Windows. Le statut restera `installation_approved=false` / `go_no_go_for_game_install=NO_GO`, même si tous les chemins sont cohérents. Les imports natifs, exports réellement forwardés, hooks Unity 6000.6 et l'analyse IL2CPP metadata 108 restent non testés. Ne copier aucune DLL dans Data Center et ne toucher à aucune sauvegarde.
+
 ## Extra export explained: .NET nethost; read-only dependency inventory (2026-12-03)
 
 Le journal Windows du 3 décembre a validé **144/144 tests**. Le contrôle strict a révélé le nom de l'unique export supplémentaire dans notre `version.dll` NativeAOT : **`get_hostfxr_path`**. Les **497 exports de `Exports.def` sont présents**, aucun n'est manquant. `bootstrap_public_export_names_match_pinned_source=false` est donc *correct* : 498 ne signifie pas une égalité stricte avec 497.
