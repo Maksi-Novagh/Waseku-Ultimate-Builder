@@ -183,10 +183,11 @@ def preview_rack_reconciliation(
         reviewed = str(item.get("reviewed_in_game", "")).strip().upper()
         target = str(item.get("target_rack_id", "")).strip()
         evidence = str(item.get("evidence_note", "")).strip()
+        equipment = str(item.get("current_equipment_notes", "")).strip()
         if status in {"REUSE_CONFIRMED", "REMOVAL_CANDIDATE"}:
-            if reviewed != "YES" or not evidence:
+            if reviewed != "YES" or not evidence or not equipment:
                 raise ReconciliationError(
-                    f"UID {uid}: manual in-game YES verification and evidence note required"
+                    f"UID {uid}: manual in-game YES verification, equipment inventory and evidence note required"
                 )
         if status == "REUSE_CONFIRMED":
             if target not in by_role:

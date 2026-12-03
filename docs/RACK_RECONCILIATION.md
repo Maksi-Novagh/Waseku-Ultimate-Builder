@@ -19,8 +19,8 @@ Review each rack **manually inside the game**. In the CSV:
 
 - Leave `UNREVIEWED` if you have not inspected it.
 - Choose `PRESERVE` if the rack must retain its current purpose or is not safely reusable.
-- Choose `REUSE_CONFIRMED` only if you inspected all current equipment and verified the rack can be assigned a specific **same-zone** planned rack role. Then enter `reviewed_in_game=YES`, the exact target ID from `new_rack_placements.csv` in `target_rack_id`, and a meaningful `evidence_note`.
-- Choose `REMOVAL_CANDIDATE` only if you inspected the rack in-game and confirmed that its future removal could be considered. Enter `reviewed_in_game=YES`, an `evidence_note`, and leave `target_rack_id` empty. This is **not permission to delete or an actual deletion**.
+- Choose `REUSE_CONFIRMED` only if you inspected all current equipment and verified the rack can be assigned a specific **same-zone** planned rack role. Then enter `reviewed_in_game=YES`, the exact target ID from `new_rack_placements.csv` in `target_rack_id`, and a meaningful `evidence_note`, plus a nonempty `current_equipment_notes` inventory.
+- Choose `REMOVAL_CANDIDATE` only if you inspected the rack in-game and confirmed that its future removal could be considered. Enter `reviewed_in_game=YES`, an `evidence_note` and `current_equipment_notes` inventory, and leave `target_rack_id` empty. This is **not permission to delete or an actual deletion**.
 - Fill `current_equipment_notes` with the equipment you saw, including switches, SAN devices, cables or other components. Never infer emptiness from the server count alone.
 
 Do not edit `rack_uid`, `zone`, `x`, `y` or `z`: the tool validates them against the original observed snapshot. It also rejects duplicate target rack IDs and moves across floors.

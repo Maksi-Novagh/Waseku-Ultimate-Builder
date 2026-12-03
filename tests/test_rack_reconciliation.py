@@ -48,6 +48,7 @@ def approve(rows, idx, status, target=""):
     rows[idx]["reviewed_in_game"] = "YES"
     rows[idx]["target_rack_id"] = target
     rows[idx]["evidence_note"] = "Verified visually in the game and recorded inventory"
+    rows[idx]["current_equipment_notes"] = "Checked servers, switches, SAN equipment and cables"
 
 
 class ReconciliationTests(unittest.TestCase):
