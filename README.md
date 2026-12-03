@@ -70,6 +70,16 @@ py -3 -m waseku_builder.cli atlas --reference "D:\Waseku\mounts.csv" --observed 
 
 This produces compute-only planning CSVs and does **not** modify any game save. See [Offline optimizer](docs/OFFLINE_OPTIMIZER.md). Values in the example are synthetic, not authoritative game prices.
 
+### Historical 114-application CSV import (private data stays local)
+
+After downloading the CSV from your earlier planning session **to a private folder**, run:
+
+```powershell
+$env:PYTHONPATH = "src"
+py -3 -m waseku_builder.cli optimize-historical --apps "D:\\WasekuPrivate\\Waseku_PLAN_114_applications.csv" --catalog ".\\data\\examples\\historical_catalog_assumptions.json" --out-dir ".\\output\\historical-private" --expect-applications 114 --baseline-racks 437
+```
+
+The sample catalog contains **tentative historical prices and IOPS**, not independently verified current game specifications. The previous historical proposal used 437 compute racks; the new offline bin-packing trial found 430 with the same 5,530 servers. See [Local historical import](docs/HISTORICAL_IMPORT.md).
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe

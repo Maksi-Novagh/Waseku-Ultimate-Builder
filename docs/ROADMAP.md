@@ -14,7 +14,8 @@
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors
 
 ## Phase 2 — Planning
-- [ ] Rebuild per-client requirements and service requests as versioned **derived, permitted** data
+- [x] Add an opt-in **local-only CSV importer** for historical application demands (source data excluded from public Git)
+- [ ] Rebuild service requests as versioned, permitted data and validate against the current game build
 - [x] Add an offline compute-only price/IOPS/47U heuristic with synthetic regression tests
 - [ ] Verify real SKU prices/IOPS and measure proposed cost/throughput against the in-game simulation
 - [ ] Validate spine / aggregation / leaf topology, LACP and routing

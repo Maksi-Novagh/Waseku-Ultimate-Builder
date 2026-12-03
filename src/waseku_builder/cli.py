@@ -8,6 +8,7 @@ from .save_header import inspect_header, SaveHeaderError
 from .unity_install import inspect_install, GameLayoutError
 from .melon_status import inspect_loader
 from .offline_optimizer import optimize, export_plan
+from .legacy_import import convert_historical_applications
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -26,9 +27,45 @@ def main(argv: list[str] | None = None) -> int:
     o = sub.add_parser("optimize", help="Calculate a HEURISTIC rack plan from your local JSON; never writes game saves")
     o.add_argument("--config", type=Path, required=True)
     o.add_argument("--out-dir", type=Path, required=True)
+    hist = sub.add_parser("optimize-historical", help="Optimize YOUR OWN local historical applications CSV (never modifies a game save)")
+    hist.add_argument("--apps", type=Path, required=True, help="Local Waseku_PLAN_114_applications.csv")
+    hist.add_argument("--catalog", type=Path, required=True, help="Local/estimated model specs JSON")
+    hist.add_argument("--out-dir", type=Path, required=True)
+    hist.add_argument("--expect-applications", type=int, help="Fail if CSV row count differs")
+    hist.add_argument("--baseline-racks", type=int, help="Earlier compute-only rack count for a comparison")
     args = parser.parse_args(argv)
     try:
-        if args.command == "optimize":
+        if args.command == "optimize-historical":
+            catalog = json.loads(args.catalog.read_text(encoding="utf-8-sig"))
+            config, source = convert_historical_applications(args.apps, catalog)
+            if args.expect_applications is not None and source["application_count"] != args.expect_applications:
+                raise ValueError(f"Expected {args.expect_applications} applications, got {source['application_count']}")
+            plan = optimize(config)
+            export_plan(plan, args.out_dir)
+            comparison = {
+                "scope": "compute-only planning, historical model assumptions, NOT game-verified",
+                "baseline_servers": source["baseline_server_count"],
+                "new_servers": plan.summary["servers"],
+                "server_delta": (plan.summary["servers"] - source["baseline_server_count"])
+                    if source["baseline_server_count"] is not None else None,
+                "baseline_compute_racks": args.baseline_racks,
+                "new_compute_racks": plan.summary["compute_racks"],
+                "rack_delta": (plan.summary["compute_racks"] - args.baseline_racks)
+                    if args.baseline_racks is not None else None,
+                "compute_only_cost_delta": (
+                    plan.summary["compute_total_cost"] - (
+                        source["baseline_server_equipment_cost"] +
+                        args.baseline_racks * (config["rack"]["rack_price"] + config["rack"]["leaf_pair_price"])
+                    )
+                    if args.baseline_racks is not None and source["baseline_server_equipment_cost"] is not None else None
+                ),
+                "game_saves_written": False,
+            }
+            (args.out_dir / "source_summary.json").write_text(json.dumps(source, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            (args.out_dir / "baseline_comparison.json").write_text(json.dumps(comparison, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            result = {"source": source, "plan": plan.summary, "comparison": comparison,
+                      "output_files": ["summary.json", "applications.csv", "compute_racks.csv", "servers.csv", "source_summary.json", "baseline_comparison.json"]}
+        elif args.command == "optimize":
             config = json.loads(args.config.read_text(encoding="utf-8-sig"))
             plan = optimize(config)
             export_plan(plan, args.out_dir)

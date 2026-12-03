@@ -1,0 +1,55 @@
+{
+  "catalog_status": "Historical player-derived planning assumptions; prices and capacities NOT independently verified on beta 1.1.99",
+  "rack": {
+    "height_u": 47,
+    "reserve_u": 2,
+    "max_servers": 15,
+    "rack_price": 1250,
+    "leaf_pair_price": 500,
+    "segregate_families": true
+  },
+  "models": [
+    {
+      "family": "System X",
+      "model": "System X 3U (tentative)",
+      "height_u": 3,
+      "iops": 5000,
+      "price": 400
+    },
+    {
+      "family": "RISC",
+      "model": "RISC 3U (tentative)",
+      "height_u": 3,
+      "iops": 5000,
+      "price": 450
+    },
+    {
+      "family": "Mainframe",
+      "model": "Mainframe 3U (tentative)",
+      "height_u": 3,
+      "iops": 5000,
+      "price": 850
+    },
+    {
+      "family": "Mainframe",
+      "model": "Mainframe 7U (tentative)",
+      "height_u": 7,
+      "iops": 12000,
+      "price": 2000
+    },
+    {
+      "family": "GPU",
+      "model": "GPU 3U (tentative)",
+      "height_u": 3,
+      "iops": 5000,
+      "price": 550
+    },
+    {
+      "family": "GPU",
+      "model": "GPU 7U (tentative)",
+      "height_u": 7,
+      "iops": 12000,
+      "price": 2200
+    }
+  ]
+}
