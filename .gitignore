@@ -48,3 +48,8 @@ Thumbs.db
 # Locally supplied historical SAN source extracts
 /Waseku_PLAN_25_SR_SAN.csv
 /Waseku_CONFIG_103_boites_SAN.csv
+
+# Local-only placement references / user-save rack snapshots
+/reference_mounts_537.csv
+/observed_racks_v8.csv
+/compute_racks.csv

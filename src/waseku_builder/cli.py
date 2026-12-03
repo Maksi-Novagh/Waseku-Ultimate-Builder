@@ -11,6 +11,7 @@ from .offline_optimizer import optimize, export_plan
 from .legacy_import import convert_historical_applications
 from .fabric_planner import (load_fabric_csv, plan_ethernet, audit_san, export_network, export_san_audit, FabricPlanError)
 from .san_repair import preview_san_repair, export_san_repair_preview
+from .physical_layout import PhysicalPlanError, plan_physical_layout, export_physical_layout
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -50,9 +51,30 @@ def main(argv: list[str] | None = None) -> int:
     fix.add_argument("--boxes", type=Path, required=True)
     fix.add_argument("--out-dir", type=Path, required=True)
     fix.add_argument("--fc-switches-per-fabric", type=int, default=46)
+    physical = sub.add_parser("plan-physical", help="PREVIEW 2-floor rack coordinates, preserving every observed existing rack")
+    physical.add_argument("--reference", type=Path, required=True, help="Local authorized historic pad CSV")
+    physical.add_argument("--observed", type=Path, required=True, help="Local observed racks from an actual save")
+    physical.add_argument("--racks", type=Path, required=True, help="compute_racks.csv from local optimize-historical run")
+    physical.add_argument("--out-dir", type=Path, required=True)
+    physical.add_argument("--expect-compute", type=int, help="Fail if compute rack count differs from expected")
+    physical.add_argument("--expect-existing", type=int, help="Fail if observed existing rack count differs")
+    physical.add_argument("--expect-planned", type=int, help="Fail if total new planned rack count differs")
     args = parser.parse_args(argv)
     try:
-        if args.command == "plan-network":
+        if args.command == "plan-physical":
+            reference = load_csv(args.reference)
+            observed = load_csv(args.observed)
+            compute = load_csv(args.racks)
+            if args.expect_compute is not None and len(compute) != args.expect_compute:
+                raise PhysicalPlanError(f"Expected {args.expect_compute} compute racks, got {len(compute)}")
+            if args.expect_existing is not None and len(observed) != args.expect_existing:
+                raise PhysicalPlanError(f"Expected {args.expect_existing} observed racks, got {len(observed)}")
+            layout = plan_physical_layout(reference, observed, compute)
+            if args.expect_planned is not None and layout["summary"]["planned_new_racks"] != args.expect_planned:
+                raise PhysicalPlanError(f"Expected {args.expect_planned} new rack placements")
+            export_physical_layout(layout, args.out_dir)
+            result = layout["summary"]
+        elif args.command == "plan-network":
             fabric_plan = plan_ethernet(
                 load_fabric_csv(args.racks),
                 max_downlinks_per_aggregation=args.max_downlinks,

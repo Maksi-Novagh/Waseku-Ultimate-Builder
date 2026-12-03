@@ -23,6 +23,8 @@
 - [x] Add a local SAN request/HBA/FC port and per-box A/B coverage audit (not game-verified)
 - [x] Generate a **read-only preview** of the 3 missing A/B SAN links with post-repair aggregate port checks
 - [ ] Physically verify and correct these links in a backed-up game test; validate FC switch ports, cabling and ISL topology
+- [x] Add conservative two-floor + DMZ coordinate preview (reserving all existing racks, leaving unknown F2 UIDs blank)
+- [ ] Reconcile the 32 existing racks with functional roles before claiming a 450-physical-rack final build
 - [ ] Compare economical and performance-friendly rack layouts
 
 ## Phase 3 — Controlled in-game construction

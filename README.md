@@ -97,6 +97,12 @@ Run `preview-san-repair` on the **local** SAN request and storage-box CSVs to ge
 
 See [network and SAN audits](docs/NETWORK_SAN_AUDIT.md#preview-san-ab-link-repairs-read-only).
 
+### Physical rack placement preview (new, read-only)
+
+Use `plan-physical` with your own **local** historic pad CSV, observed racks CSV and generated `compute_racks.csv`. It reserves all existing racks, projects F2 coordinates without inventing UIDs and outputs proposed coordinates. See [physical layout documentation](docs/PHYSICAL_LAYOUT.md).
+
+**Important:** this first conservative plan adds 450 *new* functional roles to 32 preserved physical racks: **482 physical rack objects**, until existing rack roles are verified and reconciled. This does not claim that 450 total physical racks have been built or validated.
+
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe
