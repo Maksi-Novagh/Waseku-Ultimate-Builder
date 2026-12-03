@@ -1,5 +1,6 @@
 """Synthetic tests for offline game-install inspection. No actual game files."""
 import sys
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +26,31 @@ class InstallProbeTests(unittest.TestCase):
             self.assertEqual(report["selected_data_folder"], "Data Center_Data")
             self.assertFalse(report["has_written_anything"])
             self.assertNotIn(str(root), str(report))
+
+    def test_detects_new_metadata_108(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "GameAssembly.dll").write_bytes(b"test")
+            data = root / "Data Center_Data"
+            md_dir = data / "il2cpp_data" / "Metadata"
+            md_dir.mkdir(parents=True)
+            (md_dir / "global-metadata.dat").write_bytes(
+                struct.pack("<II", 0xFAB11BAF, 108) + b"\x00" * 20
+            )
+            report = inspect_install(root)
+            self.assertEqual(report["il2cpp_metadata_version_candidate"], 108)
+            self.assertIn("maximum 106", " ".join(report["warnings"]))
+
+    def test_unrecognized_metadata_header(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "GameAssembly.dll").write_bytes(b"test")
+            md_dir = root / "Data Center_Data" / "il2cpp_data" / "Metadata"
+            md_dir.mkdir(parents=True)
+            (md_dir / "global-metadata.dat").write_bytes(b"invalid")
+            report = inspect_install(root)
+            self.assertIsNone(report["il2cpp_metadata_version_candidate"])
+            self.assertIn("could not be recognized", " ".join(report["warnings"]))
 
     def test_mono_install(self):
         with tempfile.TemporaryDirectory() as temp:

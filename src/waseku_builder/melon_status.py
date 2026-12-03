@@ -39,6 +39,7 @@ def inspect_loader(game_dir: str | Path) -> dict[str, Any]:
         "mode": "read-only: no game launch, no code injection",
         "scripting_backend_candidate": layout["scripting_backend_candidate"],
         "unity_version_candidate": layout["unity_version_candidate"],
+        "il2cpp_metadata_version_candidate": layout["il2cpp_metadata_version_candidate"],
         "melonloader_directory_present": melon.is_dir(),
         "proxy_dll_names_present": [name for name in PROXY_NAMES if (root / name).is_file()],
         "log_found": newest is not None,
@@ -53,6 +54,9 @@ def inspect_loader(game_dir: str | Path) -> dict[str, Any]:
         "game_save_modified": False,
         "warnings": [],
     }
+    summary["warnings"].extend(
+        msg for msg in layout["warnings"] if "Metadata version " in msg
+    )
     if newest is None:
         summary["warnings"].append("No MelonLoader log found. Installation and startup are not confirmed.")
         return summary

@@ -8,6 +8,7 @@ Unity version string found in globalgamemanagers.
 from __future__ import annotations
 
 import re
+import struct
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,20 @@ class GameLayoutError(ValueError):
 
 def _check_file(path: Path) -> bool:
     return path.is_file()
+
+
+def _read_metadata_version(path: Path) -> int | None:
+    """Read only the 8-byte IL2CPP metadata header, never deserialize the file."""
+    if not path.is_file():
+        return None
+    with path.open("rb") as stream:
+        header = stream.read(8)
+    if len(header) < 8:
+        return None
+    magic, version = struct.unpack("<II", header)
+    if magic != 0xFAB11BAF or not 1 <= version <= 1000:
+        return None
+    return version
 
 
 def _read_unity_version(path: Path) -> str | None:
@@ -84,6 +99,16 @@ def inspect_install(game_dir: str | Path) -> dict[str, Any]:
     if version is None:
         warnings.append("Unity version not found in the initial part of globalgamemanagers.")
 
+    metadata_version = _read_metadata_version(metadata)
+    if has_il2cpp and metadata_version is None:
+        warnings.append("IL2CPP metadata header could not be recognized.")
+    if metadata_version is not None and metadata_version > 106:
+        warnings.append(
+            f"Metadata version {metadata_version} exceeds the maximum 106 "
+            "of bundled Cpp2IL 2022.1.0-pre-release.21; interop generation "
+            "is known to fail with this tool version."
+        )
+
     return {
         "schema_version": 1,
         "mode": "read-only, no execution",
@@ -92,6 +117,7 @@ def inspect_install(game_dir: str | Path) -> dict[str, Any]:
         "data_folders": [p.name for p in data_dirs],
         "selected_data_folder": chosen.name,
         "unity_version_candidate": version,
+        "il2cpp_metadata_version_candidate": metadata_version,
         "scripting_backend_candidate": backend,
         "files_present": {
             "UnityPlayer.dll": _check_file(unity_player),
