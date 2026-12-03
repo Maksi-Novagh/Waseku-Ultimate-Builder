@@ -63,6 +63,13 @@ $env:PYTHONPATH = "src"
 py -3 -m waseku_builder.cli atlas --reference "D:\Waseku\mounts.csv" --observed "D:\Waseku\observed.csv" --out "D:\Waseku\atlas.csv"
 ```
 
+### Offline optimizer (planning only)
+
+    $env:PYTHONPATH = "src"
+    py -3 -m waseku_builder.cli optimize --config ".\data\examples\optimizer_synthetic.json" --out-dir ".\output\optimizer-demo"
+
+This produces compute-only planning CSVs and does **not** modify any game save. See [Offline optimizer](docs/OFFLINE_OPTIMIZER.md). Values in the example are synthetic, not authoritative game prices.
+
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe

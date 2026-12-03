@@ -15,7 +15,8 @@
 
 ## Phase 2 — Planning
 - [ ] Rebuild per-client requirements and service requests as versioned **derived, permitted** data
-- [ ] Establish cost and throughput formulas; measure against the in-game simulation
+- [x] Add an offline compute-only price/IOPS/47U heuristic with synthetic regression tests
+- [ ] Verify real SKU prices/IOPS and measure proposed cost/throughput against the in-game simulation
 - [ ] Validate spine / aggregation / leaf topology, LACP and routing
 - [ ] Validate redundant SAN fabrics, HBA capacities and storage allocation
 - [ ] Compare economical and performance-friendly rack layouts

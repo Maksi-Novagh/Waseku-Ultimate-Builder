@@ -7,6 +7,7 @@ from .atlas import load_csv, write_csv, build_atlas, assign_roles, AtlasError
 from .save_header import inspect_header, SaveHeaderError
 from .unity_install import inspect_install, GameLayoutError
 from .melon_status import inspect_loader
+from .offline_optimizer import optimize, export_plan
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -22,9 +23,18 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--game-dir", type=Path, required=True, help="Unity game install directory")
     m = sub.add_parser("loader-status", help="Summarize MelonLoader logs WITHOUT sharing private text")
     m.add_argument("--game-dir", type=Path, required=True)
+    o = sub.add_parser("optimize", help="Calculate a HEURISTIC rack plan from your local JSON; never writes game saves")
+    o.add_argument("--config", type=Path, required=True)
+    o.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == "header":
+        if args.command == "optimize":
+            config = json.loads(args.config.read_text(encoding="utf-8-sig"))
+            plan = optimize(config)
+            export_plan(plan, args.out_dir)
+            result = dict(plan.summary)
+            result["output_files"] = ["summary.json", "applications.csv", "compute_racks.csv", "servers.csv"]
+        elif args.command == "header":
             result = inspect_header(args.save)
         elif args.command == "inspect-install":
             result = inspect_install(args.game_dir)

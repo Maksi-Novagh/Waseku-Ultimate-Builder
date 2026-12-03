@@ -1,0 +1,54 @@
+{
+  "comment": "SYNTHETIC sample only; figures are not authoritative game item prices.",
+  "rack": {
+    "height_u": 47,
+    "reserve_u": 2,
+    "max_servers": 15,
+    "rack_price": 1250,
+    "leaf_pair_price": 500,
+    "segregate_families": true
+  },
+  "models": [
+    {
+      "family": "System X",
+      "model": "X-3U-TEST",
+      "height_u": 3,
+      "iops": 5000,
+      "price": 400
+    },
+    {
+      "family": "System X",
+      "model": "X-7U-TEST",
+      "height_u": 7,
+      "iops": 12000,
+      "price": 1100
+    },
+    {
+      "family": "GPU",
+      "model": "GPU-3U-TEST",
+      "height_u": 3,
+      "iops": 5000,
+      "price": 550
+    }
+  ],
+  "applications": [
+    {
+      "id": "demo-x-1",
+      "family": "System X",
+      "target_iops": 40000,
+      "max_servers": 16
+    },
+    {
+      "id": "demo-x-2",
+      "family": "System X",
+      "target_iops": 80000,
+      "max_servers": 29
+    },
+    {
+      "id": "demo-gpu",
+      "family": "GPU",
+      "target_iops": 30000,
+      "min_servers": 2
+    }
+  ]
+}
