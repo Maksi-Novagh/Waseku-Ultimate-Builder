@@ -14,6 +14,7 @@ from .san_repair import preview_san_repair, export_san_repair_preview
 from .physical_layout import PhysicalPlanError, plan_physical_layout, export_physical_layout
 from .rack_reconciliation import (ReconciliationError, prepare_rack_review, write_rack_review, preview_rack_reconciliation, export_reconciliation_preview)
 from .build_sequence import BuildSequenceError, plan_build_sequence, export_build_sequence
+from .save_comparison import SaveCompareError, compare_saves, export_save_comparison
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -77,9 +78,22 @@ def main(argv: list[str] | None = None) -> int:
     sequence.add_argument("--out-dir", type=Path, required=True)
     sequence.add_argument("--expect-new", type=int, help="Reject if number of proposed racks differs")
     sequence.add_argument("--expect-existing", type=int, help="Reject if number of preserved racks differs")
+    comparison = sub.add_parser("compare-saves", help="READ-ONLY comparison of game-created .save snapshots")
+    comparison.add_argument("--before", type=Path, required=True, help="Local copy of an earlier game-created save")
+    comparison.add_argument("--after", type=Path, required=True, help="Local copy of a later game-created save")
+    comparison.add_argument("--out-dir", type=Path, required=True, help="Output directory for sanitized CSV and JSON")
+    comparison.add_argument("--expect-added", type=int, help="Fail if added rack count differs")
     args = parser.parse_args(argv)
     try:
-        if args.command == "preview-build-order":
+        if args.command == "compare-saves":
+            save_diff = compare_saves(args.before, args.after)
+            if args.expect_added is not None and save_diff["summary"]["added_rack_count"] != args.expect_added:
+                raise SaveCompareError(
+                    f"Expected {args.expect_added} added rack(s), got {save_diff['summary']['added_rack_count']}"
+                )
+            export_save_comparison(save_diff, args.out_dir)
+            result = save_diff["summary"]
+        elif args.command == "preview-build-order":
             placements = load_csv(args.placements)
             existing_racks = load_csv(args.existing)
             if args.expect_new is not None and len(placements) != args.expect_new:

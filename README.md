@@ -115,6 +115,12 @@ Use `preview-build-order` on the **private** proposed placement CSV and preserve
 
 See [staged construction planning](docs/BUILD_SEQUENCE.md).
 
+### Compare genuine game-created saves (read-only)
+
+The `compare-saves` command can compare **two local .save copies** (before/after one rack placed with the game UI), reporting new/moved/removed rack UIDs, coordinates and equipment counts. It never writes game saves or exports personal account information. **It cannot discover unoccupied F2 pad UIDs.**
+
+See [safe game-created save comparisons](docs/SAVE_COMPARISON.md).
+
 ## Source layout
 
 - \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe

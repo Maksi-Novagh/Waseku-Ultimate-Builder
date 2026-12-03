@@ -12,6 +12,7 @@
 - [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets
 - [ ] Capture rack mount candidates on both floors and DMZ
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors
+- [x] Add a local bounded MS-NRBF **read-only** rack snapshot comparer for manual game-created before/after saves
 
 ## Phase 2 — Planning
 - [x] Add an opt-in **local-only CSV importer** for historical application demands (source data excluded from public Git)
