@@ -19,7 +19,7 @@
 - [x] Inspect `.deps.json` and `.runtimeconfig.json`: 153/153 Windows tests; 0 missing package DLL assets, 0 split package DLLs
 - [x] Verify zero-copy overlay layout: 8/8 required files, 49 identical overlaps, 0 conflicting overlaps, 313 unique files, .NET 6 present (**161/161 Windows tests**)
 - [x] Inspect Windows PE import module names and pinned proxy SOURCE: 17 imports, no unknown names/self-import, **172/172 Windows tests**
-- [ ] Run first real game IL2CPP metadata 108 parse with pinned Cpp2IL without output generation (runner added, Windows result pending)
+- [x] Run first real game IL2CPP metadata 108 parse with pinned Cpp2IL without output generation (**user-reported PASS, Dec 3; 181/181 tests**; see [evidence](CPP2IL_108_REAL_PASS.md))
 - [ ] Validate full managed/native dependency closure and actual proxy forwarding **before** any isolated game-copy test
 - [ ] Confirm Unity 6000.6.10f1 / metadata108 compatibility in a separate game test setup **without DS-InteropFix**
 - [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets
