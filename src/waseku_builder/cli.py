@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from .atlas import load_csv, write_csv, build_atlas, assign_roles, AtlasError
 from .save_header import inspect_header, SaveHeaderError
+from .unity_install import inspect_install, GameLayoutError
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -16,10 +17,14 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--out", type=Path, required=True)
     h = sub.add_parser("header", help="Read only the NRBF header/checksum of a .save file")
     h.add_argument("save", type=Path)
+    i = sub.add_parser("inspect-install", help="Check Unity game files WITHOUT launching the game")
+    i.add_argument("--game-dir", type=Path, required=True, help="Unity game install directory")
     args = parser.parse_args(argv)
     try:
         if args.command == "header":
             result = inspect_header(args.save)
+        elif args.command == "inspect-install":
+            result = inspect_install(args.game_dir)
         else:
             refs = load_csv(args.reference)
             observed = load_csv(args.observed) if args.observed else []
@@ -31,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
             result["atlas_csv"] = str(args.out)
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
-    except (OSError, AtlasError, SaveHeaderError, ValueError) as exc:
+    except (OSError, AtlasError, SaveHeaderError, GameLayoutError, ValueError) as exc:
         parser.exit(2, f"Error: {exc}\n")
     return 2
 

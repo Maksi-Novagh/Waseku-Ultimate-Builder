@@ -29,7 +29,7 @@ A previous experimental save adding a 33rd rack **froze the game during loading*
 
 - This repository **does not include or create modified game saves**.
 - Do not test experimental modifications against your only save.
-- Back up `.save` and `.meta` files before any modding.
+- Back up \`.save\` and \`.meta\` files before any modding.
 - Treat the optional IL2CPP probe as **uncompiled / unverified**, even if it is intended to read only.
 - No third-party game binaries, private saves, purchased assets or unlicensed editor resources are checked in.
 
@@ -43,9 +43,20 @@ $env:PYTHONPATH = "src"
 py -3 -m waseku_builder.cli --help
 ```
 
-The atlas CLI takes **your local CSV inputs**; this public repository intentionally omits the raw 537-row table extracted from a third-party save editor pending redistribution permission.
+### Diagnose the local Unity installation
 
-Example usage after providing authorized local data:
+This command **does not run the game or modify its files**:
+
+```powershell
+$env:PYTHONPATH = "src"
+py -3 -m waseku_builder.cli inspect-install --game-dir "C:\Program Files (x86)\Steam\steamapps\common\Data Center"
+```
+
+See [Local diagnostics](docs/LOCAL_DIAGNOSTICS.md) for what is inspected, output interpretation and privacy considerations.
+
+### Build a rack atlas from your own authorized CSV data
+
+The atlas CLI takes **your local CSV inputs**; this public repository intentionally omits the raw 537-row table extracted from a third-party save editor pending redistribution permission.
 
 ```powershell
 $env:PYTHONPATH = "src"
@@ -54,10 +65,10 @@ py -3 -m waseku_builder.cli atlas --reference "D:\Waseku\mounts.csv" --observed 
 
 ## Source layout
 
-- `src/waseku_builder/` — safe offline atlas builder and CSV CLI
-- `tests/` — synthetic fixtures: no game assets or real saves needed
-- `docs/` — documented facts, assumptions, safety, roadmap
-- `mod/` — experimental runtime-probe documentation (not required for offline planning)
+- \`src/waseku_builder/\` — safe offline atlas builder, CSV CLI and Unity install probe
+- \`tests/\` — synthetic fixtures: no game assets or real saves needed
+- \`docs/\` — documented facts, assumptions, safety, roadmap
+- \`mod/\` — experimental runtime-probe documentation (not required for offline planning)
 
 ## Project policy
 
