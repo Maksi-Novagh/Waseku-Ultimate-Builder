@@ -1,0 +1,68 @@
+# First in-game MelonLoader runtime test
+
+**2026-12-03. Experimental, manually initiated, reversible. No game save patching.**
+
+Cpp2IL successfully parsed actual Data Center IL2CPP metadata 108 without output.
+The next unknown is **runtime startup**, not another offline parse. The
+new \`live_loader_smoke.py\` temporarily deploys the locally compiled MelonLoader
+v0.7.3 stack into the actual game folder for a single Steam-launched test.
+
+## Run on Windows PowerShell, from the repository root
+
+Close Data Center first. The game must still be a Unity 6000.6.10f1 /
+metadata 108 install. Do **not** copy any third-party DLLs manually.
+
+\`\`\`powershell
+git pull origin main
+py -3 -m unittest discover -s tests -v
+py -3 .\compat\melonloader\live_loader_smoke.py prepare --game-dir "D:\SteamLibrary\steamapps\common\Data Center" --live-test
+\`\`\`
+
+If \`prepare\` returns \`PASS\`:
+
+1. Launch **Data Center through Steam normally**. Do not delete the save.
+2. Let it load or fail. Close it completely (including a stuck background process).
+3. From the same PowerShell window:
+
+\`\`\`powershell
+py -3 .\compat\melonloader\live_loader_smoke.py report --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+py -3 .\compat\melonloader\live_loader_smoke.py restore --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+\`\`\`
+
+Send the sanitized JSON from \`report\` and describe what happened on screen.
+The report reads only the last 256 KiB of \`MelonLoader/Latest.log\`,
+retains the last 25 lines and up to 35 error lines, and redacts common
+personal paths, emails and Steam IDs. Review the report before sharing.
+
+### What changes in the game folder?
+
+\`prepare\` moves any *preexisting* \`version.dll\`, \`MelonLoader/\`,
+\`Mods/\`, \`Plugins/\`, \`UserData/\` and \`UserLibs/\` to
+\`<game>/.waseku-live-loader-backup/original/\` using same-volume renames.
+It then copies the pinned compiled managed/native distributions to
+\`MelonLoader/\`, creates empty mod folders to avoid loading DS-InteropFix,
+and copies the freshly built \`version.dll\` **last**. It does not patch
+\`GameAssembly.dll\`, delete saves or access Steam Cloud.
+
+\`restore\` deletes the test loader and test-created mod files and restores
+the **preexisting** loader/mod folders from the rollback directory. Therefore,
+do not add valuable new mods or user configuration while in the temporary
+test environment. The game itself can still change its own save when played;
+use a disposable game save if you want to avoid that.
+
+The runner requires pinned Cpp2IL/build manifests, matching overlay paths
+and an installed .NET 6 runtime. It rejects alternate \`winhttp.dll\` /
+\`winmm.dll\` proxies rather than silently mixing several bootstraps.
+The rollback directory is intentionally left in place after an interrupted
+run; use \`restore\` before any second \`prepare\`. If restore reports a
+failure, do **not** delete the backup directory manually.
+
+A \`PASS\` from \`prepare\` means **copied for testing**, *not* that Unity
+launched or the mod loader works. Success needs a real Steam launch and a
+MelonLoader log. A missing log may indicate proxy/bootstrap failure; an
+IL2CPP/Cpp2IL exception means startup got further and we can target that
+component. In some Unity 6 games MelonLoader 0.7.3 has a documented
+UnityPlayer/bootstrap load-order race; do not assume that is the cause
+unless the real log indicates it.
+
+No automatic racks or save writes are implemented by this test harness.
