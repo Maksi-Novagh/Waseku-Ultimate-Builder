@@ -299,6 +299,8 @@ def export(directory: Path, destination: Path, game: Path) -> dict:
 
 def atlas(directory: Path, destination: Path, game: Path) -> dict:
     """Export a coordinate-based, read-only planning atlas (NOT game pad UIDs)."""
+    if (directory / "scan.inprogress").exists() or (directory / "scan.request").exists():
+        raise ProbeError("ATLAS_SCAN_STILL_RUNNING_OR_QUEUED")
     summary, rows = load_capture(directory)
     if summary.get("version") != 2:
         raise ProbeError("ATLAS_REQUIRES_V2_CAPTURE")
@@ -314,6 +316,9 @@ def atlas(directory: Path, destination: Path, game: Path) -> dict:
     for item in mounts:
         try:
             scene = str(item["scene"])
+            # CSV cells must never become formulas when opened in Excel.
+            if scene and scene[0] in ("=", "+", "-", "@"):
+                raise ValueError()
             x, y, z = (float(item[name]) for name in ("x", "y", "z"))
             if not scene or len(scene) > 180 or not all(math.isfinite(v) for v in (x, y, z)):
                 raise ValueError()
