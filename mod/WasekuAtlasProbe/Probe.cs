@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Il2CppInterop.Runtime;
 
-[assembly: MelonInfo(typeof(WasekuAtlasProbe.Probe), "Waseku Atlas Probe", "0.2.0", "Waseku Builder")]
+[assembly: MelonInfo(typeof(WasekuAtlasProbe.Probe), "Waseku Atlas Probe", "0.3.0", "Waseku Builder")]
 [assembly: MelonProcess("Data Center.exe")]
 
 namespace WasekuAtlasProbe
@@ -20,29 +20,31 @@ namespace WasekuAtlasProbe
     {
         // Generous bounded census: expected historic pads were ~1,048,
         // so the original 400-result cap could never produce a full atlas.
-        private const int MaxObjects = 60000;
-        private const int MaxRackMounts = 1400;
+        private const int MaxObjects = 150000;
+        private const int MaxRackMounts = 2200;
         private const int MaxOtherCandidates = 160;
         private const int MaxComponents = 12;
         private const int MaxDepth = 32;
         private const int MaxChildrenPerNode = 2048;
         private const int MaxQueuedNodes = 80000;
         private const int MaxFieldDefinitions = 64;
-        private const int BatchSize = 70;
+        private const int MaxMethodDefinitions = 96;
+        private const int BatchSize = 96;
         private const int MaxFieldLength = 180;
         private const int MaxCaptures = 5;
         private const string Marker = "WASEKU_ATLAS_PROBE_V2";
         private static readonly string[] Keywords =
         {
-            "rack", "server", "mount", "slot", "pad", "placement", "dmz",
-            "switch", "data center", "datacenter", "floor", "network",
-            "storage", "cable", "patchpanel", "node", "cabinet"
+            "rack", "server", "mount", "placement", "dmz",
+            "switch", "datacenter", "network", "storage",
+            "cable", "patchpanel", "cabinet", "ups", "san"
         };
 
         private readonly Queue<Node> _pending = new();
         private readonly List<Candidate> _mounts = new();
         private readonly List<Candidate> _candidates = new();
         private readonly List<FieldDefinition> _rackFields = new();
+        private readonly List<MethodDefinition> _rackMethods = new();
         private string _outputDir = "";
         private string _trigger = "";
         private string _scanReason = "manual_request";
@@ -65,6 +67,13 @@ namespace WasekuAtlasProbe
         {
             public string name { get; set; } = "";
             public string type { get; set; } = "";
+        }
+
+        private sealed class MethodDefinition
+        {
+            public string name { get; set; } = "";
+            public string returns { get; set; } = "";
+            public string[] parameters { get; set; } = Array.Empty<string>();
         }
 
         private sealed class Node
@@ -109,7 +118,7 @@ namespace WasekuAtlasProbe
                 var inProgress = Path.Combine(_outputDir, "scan.inprogress");
                 if (File.Exists(inProgress))
                     File.Delete(inProgress);
-                MelonLogger.Msg("[WASEKU] AtlasProbe 0.2 ready. Open a world; run probe_session.py request from PowerShell.");
+                MelonLogger.Msg("[WASEKU] AtlasProbe 0.3 ready. Open a world; run probe_session.py request from PowerShell.");
             }
             catch (Exception ex)
             {
@@ -155,6 +164,7 @@ namespace WasekuAtlasProbe
             _mounts.Clear();
             _candidates.Clear();
             _rackFields.Clear();
+            _rackMethods.Clear();
             _fieldSchemaAttempted = false;
             _seen = 0;
             _skipped = 0;
@@ -235,7 +245,11 @@ namespace WasekuAtlasProbe
                         || name.StartsWith("RackMount(", StringComparison.OrdinalIgnoreCase);
                     var candidateByName = LooksRelevant(name);
                     string[] componentTypes = Array.Empty<string>();
-                    if (candidateByName || _seen <= 1000)
+                    // When the non-rack reservoir is full, avoid repeatedly
+                    // fetching native components for broad scenery names.
+                    // RackMount-named objects still get full verification.
+                    if (nameLooksLikeMount || _seen <= 1000 ||
+                        (candidateByName && _candidates.Count < MaxOtherCandidates))
                         componentTypes = GetNativeComponentNames(obj);
 
                     var nativeRackMount = componentTypes.Any(type =>
@@ -351,7 +365,35 @@ namespace WasekuAtlasProbe
                             : Safe(IL2CPP.il2cpp_type_get_name_(typePointer));
                         _rackFields.Add(new FieldDefinition { name = name, type = type });
                     }
-                    MelonLogger.Msg("[WASEKU] RackMount native metadata fields: " + _rackFields.Count);
+                    // Metadata only: capture method signatures for the first
+                    // RackMount to locate the game's own placement API later.
+                    // Do not invoke the methods or access any field values.
+                    var methodIter = IntPtr.Zero;
+                    for (int methodIndex = 0; methodIndex < MaxMethodDefinitions; methodIndex++)
+                    {
+                        var method = IL2CPP.il2cpp_class_get_methods(klass, ref methodIter);
+                        if (method == IntPtr.Zero)
+                            break;
+                        var methodName = Safe(IL2CPP.il2cpp_method_get_name_(method));
+                        var returnPtr = IL2CPP.il2cpp_method_get_return_type(method);
+                        var returnType = returnPtr == IntPtr.Zero ? ""
+                            : Safe(IL2CPP.il2cpp_type_get_name_(returnPtr));
+                        var parameterTypes = new List<string>();
+                        var parameterCount = Math.Min(IL2CPP.il2cpp_method_get_param_count(method), 8u);
+                        for (uint parameter = 0; parameter < parameterCount; parameter++)
+                        {
+                            var paramPtr = IL2CPP.il2cpp_method_get_param(method, parameter);
+                            parameterTypes.Add(paramPtr == IntPtr.Zero ? ""
+                                : Safe(IL2CPP.il2cpp_type_get_name_(paramPtr)));
+                        }
+                        _rackMethods.Add(new MethodDefinition {
+                            name = methodName,
+                            returns = returnType,
+                            parameters = parameterTypes.ToArray()
+                        });
+                    }
+                    MelonLogger.Msg("[WASEKU] RackMount metadata: " + _rackFields.Count +
+                        " fields, " + _rackMethods.Count + " methods");
                     break;
                 }
             }
@@ -462,6 +504,7 @@ namespace WasekuAtlasProbe
                     other_candidates_captured = _candidates.Count,
                     other_candidates_dropped = _otherCandidatesDropped,
                     rack_mount_field_schema = _rackFields,
+                    rack_mount_method_schema = _rackMethods,
                     total_objects_limit = MaxObjects,
                     rack_mounts_limit = MaxRackMounts,
                     other_candidates_limit = MaxOtherCandidates,
@@ -471,6 +514,8 @@ namespace WasekuAtlasProbe
                     nodes_skipped_queue_limit = _queueSkipped,
                     children_skipped_depth_limit = _depthChildrenSkipped,
                     complete_rack_mount_census = complete && _rackMountsDropped == 0 && _skipped == 0,
+                    census_scope = "Loaded scenes; named RackMounts plus inspected native components. No global class query.",
+                    component_inspection_optimized = true,
                     identity_warning = "Unity instance IDs and transform names are NOT persistent rack-pad UIDs",
                     save_files_read = false,
                     placement_methods_called = false
