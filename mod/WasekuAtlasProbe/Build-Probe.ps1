@@ -44,7 +44,7 @@ if (Get-Process -Name 'Data Center' -ErrorAction SilentlyContinue) {
     Fail "GAME_IS_RUNNING_CLOSE_IT_BEFORE_INSTALL_OR_BUILD"
 }
 
-Write-Host "[BUILD] Compiling WasekuAtlasProbe 0.2 against local MelonLoader + Unity assemblies"
+Write-Host "[BUILD] Compiling WasekuAtlasProbe 0.3 against local MelonLoader + Unity assemblies"
 & dotnet build $project -c Release --nologo "-p:GameDir=$root" -v minimal
 if ($LASTEXITCODE -ne 0) {
     Fail "PROBE_DOTNET_BUILD_FAILED"
