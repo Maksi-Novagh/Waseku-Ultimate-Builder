@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Iterable, Mapping
 
-from .atlas import AtlasError, build_atlas
+from .atlas import AtlasError, build_atlas, PROTECTED_NON_BUILD_ZONES
 
 
 class PhysicalPlanError(ValueError):
@@ -182,6 +182,8 @@ def plan_physical_layout(
         if role["rack_id"] in ids:
             raise PhysicalPlanError("Duplicate planned rack ID across compute and auxiliary roles")
         ids.add(role["rack_id"])
+        if role["zone"] in PROTECTED_NON_BUILD_ZONES or role["zone"] not in available:
+            raise PhysicalPlanError("DESIGNER_ROOM_OR_UNKNOWN_ZONE_PLACEMENT_REFUSED")
         by_zone[role["zone"]].append(role)
     for zone, roles_here in by_zone.items():
         if len(roles_here) > len(available[zone]):
@@ -225,8 +227,10 @@ def plan_physical_layout(
                   round(float(pad["y"]), 2), round(float(pad["z"]), 2))
         installed = bool(pad["installed"])
         rack_id, rack_class = index_by_xyz.get(coords, ("", ""))
-        status = "EXISTING_RESERVED" if installed else (
-            "NEW_RACK_PROPOSED" if rack_id else "FREE_UNALLOCATED"
+        status = "DESIGNER_ROOM_PROTECTED" if zone in PROTECTED_NON_BUILD_ZONES else (
+            "EXISTING_RESERVED" if installed else (
+                "NEW_RACK_PROPOSED" if rack_id else "FREE_UNALLOCATED"
+            )
         )
         all_pads.append({
             "zone": zone, "x": pad["x"], "y": pad["y"], "z": pad["z"],
@@ -255,6 +259,8 @@ def plan_physical_layout(
         "candidate_first_floor": sum(p["zone"] == "F1" for p in pads),
         "candidate_second_floor": sum(p["zone"] == "F2" for p in pads),
         "candidate_dmz": sum(p["zone"] == "DMZ" for p in pads),
+        "designer_room_reference_points_protected": sum(p["zone"] in PROTECTED_NON_BUILD_ZONES for p in pads),
+        "designer_room_placement_count": 0,
         "planned_new_racks": len(placements),
         "observed_existing_racks_reserved": len(existing),
         "physical_rack_count_if_all_new_added": len(placements) + len(existing),
@@ -271,6 +277,7 @@ def plan_physical_layout(
             "450 new roles + 32 existing reserved = 482 physical rack objects if all planned racks are actually placed",
             "F2 projected pads require their real game UID and in-game placement validation before building",
             "Mount point UID data are local and historically extracted; do not redistribute without permission",
+            "Historical OTHER is the Designer Room accessed from the engineer computer: protected and excluded from datacenter rack placement",
             "Physical cable reach, aisle clearance, topology, price and in-game validity remain unverified",
         ],
     }
