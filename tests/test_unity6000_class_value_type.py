@@ -60,7 +60,7 @@ class NativeCorlibTests(unittest.TestCase):
 
     def test_rejects_mixed_or_unknown_package_versions(self):
         for source in (fix.OLD_VERSION + fix.NEW_VERSION,
-                       "<Il2CppInteropVersion>1.6.0-waseku.5</Il2CppInteropVersion>"):
+                       "<Il2CppInteropVersion>1.6.0-waseku.6</Il2CppInteropVersion>"):
             with self.subTest(source=source):
                 with self.assertRaisesRegex(fix.FixError, "UNRECOGNIZED_LOCAL_PACKAGE_VERSION"):
                     fix.patch_version(source)
@@ -81,9 +81,9 @@ class NativeCorlibTests(unittest.TestCase):
                         compiler.index('fix_unity6000_class_value_type.py'))
         self.assertLess(compiler.index('fix_unity6000_class_value_type.py'),
                         compiler.index('if ($Mode -eq "Prepare")'))
-        self.assertIn('$PackageVersion = "1.6.0-waseku.4"', compiler)
-        self.assertIn('-p:Il2CppInteropVersion=1.6.0-waseku.4', native)
-        self.assertIn('VERSION = "1.6.0-waseku.4"', stage)
+        self.assertIn('$PackageVersion = "1.6.0-waseku.5"', compiler)
+        self.assertIn('-p:Il2CppInteropVersion=1.6.0-waseku.5', native)
+        self.assertIn('VERSION = "1.6.0-waseku.5"', stage)
 
     def test_first_fix_is_idempotent_after_new_patch(self):
         other = SCRIPT.parent / "fix_generic_method_store_collisions.py"
