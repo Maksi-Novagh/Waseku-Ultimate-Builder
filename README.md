@@ -4,7 +4,7 @@ Community-driven, **unofficial** tools for planning and documenting large Data C
 
 > Status: **alpha / research**. Targets Data Center beta 1.1.99. Nothing in this repository is an official Waseku product. There is **no working automatic in-game builder or save writer**.
 >
-> **Runtime milestone (Dec 4, 2026):** Real Steam logs confirm the patched MelonLoader v0.7.3 support module loads on Unity 6000.6.10f1 / IL2CPP metadata v108. AtlasProbe **0.1 compiled and scanned `BaseScene` in Data Center on Dec 4** (6,500 objects visited, 400 candidates, zero skipped; both caps reached). Version **0.2** now performs a larger, separately capped RackMount census and inspects native field *names/types*; it is **awaiting Windows testing**. See [first AtlasProbe test](docs/FIRST_ATLAS_PROBE.md).
+> **Runtime milestone (Dec 4, 2026):** Real Steam logs confirm the patched MelonLoader v0.7.3 support module loads on Unity 6000.6.10f1 / IL2CPP metadata v108. AtlasProbe **0.1 compiled and scanned `BaseScene` in Data Center on Dec 4** (6,500 objects visited, 400 candidates, zero skipped; both caps reached). AtlasProbe **0.2** confirmed **1,049 native RackMounts** (537 at Y=1, 512 at Y=6) and five native field definitions; the 60,000-object traversal cap still left 767 queued nodes ([real scan evidence](docs/ATLAS_V2_REAL_SCENE_EVIDENCE.md)). **0.3** now expands traversal and can export a read-only coordinate atlas, pending Windows validation. See [first AtlasProbe test](docs/FIRST_ATLAS_PROBE.md).
 
 ## Goals
 
