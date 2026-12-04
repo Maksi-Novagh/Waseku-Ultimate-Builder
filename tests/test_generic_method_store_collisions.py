@@ -54,7 +54,7 @@ class GenericMethodStoreCollisionFixTests(unittest.TestCase):
         self.assertEqual(fix.patch_version(updated), (updated, False))
 
     def test_version_refuses_unknown_or_mixed_pins(self):
-        for version in ("1.6.0-waseku.4", "1.5.1-ci.845"):
+        for version in ("1.6.0-waseku.5", "1.5.1-ci.845"):
             with self.subTest(version=version):
                 with self.assertRaisesRegex(fix.FixError, "PACKAGE_VERSION_UNEXPECTED"):
                     fix.patch_version(f"<Il2CppInteropVersion>{version}</Il2CppInteropVersion>")
@@ -77,10 +77,10 @@ class GenericMethodStoreCollisionFixTests(unittest.TestCase):
         self.assertIn('fix_generic_method_store_collisions.py', compiler)
         self.assertLess(compiler.index('fix_generic_method_store_collisions.py'),
                         compiler.index('if ($Mode -eq "Prepare")'))
-        self.assertIn('$PackageVersion = "1.6.0-waseku.3"', compiler)
-        self.assertIn('"-p:Il2CppInteropVersion=1.6.0-waseku.3"', native)
+        self.assertIn('$PackageVersion = "1.6.0-waseku.4"', compiler)
+        self.assertIn('"-p:Il2CppInteropVersion=1.6.0-waseku.4"', native)
         self.assertIn('INTEROP_VERSION = "1.6.0-waseku.2"', patch)
-        self.assertIn('VERSION = "1.6.0-waseku.3"', stage)
+        self.assertIn('VERSION = "1.6.0-waseku.4"', stage)
 
     def test_source_patches_do_not_touch_game_or_saves(self):
         source = SCRIPT.read_text(encoding="utf-8")
