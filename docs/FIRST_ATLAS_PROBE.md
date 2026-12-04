@@ -3,7 +3,7 @@
 
 The first v0.3 Steam run completed all **63,681** loaded-scene objects, with zero skipped/pending nodes and a working CSV export, but returned only **217 RackMounts** versus **1,049 native RackMounts** in the preceding partial v0.2 scan. The difference is **416 missing on each floor**. Code analysis identified the exact cause: Unity clone names contain a space (`RackMount (1)`), but v0.3 checked `RackMount(` and then skipped native inspection after the non-rack candidate quota filled. Details: [v0.3 scan evidence](ATLAS_V3_REAL_SCENE_EVIDENCE.md).
 
-**Do not use the old `output/atlas-v03/rack_mount_atlas.csv` as a complete map.** Version 0.3.2 now handles the names regardless of scenery quota and records native confirmation of all suffixed mounts. The next Windows test must recheck the floor totals; it is not yet a confirmed fix in the running game.
+**Do not use the old `output/atlas-v03/rack_mount_atlas.csv` as a complete map.** Version 0.3.2 now handles the names regardless of scenery quota and records native confirmation of all suffixed mounts. The **v0.3.2 Windows test has now confirmed the fix**: 1,049 mounts (537 at Y=1; 512 at Y=6), 832 suffixed native-confirmed names, 62,433 scene objects visited and a 1,049-row CSV with zero duplicate coordinates. The next step is a separate [offline live-vs-historical geometry audit](LIVE_ATLAS_GEOMETRY_AUDIT.md).
 
 Native `RackMount` methods discovered include `InstallRack(bool,int,bool)` and `InstantiateRack(InteractObjectData)`. Version 0.3.2 also lists **field names and field type names** from the `InteractObjectData` parameter type. It **does not call these methods, read those fields or modify rack state**.
 
