@@ -1,4 +1,4 @@
-# First real WasekuAtlasProbe 0.1 test — Data Center 1.1.99
+# WasekuAtlasProbe v0.3 field census and coordinate atlas — Data Center 1.1.99
 
 **2026-12-04** — The user has confirmed a real Steam launch with MelonLoader
 v0.7.3, the Unity 6000.6 metadata108 struct handlers, scene hooks, successful
@@ -15,21 +15,20 @@ native `RackMount` component. Candidate heights included Y=1 and Y=6. This
 proves the inspector works, **not** that it found every rack-pad or any
 persistent pad UID: both original safety caps were hit.
 
-**AtlasProbe 0.2**, now on `main`, fixes the truncated census while retaining
-bounded per-frame work. Its compilation and in-game operation **still require
-a Windows test**; do not treat historical candidate pad totals as confirmed.
+**AtlasProbe 0.2 has now passed a real Steam scan**: 1,049 verified native RackMount objects (537 at Y=1, 512 at Y=6) with five native field names/types, and 0 skipped objects. However its 60,000-object traversal limit left 767 nodes queued. See [the verified evidence](ATLAS_V2_REAL_SCENE_EVIDENCE.md).
+
+**AtlasProbe 0.3** is the next version on `main`. It extends traversal to 150,000 objects, retains per-frame work bounds, captures up to 2,200 RackMounts separately from scenery, lists up to 96 native RackMount method signatures **without calling them**, and can export a coordinate-based CSV inventory. This version still needs a Windows build and in-game test.
 
 ## What it does
 
 - A MelonLoader .NET 6 **mod** scoped to process `Data Center.exe`.
 - **Only on explicit request**, traverses loaded Unity scenes incrementally,
-  at most 70 objects per Unity update, with caps of 60,000 visited objects,
-  1,400 reserved `RackMount` rows, 160 *other* candidate rows, and 5 scans
+  at most 96 objects per Unity update, with caps of 150,000 visited objects,
+  2,200 reserved `RackMount` rows, 160 *other* candidate rows, and 5 scans
   per process. Per-node child/depth/queue caps are also measured and reported.
 - Reads the native `RackMount` component *type name*, GameObject hierarchy,
   instance ID and position. For the first confirmed native RackMount, lists
-  at most 64 **field names and field type names only** via exported IL2CPP
-  metadata APIs. It does **not** read those field values or call arbitrary
+  at most 64 **field names and field type names** and 96 **method signatures** via exported IL2CPP metadata APIs. It does **not** read those field values or call arbitrary
   property getters, save methods, construction or placement methods.
 - Reports whether the census is complete, how many mounts were dropped,
   and the breakdown of RackMount Y coordinates (to distinguish floors).
@@ -41,7 +40,7 @@ a Windows test**; do not treat historical candidate pad totals as confirmed.
 
 ## Test now — no MelonLoader rebuild
 
-The last reported temporary MelonLoader session is **still active**, and AtlasProbe 0.1 was installed into it.
+The previous game test used an active reversible MelonLoader session with AtlasProbe 0.2 installed. Leave that test loader installed for this mod-only update, but close Data Center before replacing the DLL.
 Leave it installed. Make sure Data Center is closed and run from the repo root:
 
 ```powershell
@@ -109,3 +108,15 @@ Next technical goal: use the **verified** native RackMount component field
 names/types to select a small allowlist of primitive fields for a later
 explicit read-only UID probe, then compare scene anchors with game-created
 before/after saves. Do not infer persistence from object instance IDs.
+
+## Export a planning atlas (v0.3 after the scan)
+
+When `report` confirms `READ_ONLY_SCENE_PROBE_CAPTURE` for the latest scan, export a private **geometry-only planning CSV** to the gitignored `output/` folder:
+
+```powershell
+py -3 .\mod\WasekuAtlasProbe\probe_session.py atlas --game-dir "D:\SteamLibrary\steamapps\common\Data Center" --out ".\output\atlas-v03"
+```
+
+This produces `rack_mount_atlas.csv` with scene, X/Y/Z, rounded floor, native verification and an explicit `coordinate_preview_key`, plus `atlas_summary.json` with level counts, duplicate coordinates and completeness. **These keys are not game UIDs, and the atlas does not encode occupancy**. The exporter refuses an in-progress scan or an existing export folder containing previous outputs.
+
+Send the CLI `report` and `atlas` summaries. If it says `SCAN_IN_PROGRESS`, run only `report` again after the capture completes. If the C# build fails, send compiler errors; there is no need to recompile MelonLoader.
