@@ -19,7 +19,7 @@ class PatchError(RuntimeError):
 
 
 CPP2IL_VERSION = "2022.1.0-development.1743"
-INTEROP_VERSION = "1.6.0-waseku.1"
+INTEROP_VERSION = "1.6.0-waseku.2"
 
 
 def exactly(source: str, old: str, replacement: str, label: str) -> str:
