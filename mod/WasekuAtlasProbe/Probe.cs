@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Il2CppInterop.Runtime;
 
-[assembly: MelonInfo(typeof(WasekuAtlasProbe.Probe), "Waseku Atlas Probe", "0.3.1", "Waseku Builder")]
+[assembly: MelonInfo(typeof(WasekuAtlasProbe.Probe), "Waseku Atlas Probe", "0.3.2", "Waseku Builder")]
 [assembly: MelonProcess("Data Center.exe")]
 
 namespace WasekuAtlasProbe
@@ -45,6 +45,9 @@ namespace WasekuAtlasProbe
         private readonly List<Candidate> _candidates = new();
         private readonly List<FieldDefinition> _rackFields = new();
         private readonly List<MethodDefinition> _rackMethods = new();
+        private readonly List<FieldDefinition> _placementParameterFields = new();
+        private string _placementParameterClass = "";
+        private bool _placementParameterInspected;
         private string _outputDir = "";
         private string _trigger = "";
         private string _scanReason = "manual_request";
@@ -121,7 +124,7 @@ namespace WasekuAtlasProbe
                 var inProgress = Path.Combine(_outputDir, "scan.inprogress");
                 if (File.Exists(inProgress))
                     File.Delete(inProgress);
-                MelonLogger.Msg("[WASEKU] AtlasProbe 0.3.1 ready. Open a world; run probe_session.py request from PowerShell.");
+                MelonLogger.Msg("[WASEKU] AtlasProbe 0.3.2 ready. Open a world; run probe_session.py request from PowerShell.");
             }
             catch (Exception ex)
             {
@@ -168,6 +171,9 @@ namespace WasekuAtlasProbe
             _candidates.Clear();
             _rackFields.Clear();
             _rackMethods.Clear();
+            _placementParameterFields.Clear();
+            _placementParameterClass = "";
+            _placementParameterInspected = false;
             _fieldSchemaAttempted = false;
             _seen = 0;
             _skipped = 0;
@@ -405,6 +411,19 @@ namespace WasekuAtlasProbe
                             returns = returnType,
                             parameters = parameterTypes.ToArray()
                         });
+                        // Follow only the declared *type metadata* of the
+                        // native InstantiateRack(InteractObjectData) argument.
+                        // Never instantiate or invoke RackMount methods.
+                        if (methodName == "InstantiateRack" && parameterCount == 1
+                            && !_placementParameterInspected
+                            && parameterTypes.Count == 1
+                            && (parameterTypes[0] == "InteractObjectData"
+                                || parameterTypes[0].EndsWith(".InteractObjectData",
+                                    StringComparison.Ordinal)))
+                        {
+                            ReadPlacementDataTypeMetadata(
+                                IL2CPP.il2cpp_method_get_param(method, 0));
+                        }
                     }
                     MelonLogger.Msg("[WASEKU] RackMount metadata: " + _rackFields.Count +
                         " fields, " + _rackMethods.Count + " methods");
@@ -414,6 +433,45 @@ namespace WasekuAtlasProbe
             catch (Exception ex)
             {
                 MelonLogger.Warning("[WASEKU] RackMount metadata discovery skipped: " + ex.GetType().Name);
+            }
+        }
+
+        private void ReadPlacementDataTypeMetadata(IntPtr parameterType)
+        {
+            _placementParameterInspected = true;
+            try
+            {
+                if (parameterType == IntPtr.Zero)
+                    return;
+                var klass = IL2CPP.il2cpp_class_from_il2cpp_type(parameterType);
+                if (klass == IntPtr.Zero)
+                    return;
+                var className = Safe(IL2CPP.il2cpp_class_get_name_(klass));
+                if (className != "InteractObjectData")
+                    return;
+                _placementParameterClass = className;
+                var iter = IntPtr.Zero;
+                for (int index = 0; index < MaxFieldDefinitions; index++)
+                {
+                    var field = IL2CPP.il2cpp_class_get_fields(klass, ref iter);
+                    if (field == IntPtr.Zero)
+                        break;
+                    var fieldName = Safe(IL2CPP.il2cpp_field_get_name_(field));
+                    var typePtr = IL2CPP.il2cpp_field_get_type(field);
+                    var fieldType = typePtr == IntPtr.Zero ? ""
+                        : Safe(IL2CPP.il2cpp_type_get_name_(typePtr));
+                    _placementParameterFields.Add(new FieldDefinition {
+                        name = fieldName,
+                        type = fieldType
+                    });
+                }
+                MelonLogger.Msg("[WASEKU] InstantiateRack payload fields (metadata only): "
+                    + _placementParameterFields.Count);
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Warning("[WASEKU] Placement argument metadata unavailable: "
+                    + ex.GetType().Name);
             }
         }
 
@@ -522,6 +580,8 @@ namespace WasekuAtlasProbe
                     other_candidates_dropped = _otherCandidatesDropped,
                     rack_mount_field_schema = _rackFields,
                     rack_mount_method_schema = _rackMethods,
+                    instantiate_rack_parameter_type = _placementParameterClass,
+                    instantiate_rack_parameter_field_schema = _placementParameterFields,
                     total_objects_limit = MaxObjects,
                     rack_mounts_limit = MaxRackMounts,
                     other_candidates_limit = MaxOtherCandidates,
