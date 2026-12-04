@@ -42,6 +42,25 @@ ALLOWED_PATHS = frozenset({
 OLD_VERSION = "<Il2CppInteropVersion>1.6.0-waseku.4</Il2CppInteropVersion>"
 NEW_VERSION = "<Il2CppInteropVersion>1.6.0-waseku.5</Il2CppInteropVersion>"
 PATCH_MAX_BYTES = 100_000
+MAIN_ANCHOR = "            // Waseku: confirm real native System.Object class before injection."
+GATE_MARKER = "Waseku metadata v108 native struct handler gate"
+MAIN_GATE = """            // Waseku metadata v108 native struct handler gate.
+            // Abort before *any* managed class injection if old 2023
+            // wrappers were selected for Unity 6000.6 by mistake.
+            if (InternalUtils.UnityInformationHandler.EngineVersion.Major == 6000
+                && InternalUtils.UnityInformationHandler.EngineVersion.Minor == 6)
+            {
+                var layoutType = typeof(Il2CppInterop.Runtime.Runtime.UnityVersionHandler);
+                var binding = BindingFlags.Static | BindingFlags.NonPublic;
+                var classHandler = layoutType.GetField("classStructHandler", binding)?.GetValue(null)?.GetType().Name;
+                var assemblyHandler = layoutType.GetField("assemblyStructHandler", binding)?.GetValue(null)?.GetType().Name;
+                MelonLogger.Msg($"Waseku metadata108 handlers: class={classHandler}; assembly={assemblyHandler}");
+                if (classHandler != "NativeClassStructHandler_108_0"
+                    || assemblyHandler != "NativeAssemblyStructHandler_108_0")
+                    throw new InvalidOperationException("Waseku: incorrect native metadata108 struct handlers; refusing injection.");
+            }
+
+"""
 
 
 class FixError(Exception):
@@ -80,6 +99,17 @@ def fetch_patch() -> bytes:
         raise FixError("UPSTREAM_PATCH_DOWNLOAD_UNAVAILABLE") from exc
     validate_patch(raw)
     return raw
+
+
+def patch_support_main(source: str) -> tuple[str, bool]:
+    normalized = source.replace("\r\n", "\n")
+    if GATE_MARKER in normalized:
+        if normalized.count(GATE_MARKER) != 1 or normalized.count("NativeClassStructHandler_108_0") != 1 or normalized.count("NativeAssemblyStructHandler_108_0") != 1:
+            raise FixError("UNRECOGNIZED_LAYOUT_HANDLER_GUARD")
+        return normalized, False
+    if normalized.count(MAIN_ANCHOR) != 1:
+        raise FixError("MISSING_WASEKU_NATIVE_IDENTITY_PROBE")
+    return normalized.replace(MAIN_ANCHOR, MAIN_GATE + MAIN_ANCHOR, 1), True
 
 
 def verify_checkout(checkout: Path) -> None:
@@ -122,6 +152,13 @@ def upgrade(workspace: Path, *, patch: bytes | None = None) -> dict:
     melon = workspace / "MelonLoader"
     verify_checkout(interop)
     props_file = melon / "Directory.Build.props"
+    main_file = melon / "Dependencies/SupportModules/Il2Cpp/Main.cs"
+    if not main_file.is_file() or main_file.is_symlink():
+        raise FixError("MELON_SOURCE_MAIN_MISSING")
+    try:
+        revised_main, main_needed = patch_support_main(main_file.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError) as exc:
+        raise FixError("MELON_SOURCE_MAIN_UNREADABLE") from exc
     if not props_file.is_file() or props_file.is_symlink():
         raise FixError("MELON_SOURCE_PROPS_MISSING")
     try:
@@ -149,6 +186,8 @@ def upgrade(workspace: Path, *, patch: bytes | None = None) -> dict:
             if not git_apply(interop, tmp_patch, []):
                 raise FixError("LAYOUT_PATCH_APPLICATION_FAILED")
     try:
+        if main_needed:
+            main_file.write_text(revised_main, encoding="utf-8", newline="\n")
         if version_needed:
             props_file.write_text(revised_props, encoding="utf-8", newline="\n")
     except OSError as exc:
@@ -160,6 +199,7 @@ def upgrade(workspace: Path, *, patch: bytes | None = None) -> dict:
         "class_108_handler_included": True,
         "assembly_108_handler_included": True,
         "merged_interface_table_builder_included": True,
+        "metadata108_runtime_guard_added": main_needed,
         "interop_package_version": "1.6.0-waseku.5",
         "game_files_modified": False,
         "saves_accessed": False,
