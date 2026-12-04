@@ -229,8 +229,12 @@ def audit_live_atlas(
         hist = _unique_match(xyz, historical, "HISTORICAL_REFERENCE")
         rack = _unique_match(xyz, snapshot, "HISTORICAL_RACK")
         if hist is not None:
+            if id(hist) in matched_historical_ids:
+                raise LiveAtlasError("MULTIPLE_LIVE_MOUNTS_MATCH_SAME_HISTORIC_PAD")
             matched_historical_ids.add(id(hist))
         if rack is not None:
+            if rack["uid"] in matched_snapshot_ids:
+                raise LiveAtlasError("MULTIPLE_LIVE_MOUNTS_MATCH_SAME_HISTORIC_RACK")
             matched_snapshot_ids.add(rack["uid"])
         zone = hist["zone"] if hist is not None else "UNKNOWN"
         by_zone[zone] += 1
