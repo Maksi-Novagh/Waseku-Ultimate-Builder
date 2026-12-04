@@ -1,0 +1,251 @@
+"""Synthetic tests for live game geometry -> historic reference auditing.
+
+Never loads user files, game saves, Steam binaries or third-party assets.
+"""
+from __future__ import annotations
+
+import contextlib
+import csv
+import hashlib
+from io import StringIO
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from waseku_builder.live_atlas_bridge import (
+    LiveAtlasError, audit_live_atlas, export_live_atlas_audit,
+    read_limited_csv, load_live_summary, LIVE_FIELDS, REFERENCE_FIELDS,
+)
+from waseku_builder.cli import main as cli_main
+
+
+def reference():
+    return [
+        {"zone": "hall", "uid": 100, "x": 1.0, "y": 1.0, "z": 2.0},
+        {"zone": "hall", "uid": 101, "x": 2.0, "y": 1.0, "z": 2.0},
+        {"zone": "dmz", "uid": 300, "x": 12.0, "y": 1.0, "z": 3.0},
+        {"zone": "other", "uid": 901, "x": 40.0, "y": 1.0, "z": -5.0},
+    ]
+
+
+def snapshot():
+    return [
+        {"uid": 100, "x": 1.0, "y": 1.0, "z": 2.0},
+        {"uid": 800, "x": 2.0, "y": 6.0, "z": 2.0},
+    ]
+
+
+def live_row(x, y, z, *, scene="BaseScene"):
+    identity = f"{scene}|{x:.3f}|{y:.3f}|{z:.3f}"
+    return {
+        "coordinate_preview_key": "coord-" + hashlib.sha256(identity.encode()).hexdigest()[:16],
+        "scene": scene, "floor_y_rounded": str(round(y)),
+        "x": f"{x:.3f}", "y": f"{y:.3f}", "z": f"{z:.3f}",
+        "native_component_verified": "true", "coordinate_ambiguous": "false",
+    }
+
+
+def live():
+    return [
+        live_row(1, 1, 2), live_row(2, 1, 2),
+        live_row(12, 1, 3), live_row(40, 1, -5),
+        live_row(1, 6, 2), live_row(2, 6, 2),
+    ]
+
+
+def summary(rows=None):
+    rows = rows if rows is not None else live()
+    floors = {}
+    for row in rows:
+        key = row["floor_y_rounded"]
+        floors[key] = floors.get(key, 0) + 1
+    return {
+        "format": "WASEKU_COORDINATE_ATLAS_V1",
+        "source_capture": "WASEKU_ATLAS_PROBE_V2",
+        "coordinate_keys_are_game_uids": False,
+        "global_rack_mount_completeness_proven": False,
+        "scan_incomplete": False,
+        "mounts_in_atlas": len(rows),
+        "native_verified_mounts": len(rows),
+        "ambiguous_coordinate_rows": 0,
+        "floors_by_rounded_y": floors,
+    }
+
+
+def write_csv(path, rows):
+    with path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+class LiveAtlasBridgeTests(unittest.TestCase):
+    def test_exact_live_geometry_reconciles_but_never_licenses_construction(self):
+        plan = audit_live_atlas(live(), summary(), reference(), snapshot(), expect_live=6)
+        stats = plan["summary"]
+        self.assertEqual(stats["status"], "GEOMETRY_RECONCILED_REVIEW_ONLY")
+        self.assertTrue(stats["geometry_fully_reconciled"])
+        self.assertEqual(stats["live_game_mount_count"], 6)
+        self.assertEqual(stats["reference_plus_projected_expected_count"], 6)
+        self.assertEqual(stats["historical_racks_matched_by_coordinate"], 2)
+        self.assertEqual(stats["live_mounts_by_reference_zone"],
+                         {"DMZ": 1, "F1": 2, "F2": 2, "OTHER": 1})
+        self.assertEqual(stats["live_pad_uid_verified_count"], 0)
+        self.assertEqual(stats["automatic_placement_permitted_count"], 0)
+        for row in plan["rows"]:
+            self.assertEqual(row["automatic_placement_allowed"], "NO")
+            self.assertEqual(row["current_occupancy"], "UNKNOWN")
+            self.assertEqual(row["current_pad_uid_verified"], "NO")
+        projected = [r for r in plan["rows"] if r["zone"] == "F2"]
+        self.assertEqual(len(projected), 2)
+        self.assertTrue(all(not r["historical_pad_uid_unverified"] for r in projected))
+        self.assertTrue(all(r["reference_geometry_status"] ==
+                            "PROJECTED_FROM_HISTORICAL_F1" for r in projected))
+        self.assertEqual(
+            next(row["historical_installed_rack_uid_unverified"]
+                 for row in projected if row["x"] == "2.000"), "800",
+        )
+
+    def test_scene_coordinate_match_tolerates_justifiable_float_rounding(self):
+        r = live()
+        r[0] = live_row(1.015, 1.0, 2.0)
+        result = audit_live_atlas(r, summary(r), reference())
+        self.assertTrue(result["summary"]["geometry_fully_reconciled"])
+
+    def test_incomplete_or_unverified_live_evidence_refused(self):
+        for key, changed in (
+            ("scan_incomplete", True),
+            ("coordinate_keys_are_game_uids", True),
+            ("native_verified_mounts", 5),
+            ("ambiguous_coordinate_rows", 1),
+            ("global_rack_mount_completeness_proven", True),
+            ("source_capture", "UNKNOWN"),
+        ):
+            with self.subTest(key=key):
+                altered = summary()
+                altered[key] = changed
+                with self.assertRaisesRegex(LiveAtlasError, "ATLAS_EVIDENCE_INCOMPLETE"):
+                    audit_live_atlas(live(), altered, reference())
+
+    def test_modified_or_duplicate_preview_keys_refused(self):
+        examples = live()
+        examples[0]["coordinate_preview_key"] = "coord-deadbeefdeadbeef"
+        with self.assertRaisesRegex(LiveAtlasError, "CORRUPT_COORDINATE"):
+            audit_live_atlas(examples, summary(examples), reference())
+        examples = live()
+        examples.append(dict(examples[0]))
+        with self.assertRaisesRegex(LiveAtlasError, "DUPLICATE_OR_UNVERIFIED"):
+            audit_live_atlas(examples, summary(examples), reference())
+
+    def test_missing_and_new_points_reported_without_claiming_reconciled(self):
+        partial = live()[:-1]
+        unmatched = live_row(25, 1, 1)
+        partial.append(unmatched)
+        result = audit_live_atlas(partial, summary(partial), reference())
+        stats = result["summary"]
+        self.assertEqual(stats["status"], "GEOMETRY_MISMATCH_REVIEW_ONLY")
+        self.assertFalse(stats["geometry_fully_reconciled"])
+        self.assertEqual(stats["live_positions_not_in_history"], 1)
+        self.assertEqual(stats["historic_or_projected_positions_not_in_live_scene"], 1)
+        self.assertEqual(result["unmatched_live"][0]["zone"], "UNKNOWN")
+
+    def test_stale_historical_rack_snapshot_cannot_be_current_occupancy(self):
+        old = snapshot() + [{"uid": 900, "x": 500, "y": 6, "z": 500}]
+        result = audit_live_atlas(live(), summary(), reference(), old)
+        stats = result["summary"]
+        self.assertEqual(stats["historical_racks_missing_from_live_scene"], 1)
+        self.assertFalse(stats["geometry_fully_reconciled"])
+        self.assertEqual(stats["live_current_occupancy_verified_count"], 0)
+
+    def test_ambiguous_historic_reference_match_fail_closed(self):
+        references = reference()
+        references.append({"zone": "other", "uid": 999, "x": 1.01, "y": 1, "z": 2})
+        with self.assertRaisesRegex(LiveAtlasError, "AMBIGUOUS_HISTORICAL_REFERENCE"):
+            audit_live_atlas(live(), summary(), references)
+
+    def test_multiple_live_positions_cannot_reuse_one_historical_pad(self):
+        examples = live()
+        examples[0] = live_row(1.001, 1, 2)
+        examples.append(live_row(1.012, 1, 2))
+        with self.assertRaisesRegex(LiveAtlasError, "MULTIPLE_LIVE_MOUNTS_MATCH"):
+            audit_live_atlas(examples, summary(examples), reference())
+
+    def test_duplicate_reference_uid_and_snapshot_placement_rejected(self):
+        refs = reference()
+        refs[-1]["uid"] = refs[0]["uid"]
+        with self.assertRaisesRegex(LiveAtlasError, "DUPLICATE_HISTORICAL_PAD_UID"):
+            audit_live_atlas(live(), summary(), refs)
+        old = snapshot()
+        old.append(dict(old[0]))
+        with self.assertRaisesRegex(LiveAtlasError, "DUPLICATE_HISTORICAL_RACK"):
+            audit_live_atlas(live(), summary(), reference(), old)
+
+    def test_expected_number_fails_closed(self):
+        with self.assertRaisesRegex(LiveAtlasError, "UNEXPECTED_LIVE_RACK_MOUNT_COUNT"):
+            audit_live_atlas(live(), summary(), reference(), expect_live=1049)
+
+    def test_review_only_csv_export_cannot_overwrite(self):
+        data = audit_live_atlas(live(), summary(), reference(), snapshot())
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "new"
+            export_live_atlas_audit(data, folder)
+            self.assertEqual({p.name for p in folder.iterdir()}, {
+                "geometry_audit.json", "live_verified_mount_review.csv",
+                "unmatched_live_coordinates.csv", "missing_historical_coordinates.csv",
+            })
+            with (folder / "live_verified_mount_review.csv").open(newline="", encoding="utf-8") as file:
+                rows = list(csv.DictReader(file))
+            self.assertEqual(len(rows), 6)
+            self.assertTrue(all(row["automatic_placement_allowed"] == "NO" for row in rows))
+            with self.assertRaisesRegex(LiveAtlasError, "OUTPUT_DIRECTORY_ALREADY_EXISTS"):
+                export_live_atlas_audit(data, folder)
+
+    def test_cli_wires_source_files_and_outputs_without_leaking_private_paths(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            live_csv = root / "live.csv"
+            ref_csv = root / "history.csv"
+            obs_csv = root / "observed.csv"
+            live_json = root / "atlas.json"
+            dest = root / "result"
+            write_csv(live_csv, live())
+            write_csv(ref_csv, reference())
+            write_csv(obs_csv, snapshot())
+            live_json.write_text(json.dumps(summary()), encoding="utf-8")
+            self.assertEqual(len(read_limited_csv(live_csv, LIVE_FIELDS)), 6)
+            self.assertEqual(len(read_limited_csv(ref_csv, REFERENCE_FIELDS)), 4)
+            self.assertEqual(load_live_summary(live_json)["mounts_in_atlas"], 6)
+            captured = StringIO()
+            with contextlib.redirect_stdout(captured):
+                result = cli_main([
+                    "audit-live-atlas",
+                    "--live-atlas", str(live_csv),
+                    "--live-summary", str(live_json),
+                    "--reference", str(ref_csv),
+                    "--observed", str(obs_csv),
+                    "--out-dir", str(dest),
+                    "--expect-live", "6",
+                ])
+            self.assertEqual(result, 0)
+            payload = json.loads(captured.getvalue())
+            self.assertEqual(payload["live_game_mount_count"], 6)
+            self.assertFalse(payload["game_saves_read_or_written"])
+            self.assertNotIn(str(root), captured.getvalue())
+            self.assertEqual(len(list(csv.DictReader(
+                (dest / "live_verified_mount_review.csv").open(encoding="utf-8")))), 6)
+
+    def test_live_output_must_not_claim_uid_or_occupancy(self):
+        src = (Path(__file__).resolve().parents[1] /
+               "src/waseku_builder/live_atlas_bridge.py").read_text(encoding="utf-8")
+        self.assertIn('"automatic_placement_allowed": "NO"', src)
+        self.assertIn('"current_occupancy": "UNKNOWN"', src)
+        self.assertIn('"live_pad_uid_verified_count": 0', src)
+        for unsafe in ("GameAssembly.dll", "global-metadata.dat", ".save", "il2cpp_runtime_invoke"):
+            self.assertNotIn(unsafe, src)
+
+
+if __name__ == "__main__":
+    unittest.main()
