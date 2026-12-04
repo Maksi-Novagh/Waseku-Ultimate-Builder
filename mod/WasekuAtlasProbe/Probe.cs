@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Il2CppInterop.Runtime;
 
-[assembly: MelonInfo(typeof(WasekuAtlasProbe.Probe), "Waseku Atlas Probe", "0.3.0", "Waseku Builder")]
+[assembly: MelonInfo(typeof(WasekuAtlasProbe.Probe), "Waseku Atlas Probe", "0.3.1", "Waseku Builder")]
 [assembly: MelonProcess("Data Center.exe")]
 
 namespace WasekuAtlasProbe
@@ -56,6 +56,9 @@ namespace WasekuAtlasProbe
         private int _sceneCount;
         private int _rackMountsSeen;
         private int _nativeRackMountsSeen;
+        private int _mountNamesWithSuffix;
+        private int _mountNamesWithSuffixNative;
+        private int _namedMountsWithoutNativeComponent;
         private int _rackMountsDropped;
         private int _otherCandidatesDropped;
         private int _childrenSkipped;
@@ -118,7 +121,7 @@ namespace WasekuAtlasProbe
                 var inProgress = Path.Combine(_outputDir, "scan.inprogress");
                 if (File.Exists(inProgress))
                     File.Delete(inProgress);
-                MelonLogger.Msg("[WASEKU] AtlasProbe 0.3 ready. Open a world; run probe_session.py request from PowerShell.");
+                MelonLogger.Msg("[WASEKU] AtlasProbe 0.3.1 ready. Open a world; run probe_session.py request from PowerShell.");
             }
             catch (Exception ex)
             {
@@ -171,6 +174,9 @@ namespace WasekuAtlasProbe
             _sceneCount = 0;
             _rackMountsSeen = 0;
             _nativeRackMountsSeen = 0;
+            _mountNamesWithSuffix = 0;
+            _mountNamesWithSuffixNative = 0;
+            _namedMountsWithoutNativeComponent = 0;
             _rackMountsDropped = 0;
             _otherCandidatesDropped = 0;
             _childrenSkipped = 0;
@@ -241,8 +247,13 @@ namespace WasekuAtlasProbe
                     // The game has real "RackMount" components, so reserve
                     // independent capacity for them. Do not lose second-floor
                     // mounts to unrelated objects named "Floor" or "Server".
-                    var nameLooksLikeMount = name.Equals("RackMount", StringComparison.OrdinalIgnoreCase)
+                    // IMPORTANT: Unity duplicate names are "RackMount (1)".
+                    // v0.3 tested "RackMount(" and therefore missed suffixed
+                    // mounts once the unrelated 160-item candidate cap filled.
+                    var mountNameWithSuffix = name.StartsWith("RackMount (", StringComparison.OrdinalIgnoreCase)
                         || name.StartsWith("RackMount(", StringComparison.OrdinalIgnoreCase);
+                    var nameLooksLikeMount = name.Equals("RackMount", StringComparison.OrdinalIgnoreCase)
+                        || mountNameWithSuffix;
                     var candidateByName = LooksRelevant(name);
                     string[] componentTypes = Array.Empty<string>();
                     // When the non-rack reservoir is full, avoid repeatedly
@@ -261,6 +272,9 @@ namespace WasekuAtlasProbe
                     if (isMount)
                     {
                         _rackMountsSeen++;
+                        if (mountNameWithSuffix) _mountNamesWithSuffix++;
+                        if (nameLooksLikeMount && !nativeRackMount) _namedMountsWithoutNativeComponent++;
+                        if (mountNameWithSuffix && nativeRackMount) _mountNamesWithSuffixNative++;
                         if (nativeRackMount)
                         {
                             _nativeRackMountsSeen++;
@@ -499,6 +513,9 @@ namespace WasekuAtlasProbe
                     candidates = _mounts.Count + _candidates.Count,
                     rack_mounts_seen = _rackMountsSeen,
                     native_rack_mounts_seen = _nativeRackMountsSeen,
+                    suffixed_rack_mount_names_seen = _mountNamesWithSuffix,
+                    suffixed_rack_mount_names_native_confirmed = _mountNamesWithSuffixNative,
+                    named_rack_mounts_without_native_component = _namedMountsWithoutNativeComponent,
                     rack_mounts_captured = _mounts.Count,
                     rack_mounts_dropped = _rackMountsDropped,
                     other_candidates_captured = _candidates.Count,
@@ -513,8 +530,11 @@ namespace WasekuAtlasProbe
                     children_skipped_per_node_limit = _childrenSkipped,
                     nodes_skipped_queue_limit = _queueSkipped,
                     children_skipped_depth_limit = _depthChildrenSkipped,
-                    complete_rack_mount_census = complete && _rackMountsDropped == 0 && _skipped == 0,
-                    census_scope = "Loaded scenes; named RackMounts plus inspected native components. No global class query.",
+                    // Full queue exhaustion does not imply detection completeness.
+                    // Require native verification for every named RackMount.
+                    complete_rack_mount_census = complete && _rackMountsDropped == 0 &&
+                        _skipped == 0 && _namedMountsWithoutNativeComponent == 0,
+                    census_scope = "Loaded scenes; exact and suffixed RackMount names native-verified; no global class query.",
                     component_inspection_optimized = true,
                     identity_warning = "Unity instance IDs and transform names are NOT persistent rack-pad UIDs",
                     save_files_read = false,
