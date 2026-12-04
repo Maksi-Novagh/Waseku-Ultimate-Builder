@@ -18,6 +18,7 @@ from .save_comparison import SaveCompareError, compare_saves, export_save_compar
 from .live_atlas_bridge import (
     LiveAtlasError, LIVE_FIELDS, REFERENCE_FIELDS, OBSERVED_FIELDS,
     read_limited_csv, load_live_summary, audit_live_atlas, export_live_atlas_audit,
+    inspect_live_atlas_discrepancy,
 )
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     live_audit.add_argument("--observed", type=Path, help="Optional PRIVATE older observed_racks_v8.csv")
     live_audit.add_argument("--out-dir", type=Path, required=True, help="New private output folder (no overwrites)")
     live_audit.add_argument("--expect-live", type=int, help="Reject if number of real live mounts differs")
+    drift = sub.add_parser("inspect-atlas-discrepancy", help="READ-ONLY inspect the two CSV outliers from audit-live-atlas")
+    drift.add_argument("--audit-dir", type=Path, required=True, help="Existing local audit result folder (no writes)")
     physical = sub.add_parser("plan-physical", help="PREVIEW 2-floor rack coordinates, preserving every observed existing rack")
     physical.add_argument("--reference", type=Path, required=True, help="Local authorized historic pad CSV")
     physical.add_argument("--observed", type=Path, required=True, help="Local observed racks from an actual save")
@@ -136,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
             preview = preview_rack_reconciliation(observed, review_rows, roles)
             export_reconciliation_preview(preview, args.out_dir)
             result = preview["summary"]
+        elif args.command == "inspect-atlas-discrepancy":
+            result = inspect_live_atlas_discrepancy(args.audit_dir)
         elif args.command == "audit-live-atlas":
             live_rows = read_limited_csv(args.live_atlas, LIVE_FIELDS)
             history = read_limited_csv(args.reference, REFERENCE_FIELDS)
