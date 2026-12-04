@@ -19,6 +19,8 @@ from pathlib import Path
 import re
 from typing import Iterable, Mapping
 
+from .atlas import PROTECTED_NON_BUILD_ZONES
+
 
 class LiveAtlasError(ValueError):
     """Untrusted, inconsistent or unsupported atlas evidence."""
@@ -232,13 +234,23 @@ def audit_live_atlas(
         seen_rack_positions.add(_position_key(pos))
         snapshot.append({"xyz": pos, "uid": uid})
 
+    # The historic OTHER location belongs to Designer Room, a separate
+    # engineer-computer-accessed area. Do not equate any BaseScene object
+    # with it merely because X/Y/Z happen to coincide. This protected
+    # reference is preserved for optional *future* read-only mapping.
+    primary_historical = [
+        item for item in historical if item["zone"] not in PROTECTED_NON_BUILD_ZONES
+    ]
+    protected_designer_references = [
+        item for item in historical if item["zone"] in PROTECTED_NON_BUILD_ZONES
+    ]
     rows: list[dict] = []
     matched_historical_ids: set[int] = set()
     matched_snapshot_ids: set[int] = set()
     by_zone: Counter[str] = Counter()
     for mount in actual:
         xyz = mount["xyz"]
-        hist = _unique_match(xyz, historical, "HISTORICAL_REFERENCE")
+        hist = _unique_match(xyz, primary_historical, "HISTORICAL_REFERENCE")
         rack = _unique_match(xyz, snapshot, "HISTORICAL_RACK")
         if hist is not None:
             if id(hist) in matched_historical_ids:
@@ -276,12 +288,23 @@ def audit_live_atlas(
     unmatched = [r for r in rows if r["zone"] == "UNKNOWN"]
     snapshot_unmatched = len(snapshot) - len(matched_snapshot_ids)
     reconciled = not missing and not unmatched and snapshot_unmatched == 0
+    known_primary_positions_all_matched = all(
+        id(item) in matched_historical_ids for item in primary_historical
+    )
     stats = {
         "status": "GEOMETRY_RECONCILED_REVIEW_ONLY" if reconciled else "GEOMETRY_MISMATCH_REVIEW_ONLY",
         "source": "LIVE_GAME_NATIVE_SCENE_AND_PRIVATE_HISTORICAL_REFERENCE",
         "live_game_mount_count": len(live),
         "native_verified_live_mounts": len(live),
         "historical_reference_count": len(refs),
+        "designer_room_reference_points_protected": len(protected_designer_references),
+        "designer_room_placement_allowed": False,
+        "designer_room_automatically_paired_to_base_scene": False,
+        "primary_datacenter_reference_positions_expected": len(primary_historical),
+        "primary_datacenter_reference_positions_matched": sum(
+            id(item) in matched_historical_ids for item in primary_historical
+        ),
+        "primary_datacenter_reference_positions_all_found": known_primary_positions_all_matched,
         "reference_plus_projected_expected_count": len(historical),
         "historical_rack_snapshot_count": len(snapshot),
         "historical_racks_matched_by_coordinate": len(matched_snapshot_ids),
@@ -300,6 +323,8 @@ def audit_live_atlas(
         "historic_snapshot_may_be_stale": True,
         "game_saves_read_or_written": False,
         "warnings": [
+            "Historical OTHER is the separate Designer Room: never place, alter, or automatically match it to a BaseScene mount.",
+            "Unmatched live scene points remain UNKNOWN; do not assume they are Designer Room.",
             "Historical pad UIDs are unverified against the live game's placement API.",
             "F2 geometric projections are not proof of F2 pad UIDs.",
             "Past rack-save UIDs are installed-rack IDs, not evidence of empty pad identifiers.",
@@ -405,9 +430,26 @@ def inspect_live_atlas_discrepancy(audit_dir: str | Path) -> dict:
             **base,
             "note": "No arbitrary pairing or automatic tolerance expansion is performed.",
         }
+    zone = str(missing[0].get("zone", ""))
+    if zone == "OTHER":
+        # Explicit user clarification: this one historical point belongs to
+        # Designer Room, not to the normal BaseScene datacenter floor.
+        # Neither infer an identity with the unknown live object nor emit a
+        # misleading displacement vector between unrelated scene spaces.
+        return {
+            "diagnostic": "DESIGNER_ROOM_REFERENCE_PROTECTED",
+            **base,
+            "historical_zone": "OTHER",
+            "designer_room_access": "ENGINEER_COMPUTER",
+            "designer_room_reference_out_of_scope": True,
+            "unmatched_live_point_remains_unclassified": True,
+            "designer_room_placement_allowed": False,
+            "do_not_pair_coordinates": True,
+            "future_mapping": "READ_ONLY_SEPARATE_SCENE_ONLY_ON_EXPLICIT_REQUEST",
+            "warning": "Designer Room must not be changed. Do not treat the other unmatched live mount as the same object.",
+        }
     live_xyz = _coordinate(unmatched[0])
     historic_xyz = _coordinate(missing[0])
-    zone = str(missing[0].get("zone", ""))
     if zone not in ("F1", "F2", "DMZ", "OTHER"):
         raise LiveAtlasError("UNKNOWN_HISTORICAL_DISCREPANCY_ZONE")
     delta = tuple(live_xyz[i] - historic_xyz[i] for i in range(3))
