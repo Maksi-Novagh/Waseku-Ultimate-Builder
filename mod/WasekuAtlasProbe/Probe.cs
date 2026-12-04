@@ -244,11 +244,16 @@ namespace WasekuAtlasProbe
                 for (int i = 0; i < count; i++)
                 {
                     var component = components[i];
-                    if (component == null || component.Pointer == IntPtr.Zero)
+                    if (component == null)
                         continue;
                     try
                     {
-                        var klass = IL2CPP.il2cpp_object_get_class(component.Pointer);
+                        // Use the pinned interop helper instead of reaching
+                        // through the generated Component base hierarchy.
+                        var pointer = IL2CPP.Il2CppObjectBaseToPtr(component);
+                        if (pointer == IntPtr.Zero)
+                            continue;
+                        var klass = IL2CPP.il2cpp_object_get_class(pointer);
                         if (klass == IntPtr.Zero)
                             continue;
                         var name = IL2CPP.il2cpp_class_get_name_(klass) ?? "";
