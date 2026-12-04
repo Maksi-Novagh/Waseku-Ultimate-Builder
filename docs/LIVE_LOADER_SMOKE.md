@@ -95,3 +95,41 @@ executable is reused when its hash and plugin are unchanged.
 
 **Not yet runtime-validated:** whether the rewritten helper names clear all
 Unity 6 duplicate-type conflicts and allow MelonLoader to load mods.
+
+## Follow-up diagnostic (2026-12-04): support module initialization
+
+Real game evidence after the `1.6.0-waseku.2` generator fix:
+- `Assembly Generation Successful!`
+- `Loading Mods...`, `0 Mods loaded` (expected with the clean smoke)
+- `[WARNING] [Il2CppInterop] Class::Init signatures have been exhausted, using a substitute!`
+- `[ERROR] No Support Module Loaded!`
+
+The `Class::Init` warning does **not** prove failure: Il2CppInterop can fall
+back to a substitute and the same warning appears in working integrations.
+The pinned MelonLoader v0.7.3 `SupportModule.Setup()` catches an exception
+from loading or invoking `MelonLoader.Support.Main.Initialize` and emits
+the exception with `MelonDebug.Error`, which is hidden when debug mode is off.
+We must inspect the real exception before changing Unity native hooks or
+removing support-module code.
+
+The game is **already prepared** at this point. From a shell at the repo root,
+with Data Center closed:
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -q
+py -3 .\compat\melonloader\live_loader_smoke.py debug --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+```
+
+Launch Data Center again **normally through Steam**, close it, then:
+
+```powershell
+py -3 .\compat\melonloader\live_loader_smoke.py report --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+```
+
+The report includes `support_module_exception_detected` and up to 65
+sanitized `support_module_exception_context` lines. Send the JSON result
+after reviewing any private details. No rebuild or repeated interop generation
+is needed for this diagnostic. Once the report is collected, restore the
+existing loader backup using the `restore` command documented above. If you
+already restored, run `prepare --live-test` again first.
