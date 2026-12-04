@@ -207,6 +207,34 @@ class ProbeSessionTests(unittest.TestCase):
             with self.assertRaisesRegex(probe.ProbeError, "INVALID_V2_CANDIDATE_KIND"):
                 probe.load_capture(directory)
 
+    def test_instantiaterack_parameter_metadata_is_reported_without_invocation(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, directory = game_fixture(Path(d))
+            rows = [{"scene": "BaseScene", "kind": "rack_mount",
+                     "name": "RackMount (1)", "native_components": ["RackMount"],
+                     "x": 1, "y": 1, "z": 2}]
+            (directory / "capture.jsonl").write_text(
+                json.dumps(rows[0]) + "\n", encoding="utf-8")
+            (directory / "summary.json").write_text(json.dumps({
+                "format": probe.MARKER_V2, "version": 2, "candidates": 1,
+                "rack_mounts_seen": 1, "rack_mounts_captured": 1,
+                "other_candidates_captured": 0, "queue_exhausted": True,
+                "instantiate_rack_parameter_type": "InteractObjectData",
+                "instantiate_rack_parameter_field_schema": [
+                    {"name": "exampleId", "type": "System.Int32"}
+                ]
+            }), encoding="utf-8")
+            report = probe.report(directory)
+            self.assertEqual(report["instantiate_rack_parameter_type"], "InteractObjectData")
+            self.assertEqual(report["instantiate_rack_parameter_field_schema"], [
+                {"name": "exampleId", "type": "System.Int32"}])
+            src = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
+            self.assertIn('methodName == "InstantiateRack"', src)
+            self.assertIn("il2cpp_class_from_il2cpp_type(parameterType)", src)
+            self.assertIn("il2cpp_class_get_fields(klass, ref iter)", src)
+            self.assertNotIn("il2cpp_field_get_value(", src)
+            self.assertNotIn("il2cpp_runtime_invoke(", src)
+
     def test_regression_unity_suffixed_rack_names_survive_scenery_quota(self):
         # Actual Data Center objects are named "RackMount (1)", not "RackMount(1)".
         # Prior v0.3 checked the latter and then stopped inspecting relevant
