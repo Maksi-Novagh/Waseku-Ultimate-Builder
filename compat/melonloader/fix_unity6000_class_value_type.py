@@ -88,6 +88,15 @@ def patch_class(source: str) -> tuple[str, bool]:
 
 
 def patch_main(source: str) -> tuple[str, bool]:
+    # The follow-up enum patch extends this probe; preserve its stricter
+    # native checks instead of rejecting an already upgraded workspace.
+    normalized = source.replace("\r\n", "\n")
+    upgraded = "var nativeEnumType = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_is_enum(objectClass);"
+    strict_guard = 'if (className != "Object" || classNamespace != "System" || nativeValueType || nativeEnumType)'
+    if upgraded in normalized:
+        if normalized.count(MAIN_MARKER) != 1 or normalized.count(upgraded) != 1 or normalized.count(strict_guard) != 1:
+            raise FixError("UNRECOGNIZED_PREVIOUS_PATCH")
+        return normalized, False
     return patch_single(source, OLD_MAIN, NEW_MAIN, MAIN_MARKER)
 
 
