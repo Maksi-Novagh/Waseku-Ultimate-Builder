@@ -30,8 +30,9 @@ $exe = Join-Path $root 'Data Center.exe'
 $melon = Join-Path $root 'MelonLoader/net6/MelonLoader.dll'
 $interop = Join-Path $root 'MelonLoader/net6/Il2CppInterop.Runtime.dll'
 $unity = Join-Path $root 'MelonLoader/Il2CppAssemblies/UnityEngine.CoreModule.dll'
+$corlib = Join-Path $root 'MelonLoader/Il2CppAssemblies/Il2Cppmscorlib.dll'
 $project = Join-Path $PSScriptRoot 'WasekuAtlasProbe.csproj'
-foreach ($file in @($exe, $melon, $interop, $unity, $project)) {
+foreach ($file in @($exe, $melon, $interop, $corlib, $unity, $project)) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         Fail ("REQUIRED_LOCAL_FILE_MISSING: " + [IO.Path]::GetFileName($file))
     }
