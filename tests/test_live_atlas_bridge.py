@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from waseku_builder.live_atlas_bridge import (
     LiveAtlasError, audit_live_atlas, export_live_atlas_audit,
     read_limited_csv, load_live_summary, LIVE_FIELDS, REFERENCE_FIELDS, _uid,
+    inspect_live_atlas_discrepancy,
 )
 from waseku_builder.cli import main as cli_main
 
@@ -128,6 +129,73 @@ class LiveAtlasBridgeTests(unittest.TestCase):
         with self.assertRaisesRegex(LiveAtlasError, "observed CSV line 3") as caught:
             audit_live_atlas(live(), summary(), reference(), old)
         self.assertNotIn("bad-observed-secret", str(caught.exception))
+
+    def test_single_special_point_delta_inspected_without_leaking_uid(self):
+        actual = live()
+        actual[3] = live_row(40.3, 1, -5)
+        audit = audit_live_atlas(actual, summary(actual), reference(), snapshot())
+        self.assertEqual(len(audit["unmatched_live"]), 1)
+        self.assertEqual(len(audit["missing_historical"]), 1)
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "audited"
+            export_live_atlas_audit(audit, folder)
+            diagnostic = inspect_live_atlas_discrepancy(folder)
+            self.assertEqual(diagnostic["diagnostic"],
+                             "SINGLE_UNMATCHED_PAIR_FOR_MANUAL_REVIEW")
+            self.assertEqual(diagnostic["historical_zone"], "OTHER")
+            self.assertTrue(diagnostic["historical_point_may_be_special_other"])
+            self.assertEqual(diagnostic["live_minus_historical_xyz"], [0.3, 0, 0])
+            self.assertEqual(diagnostic["distance_in_unity_units"], 0.3)
+            self.assertFalse(diagnostic["automatic_match_or_uid_assignment"])
+            self.assertFalse(diagnostic["private_uid_values_exposed"])
+            self.assertNotIn("historical_pad_uid_unverified", diagnostic)
+            self.assertNotIn("901", json.dumps(diagnostic))
+            captured = StringIO()
+            with contextlib.redirect_stdout(captured):
+                status = cli_main([
+                    "inspect-atlas-discrepancy",
+                    "--audit-dir", str(folder),
+                ])
+            self.assertEqual(status, 0)
+            self.assertEqual(json.loads(captured.getvalue()), diagnostic)
+
+    def test_no_outliers_reported_without_mutation(self):
+        audit = audit_live_atlas(live(), summary(), reference(), snapshot())
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "audited"
+            export_live_atlas_audit(audit, folder)
+            result = inspect_live_atlas_discrepancy(folder)
+            self.assertEqual(result["diagnostic"], "NO_GEOMETRY_MISMATCH")
+            self.assertFalse(result["game_files_modified"])
+            self.assertFalse(result["private_uid_values_exposed"])
+
+    def test_discrepancy_refuses_inconsistent_summary(self):
+        actual = live()
+        actual[3] = live_row(40.3, 1, -5)
+        audit = audit_live_atlas(actual, summary(actual), reference(), snapshot())
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "audited"
+            export_live_atlas_audit(audit, folder)
+            p = folder / "geometry_audit.json"
+            meta = json.loads(p.read_text(encoding="utf-8"))
+            meta["live_positions_not_in_history"] = 0
+            p.write_text(json.dumps(meta), encoding="utf-8")
+            with self.assertRaisesRegex(LiveAtlasError, "AUDIT_COUNTS_MISMATCH"):
+                inspect_live_atlas_discrepancy(folder)
+
+    def test_multiple_outliers_are_not_automatically_paired(self):
+        actual = live()
+        actual[3] = live_row(40.3, 1, -5)
+        actual[5] = live_row(2.3, 6, 2)
+        audit = audit_live_atlas(actual, summary(actual), reference(), snapshot())
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "audited"
+            export_live_atlas_audit(audit, folder)
+            diagnostic = inspect_live_atlas_discrepancy(folder)
+            self.assertEqual(diagnostic["diagnostic"],
+                             "MULTIPLE_UNMATCHED_POINTS_REQUIRE_MANUAL_REVIEW")
+            self.assertNotIn("historical_xyz", diagnostic)
+            self.assertFalse(diagnostic["automatic_match_or_uid_assignment"])
 
     def test_exact_live_geometry_reconciles_but_never_licenses_construction(self):
         plan = audit_live_atlas(live(), summary(), reference(), snapshot(), expect_live=6)
