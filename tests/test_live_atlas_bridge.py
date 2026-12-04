@@ -109,7 +109,7 @@ class LiveAtlasBridgeTests(unittest.TestCase):
         old[0]["uid"] = "-00000042"
         old[1]["uid"] = "-0000009"
         result = audit_live_atlas(live(), summary(), refs, old)
-        self.assertTrue(result["summary"]["geometry_fully_reconciled"])
+        self.assertTrue(result["summary"]["primary_datacenter_reference_positions_all_found"])
         self.assertEqual(result["summary"]["live_pad_uid_verified_count"], 0)
         self.assertEqual(result["summary"]["automatic_placement_permitted_count"], 0)
         pad = next(row for row in result["rows"] if row["zone"] == "F1" and row["x"] == "1.000")
@@ -141,11 +141,13 @@ class LiveAtlasBridgeTests(unittest.TestCase):
             export_live_atlas_audit(audit, folder)
             diagnostic = inspect_live_atlas_discrepancy(folder)
             self.assertEqual(diagnostic["diagnostic"],
-                             "SINGLE_UNMATCHED_PAIR_FOR_MANUAL_REVIEW")
+                             "DESIGNER_ROOM_REFERENCE_PROTECTED")
             self.assertEqual(diagnostic["historical_zone"], "OTHER")
-            self.assertTrue(diagnostic["historical_point_may_be_special_other"])
-            self.assertEqual(diagnostic["live_minus_historical_xyz"], [0.3, 0, 0])
-            self.assertEqual(diagnostic["distance_in_unity_units"], 0.3)
+            self.assertTrue(diagnostic["designer_room_reference_out_of_scope"])
+            self.assertTrue(diagnostic["unmatched_live_point_remains_unclassified"])
+            self.assertFalse(diagnostic["designer_room_placement_allowed"])
+            self.assertNotIn("live_minus_historical_xyz", diagnostic)
+            self.assertNotIn("historical_xyz", diagnostic)
             self.assertFalse(diagnostic["automatic_match_or_uid_assignment"])
             self.assertFalse(diagnostic["private_uid_values_exposed"])
             self.assertNotIn("historical_pad_uid_unverified", diagnostic)
@@ -160,7 +162,9 @@ class LiveAtlasBridgeTests(unittest.TestCase):
             self.assertEqual(json.loads(captured.getvalue()), diagnostic)
 
     def test_no_outliers_reported_without_mutation(self):
-        audit = audit_live_atlas(live(), summary(), reference(), snapshot())
+        rows = [r for r in live() if r["x"] != "40.000"]
+        refs = [r for r in reference() if r["zone"] != "other"]
+        audit = audit_live_atlas(rows, summary(rows), refs, snapshot())
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d) / "audited"
             export_live_atlas_audit(audit, folder)
@@ -200,13 +204,17 @@ class LiveAtlasBridgeTests(unittest.TestCase):
     def test_exact_live_geometry_reconciles_but_never_licenses_construction(self):
         plan = audit_live_atlas(live(), summary(), reference(), snapshot(), expect_live=6)
         stats = plan["summary"]
-        self.assertEqual(stats["status"], "GEOMETRY_RECONCILED_REVIEW_ONLY")
-        self.assertTrue(stats["geometry_fully_reconciled"])
+        self.assertEqual(stats["status"], "GEOMETRY_MISMATCH_REVIEW_ONLY")
+        self.assertFalse(stats["geometry_fully_reconciled"])
+        self.assertTrue(stats["primary_datacenter_reference_positions_all_found"])
+        self.assertEqual(stats["designer_room_reference_points_protected"], 1)
+        self.assertFalse(stats["designer_room_placement_allowed"])
+        self.assertEqual(stats["primary_datacenter_reference_positions_matched"], 5)
         self.assertEqual(stats["live_game_mount_count"], 6)
         self.assertEqual(stats["reference_plus_projected_expected_count"], 6)
         self.assertEqual(stats["historical_racks_matched_by_coordinate"], 2)
         self.assertEqual(stats["live_mounts_by_reference_zone"],
-                         {"DMZ": 1, "F1": 2, "F2": 2, "OTHER": 1})
+                         {"DMZ": 1, "F1": 2, "F2": 2, "UNKNOWN": 1})
         self.assertEqual(stats["live_pad_uid_verified_count"], 0)
         self.assertEqual(stats["automatic_placement_permitted_count"], 0)
         for row in plan["rows"]:
@@ -227,7 +235,8 @@ class LiveAtlasBridgeTests(unittest.TestCase):
         r = live()
         r[0] = live_row(1.015, 1.0, 2.0)
         result = audit_live_atlas(r, summary(r), reference())
-        self.assertTrue(result["summary"]["geometry_fully_reconciled"])
+        self.assertTrue(result["summary"]["primary_datacenter_reference_positions_all_found"])
+        self.assertFalse(result["summary"]["geometry_fully_reconciled"])
 
     def test_incomplete_or_unverified_live_evidence_refused(self):
         for key, changed in (
@@ -262,9 +271,21 @@ class LiveAtlasBridgeTests(unittest.TestCase):
         stats = result["summary"]
         self.assertEqual(stats["status"], "GEOMETRY_MISMATCH_REVIEW_ONLY")
         self.assertFalse(stats["geometry_fully_reconciled"])
-        self.assertEqual(stats["live_positions_not_in_history"], 1)
-        self.assertEqual(stats["historic_or_projected_positions_not_in_live_scene"], 1)
+        self.assertEqual(stats["live_positions_not_in_history"], 2)
+        self.assertEqual(stats["historic_or_projected_positions_not_in_live_scene"], 2)
         self.assertEqual(result["unmatched_live"][0]["zone"], "UNKNOWN")
+
+    def test_designer_room_never_matched_even_if_xyz_overlaps_basescene(self):
+        plan = audit_live_atlas(live(), summary(), reference(), snapshot())
+        self.assertEqual(plan["summary"]["designer_room_reference_points_protected"], 1)
+        self.assertEqual(plan["summary"]["primary_datacenter_reference_positions_expected"], 5)
+        self.assertTrue(plan["summary"]["primary_datacenter_reference_positions_all_found"])
+        self.assertEqual(plan["summary"]["live_positions_not_in_history"], 1)
+        self.assertEqual(plan["summary"]["historic_or_projected_positions_not_in_live_scene"], 1)
+        self.assertTrue(any(row["zone"] == "OTHER" for row in plan["missing_historical"]))
+        self.assertTrue(any(row["zone"] == "UNKNOWN" for row in plan["unmatched_live"]))
+        self.assertNotIn("OTHER", {row["zone"] for row in plan["rows"]})
+        self.assertTrue(all(row["automatic_placement_allowed"] == "NO" for row in plan["rows"]))
 
     def test_stale_historical_rack_snapshot_cannot_be_current_occupancy(self):
         old = snapshot() + [{"uid": 900, "x": 500, "y": 6, "z": 500}]
@@ -276,7 +297,7 @@ class LiveAtlasBridgeTests(unittest.TestCase):
 
     def test_ambiguous_historic_reference_match_fail_closed(self):
         references = reference()
-        references.append({"zone": "other", "uid": 999, "x": 1.01, "y": 1, "z": 2})
+        references.append({"zone": "hall", "uid": 999, "x": 1.01, "y": 1, "z": 2})
         with self.assertRaisesRegex(LiveAtlasError, "AMBIGUOUS_HISTORICAL_REFERENCE"):
             audit_live_atlas(live(), summary(), references)
 
