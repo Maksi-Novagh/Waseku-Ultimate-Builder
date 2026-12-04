@@ -187,6 +187,66 @@ def restore_payload(game: Path) -> None:
     shutil.rmtree(backup)
 
 
+def enable_debug(game: Path) -> dict:
+    """Enable MelonLoader's normal debug flag only in an active smoke session.
+
+    No native/managed rebuild, no Steam launch-options change. The original
+    UserData is already held in the reversible backup and is never edited.
+    """
+    state = load_state(game / BACKUP_NAME)
+    if state.get("phase") != "installed":
+        raise SmokeError("LOADER_NOT_FULLY_DEPLOYED")
+    directory = game / "UserData"
+    if not directory.is_dir() or directory.is_symlink():
+        raise SmokeError("SMOKE_USERDATA_DIRECTORY_INVALID")
+    config = directory / "Loader.cfg"
+    if config.is_symlink():
+        raise SmokeError("LOADER_CONFIG_SYMLINK_REFUSED")
+    if config.exists() and (not config.is_file() or config.stat().st_size > 65536):
+        raise SmokeError("LOADER_CONFIG_INVALID_OR_TOO_LARGE")
+    try:
+        source = config.read_text(encoding="utf-8-sig") if config.exists() else ""
+    except (OSError, UnicodeError):
+        raise SmokeError("LOADER_CONFIG_UNREADABLE")
+
+    # Preserve existing TOML sections and values; only override debug_mode.
+    if not source.strip():
+        revised = "[loader]\ndebug_mode = true\n"
+    else:
+        section = re.search(r"(?im)^[ \t]*\[loader\][ \t]*(?:#.*)?$", source)
+        if section is None:
+            # TOML without [loader] is valid; prepend the new section.
+            revised = "[loader]\ndebug_mode = true\n\n" + source
+        else:
+            tail = re.search(r"(?m)^[ \t]*\[[^\]\r\n]+\]", source[section.end():])
+            end = section.end() + tail.start() if tail else len(source)
+            body = source[section.end():end]
+            assignment = re.compile(r"(?im)^[ \t]*debug_mode[ \t]*=[ \t]*(?:true|false)[ \t]*(?:#.*)?$")
+            matches = list(assignment.finditer(body))
+            if len(matches) > 1:
+                raise SmokeError("DUPLICATE_LOADER_DEBUG_SETTINGS")
+            if matches:
+                a = matches[0]
+                body = body[:a.start()] + "debug_mode = true" + body[a.end():]
+                revised = source[:section.end()] + body + source[end:]
+            else:
+                revised = source[:section.end()] + "\ndebug_mode = true" + source[section.end():]
+
+    # Config is smoke-owned and restore removes it; atomic replacement
+    # avoids a partial TOML file if the process is interrupted.
+    temporary = directory / ".waseku-loader-debug.tmp"
+    if temporary.exists() or temporary.is_symlink():
+        raise SmokeError("TEMPORARY_DEBUG_CONFIG_ALREADY_EXISTS")
+    try:
+        temporary.write_text(revised, encoding="utf-8")
+        temporary.replace(config)
+    except OSError:
+        raise SmokeError("FAILED_TO_UPDATE_TEMPORARY_LOADER_CONFIG")
+    return {"category": "SMOKE_DEBUG_ENABLED",
+            "next_step": "Launch Data Center again from Steam, close it, then report",
+            "rebuild_required": False, "original_userdata_modified": False}
+
+
 def redact(line: str, game: Path) -> str:
     home = str(Path.home())
     line = line.replace(str(game), "<GAME>")
@@ -219,7 +279,12 @@ def report(game: Path) -> dict:
         "cpp2il_mentioned": any("Cpp2IL" in line or "cpp2il" in line for line in lines),
         "il2cpp_mentioned": any("IL2CPP" in line.upper() for line in lines),
     }
+    exception_index = next((i for i in range(len(lines) - 1, -1, -1)
+                            if "Support Module [" in lines[i] and "Exception:" in lines[i]), None)
+    exception_context = lines[exception_index:exception_index + 65] if exception_index is not None else []
     return {"category": "MELONLOADER_LOG_PRESENT", "log_found": True,
+            "support_module_exception_detected": exception_index is not None,
+            "support_module_exception_context": exception_context,
             "log_bytes": size, "markers": markers,
             "recent_error_lines": failures[-35:], "last_lines": lines[-25:],
             "note": "Redaction is best-effort; review these lines before sharing."}
@@ -227,7 +292,7 @@ def report(game: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prepare", "report", "restore"))
+    parser.add_argument("mode", choices=("prepare", "report", "restore", "debug"))
     parser.add_argument("--game-dir", type=Path, required=True)
     parser.add_argument("--workspace", type=Path,
                         default=Path(os.environ.get("LOCALAPPDATA", "")) / "WasekuMelonLoaderCompat")
@@ -255,6 +320,9 @@ def main() -> int:
                  actual_runtime_boot_verified=False, saves_intentionally_modified=False)
         elif args.mode == "report":
             emit("PASS", **report(game))
+        elif args.mode == "debug":
+            assert_game_not_running()
+            emit("PASS", **enable_debug(game))
         else:
             assert_game_not_running()
             restore_payload(game)
