@@ -18,7 +18,7 @@ class MelonSourcePatchTests(unittest.TestCase):
                  "<Il2CppInteropVersion>1.5.1-ci.845</Il2CppInteropVersion>"
         patched = mod.patch_versions(source)
         self.assertIn("6.0.1", patched)
-        self.assertIn("1.6.0-waseku.1", patched)
+        self.assertIn("1.6.0-waseku.2", patched)
         self.assertNotIn("6.0.0-beta.5", patched)
 
     def test_pins_cpp2il_without_downgrade(self):
