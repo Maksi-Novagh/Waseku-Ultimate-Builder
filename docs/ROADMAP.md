@@ -25,7 +25,8 @@
 - [x] Compile and test read-only WasekuAtlasProbe 0.1 locally (**user-confirmed Windows build and in-game BaseScene scan: 6,500 visited, 400 captured, zero skipped; Dec 4**)
 - [x] Verify AtlasProbe 0.2 native RackMount inventory and field metadata in game (**1,049 native RackMounts: 537 at Y=1, 512 at Y=6; 0 skipped; 60,000 cap leaves 767 scene nodes; not fully enumerated**, [user evidence](ATLAS_V2_REAL_SCENE_EVIDENCE.md))
 - [x] Verify AtlasProbe 0.3 full scene traversal (63,681 objects, queue empty), 15 native RackMount method signatures and coordinate CSV **but confirm name-filter regression undercounts mounts (217 vs previous 1,049)** ([real evidence](ATLAS_V3_REAL_SCENE_EVIDENCE.md))
-- [ ] Verify AtlasProbe 0.3.2 fixes `RackMount (n)` matching and recovers the missed native mounts; collect `InteractObjectData` field type metadata ([instructions](FIRST_ATLAS_PROBE.md))
+- [x] Verify AtlasProbe 0.3.2 in Steam Data Center (**264/264 tests, native 1,049 RackMounts: Y=1 537; Y=6 512; 832 clone names native-confirmed; 62,433 traversed; no drops**). `InteractObjectData` metadata includes `uid`, `position`, `rotation`, `rackTemplateId`; none of their values/semantics have been verified
+- [ ] Run **offline** live-vs-historical coordinate audit using the user's own `output/atlas-v032` and private 537-pad/32-rack inputs ([instructions](LIVE_ATLAS_GEOMETRY_AUDIT.md)); never infer current occupancy or valid UID from geometry
 - [ ] Capture rack mount candidates on both floors and DMZ
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors
 - [x] Add a local bounded MS-NRBF **read-only** rack snapshot comparer for manual game-created before/after saves
