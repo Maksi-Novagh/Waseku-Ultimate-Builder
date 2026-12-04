@@ -60,7 +60,7 @@ class NativeCorlibTests(unittest.TestCase):
 
     def test_rejects_mixed_or_unknown_package_versions(self):
         for source in (fix.OLD_VERSION + fix.NEW_VERSION,
-                       "<Il2CppInteropVersion>1.6.0-waseku.4</Il2CppInteropVersion>"):
+                       "<Il2CppInteropVersion>1.6.0-waseku.5</Il2CppInteropVersion>"):
             with self.subTest(source=source):
                 with self.assertRaisesRegex(fix.FixError, "UNRECOGNIZED_LOCAL_PACKAGE_VERSION"):
                     fix.patch_version(source)
