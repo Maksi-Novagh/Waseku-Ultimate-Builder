@@ -128,9 +128,18 @@ Python tests OK**. The resulting evidence was:
 - **0** currently verified pad UIDs or occupancy statuses
 - Status `GEOMETRY_MISMATCH_REVIEW_ONLY` is correct and must not be overridden.
 
-This one-to-one mismatch might be the historic special `OTHER` position, a
-slight move, or a genuinely different point. Do **not** broaden matching
-tolerance globally to force a perfect result.
+**User clarification (2026-12-04):** the single historic `OTHER` point
+belongs to the **Designer Room**, a separate room accessed through the
+engineer's computer. It is not a datacenter rack location. **Never change,
+place, reuse, delete, or automatically match this point to BaseScene.**
+The additional unmatched live BaseScene coordinate remains a **separate
+unclassified point** and must not be assumed to be the Designer Room.
+
+The policy now protects the historic point even if its coordinates happen
+to overlap a BaseScene object's. The ordinary main-datacenter reference
+locations (F1, F2, DMZ: 1,048) remain independently auditable. Future
+Designer Room mapping is optional and **read-only**, only on a separate
+explicit request. No need to investigate the missing protected point now.
 
 We added a **separate non-mutating diagnostic** that reuses the already
 exported mismatch CSVs. No game or mod restart; no private UID values shown:
@@ -142,13 +151,14 @@ $env:PYTHONPATH = "src"
 py -3 -m waseku_builder.cli inspect-atlas-discrepancy --audit-dir ".\output\live-vs-historical-v032"
 ```
 
-For exactly one mismatch on each side, it prints the live XYZ, historical XYZ,
-XYZ delta, Euclidean distance in Unity coordinates and historical zone.
-`historical_point_may_be_special_other` indicates only the historical
-category, **not a confirmed identity**. The program refuses contradictory
-counts and never reads or displays private UID values. It cannot change the
-physical layout or "approve" a mount.
+For the confirmed historic `OTHER` point, the diagnostic reports
+`DESIGNER_ROOM_REFERENCE_PROTECTED` and **does not calculate an apparent
+XYZ displacement or pair it with the remaining unknown live point**.
+It does not output private UID values. You do not need to run this command
+to protect the Designer Room: the exclusion is enforced by default.
 
-If this highlights an `OTHER` coordinate difference, review the actual
-special point in the game and check the provenance of its original reference
-before editing any historical file.
+For ordinary non-protected discrepancies, coordinate diagnostics remain
+available but never authorize placements. See
+[Designer Room protection policy](DESIGNER_ROOM_POLICY.md).
+
+**Live audit output policy:** `designer_room_reference_points_protected` reports the number of excluded historical designer-room references; `primary_datacenter_reference_positions_all_found` is separate from global scene completeness. The main planner labels zone `OTHER` as `DESIGNER_ROOM_PROTECTED` and never allocates a rack there.
