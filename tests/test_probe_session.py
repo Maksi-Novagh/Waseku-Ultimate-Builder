@@ -209,26 +209,110 @@ class ProbeSessionTests(unittest.TestCase):
 
     def test_new_census_limits_and_metadata_only_field_discovery(self):
         source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
-        self.assertIn("MaxRackMounts = 1400", source)
+        self.assertIn("MaxRackMounts = 2200", source)
         self.assertIn("MaxOtherCandidates = 160", source)
-        self.assertIn("MaxObjects = 60000", source)
+        self.assertIn("MaxObjects = 150000", source)
         self.assertIn("MaxChildrenPerNode = 2048", source)
         self.assertIn("WASEKU_ATLAS_PROBE_V2", source)
         self.assertIn("kind = isMount ? \"rack_mount\" : \"other\"", source)
         self.assertIn("il2cpp_class_get_fields(klass, ref iter)", source)
         self.assertIn("il2cpp_field_get_name_", source)
         self.assertIn("il2cpp_type_get_name_", source)
+        self.assertIn("il2cpp_class_get_methods(klass, ref methodIter)", source)
+        self.assertIn("il2cpp_method_get_name_", source)
         self.assertNotIn("il2cpp_field_get_value(", source)
         self.assertIn("complete_rack_mount_census", source)
         self.assertIn("scan.inprogress", source)
+
+    def test_v03_csv_atlas_and_method_discovery_schema(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, directory = game_fixture(Path(d))
+            rows = [
+                {"scene": "BaseScene", "kind": "rack_mount", "name": "RackMount",
+                 "native_components": ["RackMount"], "x": x, "y": y, "z": z,
+                 "reason": "native_RackMount"}
+                for x, y, z in ((3.2, 1, -8), (3.2, 6, -8), (4.0, 6, -8))
+            ]
+            (directory / "capture.jsonl").write_text(
+                "".join(json.dumps(item) + "\n" for item in rows), encoding="utf-8")
+            (directory / "summary.json").write_text(json.dumps({
+                "format": probe.MARKER_V2, "version": 2, "sequence": 3,
+                "candidates": 3, "rack_mounts_seen": 3,
+                "rack_mounts_captured": 3, "other_candidates_captured": 0,
+                "rack_mounts_dropped": 0, "queue_exhausted": True,
+                "complete_rack_mount_census": True,
+                "pending_nodes_at_finish": 0,
+                "rack_mount_field_schema": [{"name": "rackTemplateId", "type": "System.String"}],
+                "rack_mount_method_schema": [
+                    {"name": "InstantiateRack", "returns": "System.Void",
+                     "parameters": ["System.String"]},
+                    {"name": ".ctor", "returns": "System.Void", "parameters": []}
+                ],
+            }), encoding="utf-8")
+            view = probe.report(directory)
+            self.assertEqual(view["rack_mount_method_count_sampled"], 2)
+            self.assertEqual(view["rack_mount_relevant_method_schema"][0]["name"], "InstantiateRack")
+            self.assertEqual(len(view["rack_mount_relevant_method_schema"]), 1)
+
+            dst = Path(d) / "atlas"
+            result = probe.atlas(directory, dst, game)
+            self.assertEqual(result["mounts_in_atlas"], 3)
+            self.assertEqual(result["floors_by_rounded_y"], {"1": 1, "6": 2})
+            self.assertFalse(result["coordinate_keys_are_game_uids"])
+            self.assertEqual(result["ambiguous_coordinate_rows"], 0)
+            self.assertFalse(result["scan_incomplete"])
+            import csv
+            with (dst / "rack_mount_atlas.csv").open(newline="", encoding="utf-8") as file:
+                inventory = list(csv.DictReader(file))
+            self.assertEqual(len(inventory), 3)
+            self.assertTrue(all(row["coordinate_preview_key"].startswith("coord-") for row in inventory))
+            self.assertTrue(all(row["native_component_verified"] == "true" for row in inventory))
+            self.assertTrue((dst / "atlas_summary.json").is_file())
+            with self.assertRaisesRegex(probe.ProbeError, "ALREADY_EXISTS"):
+                probe.atlas(directory, dst, game)
+
+    def test_atlas_duplicate_coordinates_and_invalid_coordinate_handling(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, directory = game_fixture(Path(d))
+            rows = [
+                {"scene": "BaseScene", "kind": "rack_mount", "name": "RackMount",
+                 "native_components": ["RackMount"], "x": 1, "y": 1, "z": 2},
+                {"scene": "BaseScene", "kind": "rack_mount", "name": "RackMount",
+                 "native_components": ["RackMount"], "x": 1, "y": 1, "z": 2},
+            ]
+            (directory / "capture.jsonl").write_text(
+                "".join(json.dumps(item) + "\n" for item in rows), encoding="utf-8")
+            (directory / "summary.json").write_text(json.dumps({
+                "format": probe.MARKER_V2, "version": 2, "sequence": 4,
+                "candidates": 2, "rack_mounts_seen": 2,
+                "rack_mounts_captured": 2, "other_candidates_captured": 0,
+                "rack_mounts_dropped": 0, "queue_exhausted": False,
+                "complete_rack_mount_census": False, "pending_nodes_at_finish": 20,
+            }), encoding="utf-8")
+            result = probe.atlas(directory, Path(d) / "partial", game)
+            self.assertEqual(result["ambiguous_coordinate_rows"], 2)
+            self.assertTrue(result["scan_incomplete"])
+            self.assertEqual(result["pending_nodes_at_finish"], 20)
+            rows[1]["x"] = "not-a-number"
+            (directory / "capture.jsonl").write_text(
+                "".join(json.dumps(item) + "\n" for item in rows), encoding="utf-8")
+            with self.assertRaisesRegex(probe.ProbeError, "ATLAS_INVALID_COORDINATE"):
+                probe.atlas(directory, Path(d) / "invalid", game)
+
+    def test_atlas_never_writes_inside_game(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, directory = game_fixture(Path(d))
+            capture_fixture(directory)
+            with self.assertRaises(probe.ProbeError):
+                probe.atlas(directory, game / "UserData" / "atlas", game)
 
     def test_csharp_only_scans_and_never_mutates_game_objects(self):
         source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
         self.assertIn("GetRootGameObjects", source)
         self.assertIn("GetComponents<Component>", source)
         self.assertIn("il2cpp_object_get_class", source)
-        self.assertIn("MaxObjects = 60000", source)
-        self.assertIn("MaxRackMounts = 1400", source)
+        self.assertIn("MaxObjects = 150000", source)
+        self.assertIn("MaxRackMounts = 2200", source)
         self.assertIn("scan.request", source)
         self.assertIn("GetInstanceID()", source)
         self.assertIn("not persistent rack", source.lower())
