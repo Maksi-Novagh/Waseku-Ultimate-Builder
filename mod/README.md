@@ -1,12 +1,9 @@
-# Runtime probe — experimental
+# WasekuAtlasProbe (read-only, first in-game test)
 
-The earlier local Alpha 0.1 prototype contains **uncompiled** MelonLoader source for an opt-in, read-only RackMount scene inspection. That prototype has **not** been ported or validated on this public branch yet; this directory documents the intended interface and safety contract.
+**Status (2026-12-04):** MelonLoader v0.7.3 + full IL2CPP metadata108 compatibility successfully started in the real Steam game. The **probe mod is authored but has not yet been compiled/tested in-game**. No save writer or rack-placing code exists.
 
-Planned reports:
-- \`rack_mount_objects.jsonl\`: object names, XYZ and Unity instance IDs (never confuse instance IDs with persistent pad UIDs).
-- \`component_candidates.jsonl\`: candidate primitive UID fields (not arbitrary property execution).
-- \`summary.json\`: Unity/game version and scan counters.
+Source: `WasekuAtlasProbe/Probe.cs`. Build/install: `WasekuAtlasProbe/Build-Probe.ps1`. Trigger, report and private export: `WasekuAtlasProbe/probe_session.py`.
 
-Safety: inspection must be manually requested, bounded, and must never mutate saves, create Unity objects or call placement methods. Even a read-only mod can affect game stability, so test against a separate installation and back up your saves.
+The mod reads loaded scenes and candidate objects only when the user explicitly creates a one-shot request. It stores a bounded private `summary.json` and `capture.jsonl` under the temporary loader's `UserData/WasekuAtlasProbe/`. Fields include scene name, hierarchy path, position, Unity instance ID, and a small set of native component type names. **Unity instance IDs are not persistent rack-pad UIDs.** No arbitrary component properties, placement APIs or saves are read or written.
 
-See \`docs/ROADMAP.md\` before attempting MelonLoader integration.
+**Complete test commands:** [First AtlasProbe test](../docs/FIRST_ATLAS_PROBE.md). Close Data Center before installing this mod into the existing reversible MelonLoader test session. Leave your original `.save` files alone.
