@@ -139,6 +139,14 @@ class ProbeSessionTests(unittest.TestCase):
                        "File.Delete(\".save", ".PlaceRack(", "PatchAll("):
             self.assertNotIn(unsafe, source)
 
+    def test_disable_nullable_metadata_with_generated_unity_refs(self):
+        project = (ROOT / "mod/WasekuAtlasProbe/WasekuAtlasProbe.csproj").read_text(encoding="utf-8")
+        source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
+        self.assertIn("<Nullable>disable</Nullable>", project)
+        self.assertNotIn("<Nullable>enable</Nullable>", project)
+        self.assertIn("private static string Safe(string value)", source)
+        self.assertNotIn("string? value", source)
+
     def test_build_only_uses_local_generated_game_references(self):
         project = (ROOT / "mod/WasekuAtlasProbe/WasekuAtlasProbe.csproj").read_text()
         script = (ROOT / "mod/WasekuAtlasProbe/Build-Probe.ps1").read_text()
