@@ -174,6 +174,15 @@ class ProbeSessionTests(unittest.TestCase):
             self.assertEqual(probe.report(directory)["category"], "SCAN_IN_PROGRESS")
             self.assertFalse((directory / "scan.request").exists())
 
+    def test_new_request_does_not_show_old_capture_as_new(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, directory = game_fixture(Path(d))
+            capture_fixture(directory)
+            probe.request(directory)
+            result = probe.report(directory)
+            self.assertEqual(result["category"], "SCAN_REQUEST_QUEUED")
+            self.assertTrue(result["request_pending"])
+
     def test_v2_bad_mount_counts_and_kinds_refused(self):
         with tempfile.TemporaryDirectory() as d:
             _, directory = game_fixture(Path(d))
