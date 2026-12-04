@@ -235,6 +235,13 @@ def report(directory: Path) -> dict:
         "name": redact(item.get("name", ""), 100),
         "type": redact(item.get("type", ""), 120)
     } for item in metadata[:64] if isinstance(item, dict)]
+    payload_fields = summary.get("instantiate_rack_parameter_field_schema") or []
+    if not isinstance(payload_fields, list):
+        raise ProbeError("INVALID_INSTANTIATE_RACK_PAYLOAD_SCHEMA")
+    payload_preview = [{
+        "name": redact(item.get("name", ""), 100),
+        "type": redact(item.get("type", ""), 120)
+    } for item in payload_fields[:64] if isinstance(item, dict)]
     methods = summary.get("rack_mount_method_schema") or []
     if not isinstance(methods, list):
         raise ProbeError("INVALID_RACK_METHOD_SCHEMA")
@@ -279,6 +286,8 @@ def report(directory: Path) -> dict:
         "rack_mount_y_clusters_rounded": cluster(mounts),
         "candidate_y_clusters_rounded": cluster(rows),
         "rack_mount_native_field_schema": fields,
+        "instantiate_rack_parameter_type": redact(summary.get("instantiate_rack_parameter_type", ""), 100),
+        "instantiate_rack_parameter_field_schema": payload_preview,
         "rack_mount_method_count_sampled": len(methods),
         "rack_mount_relevant_method_schema": method_preview,
         "census_scope": summary.get("census_scope") if v2 else None,
