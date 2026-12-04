@@ -246,8 +246,8 @@ class ProbeSessionTests(unittest.TestCase):
             self.assertEqual(report["suffixed_rack_mount_names_native_confirmed"], 1)
             self.assertEqual(report["named_rack_mounts_without_native_component"], 0)
             self.assertTrue(report["loaded_scene_traversal_complete"])
-            self.assertIn("not a global", report["rack_detection_scope_note"].lower()
-                          .replace("cannot prove a global", "not a global"))
+            self.assertIn("cannot prove a global class census",
+                          report["rack_detection_scope_note"].lower())
 
     def test_new_census_limits_and_metadata_only_field_discovery(self):
         source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
