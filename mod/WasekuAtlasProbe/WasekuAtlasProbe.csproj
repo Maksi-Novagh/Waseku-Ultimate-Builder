@@ -4,7 +4,10 @@
     <AssemblyName>WasekuAtlasProbe</AssemblyName>
     <RootNamespace>WasekuAtlasProbe</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Nullable>enable</Nullable>
+    <!-- Generated Unity IL2CPP references define Nullable metadata that does not
+         provide the constructors Roslyn expects. This probe uses explicit
+         runtime null checks instead of emitting C# nullable attributes. -->
+    <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
