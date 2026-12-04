@@ -70,6 +70,10 @@ class PhysicalLayoutTests(unittest.TestCase):
         self.assertEqual(len([r for r in result['placements'] if r['zone']=='DMZ']),2)
         self.assertFalse(any(r['zone']=='OTHER' for r in result['placements']))
         self.assertEqual(len([r for r in result['all_pads'] if r['zone']=='OTHER']),1)
+        special=[r for r in result['all_pads'] if r['zone']=='OTHER']
+        self.assertEqual(special[0]['occupancy_status'], 'DESIGNER_ROOM_PROTECTED')
+        self.assertEqual(result['summary']['designer_room_reference_points_protected'], 1)
+        self.assertEqual(result['summary']['designer_room_placement_count'], 0)
 
     def test_insufficient_dmz_fails(self):
         with self.assertRaises(PhysicalPlanError):
