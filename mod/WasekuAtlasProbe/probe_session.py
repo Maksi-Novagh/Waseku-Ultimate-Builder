@@ -18,10 +18,11 @@ import sys
 
 BACKUP = ".waseku-live-loader-backup"
 PROBE = "WasekuAtlasProbe"
-MARKER = "WASEKU_ATLAS_PROBE_V1"
+MARKER = "WASEKU_ATLAS_PROBE_V1"  # Legacy reader for the first successful scan
+MARKER_V2 = "WASEKU_ATLAS_PROBE_V2"
 MAX_SUMMARY = 64_000
-MAX_CAPTURE = 3_000_000
-MAX_CANDIDATES = 400
+MAX_CAPTURE = 12_000_000
+MAX_CANDIDATES = 1800  # 1,400 RackMounts + 160 other candidates; spare headroom
 MAX_PREVIEW = 16
 
 
@@ -60,6 +61,12 @@ def validate_session(game: Path) -> Path:
 def request(directory: Path) -> dict:
     if not directory.is_dir():
         raise ProbeError("PROBE_NOT_INITIALIZED_CHECK_MOD_LOADING")
+    progress = directory / "scan.inprogress"
+    if progress.is_symlink():
+        raise ProbeError("SCAN_PROGRESS_SYMLINK_REFUSED")
+    if progress.exists():
+        return {"category": "SCAN_IN_PROGRESS",
+                "next_step": "The game is scanning; do not create a second request"}
     marker = directory / "scan.request"
     if marker.is_symlink():
         raise ProbeError("SCAN_REQUEST_SYMLINK_REFUSED")
@@ -85,7 +92,11 @@ def redact(value: object, max_len: int = 100) -> str:
 
 def load_capture(directory: Path) -> tuple[dict, list[dict]]:
     summary = read_json(directory / "summary.json", MAX_SUMMARY)
-    if not isinstance(summary, dict) or summary.get("format") != MARKER or summary.get("version") != 1:
+    valid_version = isinstance(summary, dict) and (
+        (summary.get("format") == MARKER and summary.get("version") == 1) or
+        (summary.get("format") == MARKER_V2 and summary.get("version") == 2)
+    )
+    if not valid_version:
         raise ProbeError("INVALID_PROBE_SUMMARY_VERSION")
     capture = directory / "capture.jsonl"
     if capture.is_symlink() or not capture.is_file() or capture.stat().st_size > MAX_CAPTURE:
@@ -104,6 +115,16 @@ def load_capture(directory: Path) -> tuple[dict, list[dict]]:
         raise ProbeError("INVALID_PROBE_CAPTURE") from exc
     if summary.get("candidates") != len(rows):
         raise ProbeError("CAPTURE_COUNT_MISMATCH")
+    if summary["version"] == 2:
+        if any(row.get("kind") not in ("rack_mount", "other") for row in rows):
+            raise ProbeError("INVALID_V2_CANDIDATE_KIND")
+        rack_rows = sum(row["kind"] == "rack_mount" for row in rows)
+        other_rows = len(rows) - rack_rows
+        if (rack_rows != summary.get("rack_mounts_captured")
+                or other_rows != summary.get("other_candidates_captured")
+                or not isinstance(summary.get("rack_mounts_seen"), int)
+                or summary["rack_mounts_seen"] < rack_rows):
+            raise ProbeError("V2_RACK_MOUNT_COUNTS_INCONSISTENT")
     return summary, rows
 
 
@@ -122,20 +143,73 @@ def ranking(item: dict) -> int:
     return score
 
 
+def is_rack_mount(item: dict) -> bool:
+    if item.get("kind") == "rack_mount":
+        return True
+    if item.get("kind") == "other":
+        return False
+    name = str(item.get("name", "")).lower()
+    types = (item.get("native_components") or [])
+    return name == "rackmount" or any(
+        str(t).split(".")[-1] == "RackMount" for t in types)
+
+
+def cluster(items: list[dict]) -> dict[str, int]:
+    histogram: Counter[str] = Counter()
+    for item in items:
+        try:
+            histogram[str(round(float(item["y"])))] += 1
+        except (TypeError, KeyError, ValueError):
+            pass
+    return dict(sorted(histogram.items(), key=lambda p: (-p[1], p[0]))[:12])
+
+
+def diverse_preview(mounts: list[dict], others: list[dict]) -> list[dict]:
+    # Round-robin across heights so second-floor mounts are visible instead
+    # of the first 16 rows all showing floor 1.
+    buckets: dict[int, list[dict]] = {}
+    for item in mounts:
+        try:
+            height = round(float(item.get("y", 0)))
+        except (TypeError, ValueError):
+            height = -999
+        buckets.setdefault(height, []).append(item)
+    selected: list[dict] = []
+    heights = sorted(buckets)
+    while len(selected) < MAX_PREVIEW and any(buckets.values()):
+        for height in heights:
+            if len(selected) >= MAX_PREVIEW:
+                break
+            if buckets[height]:
+                selected.append(buckets[height].pop(0))
+    if len(selected) < MAX_PREVIEW:
+        selected.extend(sorted(others, key=ranking, reverse=True)[:MAX_PREVIEW - len(selected)])
+    return selected
+
+
 def report(directory: Path) -> dict:
     if not directory.is_dir():
         return {"category": "NO_PROBE_OUTPUT_DIR_YET", "likely_cause": "MOD_HAS_NOT_INITIALIZED"}
+    progress = directory / "scan.inprogress"
+    if progress.is_symlink():
+        raise ProbeError("SCAN_PROGRESS_SYMLINK_REFUSED")
+    if progress.exists():
+        return {"category": "SCAN_IN_PROGRESS",
+                "request_pending": False,
+                "next_step": "Scan is running inside Unity; check report again after [WASEKU] Capture finished"}
     marker_pending = (directory / "scan.request").exists()
     if not (directory / "summary.json").exists():
         return {"category": "SCAN_PENDING_OR_NOT_REQUESTED",
                 "request_pending": marker_pending,
                 "next_step": "Load a world, issue request, then check report"}
     summary, rows = load_capture(directory)
-    chosen = sorted(rows, key=ranking, reverse=True)[:MAX_PREVIEW]
+    mounts = [row for row in rows if is_rack_mount(row)]
+    others = [row for row in rows if not is_rack_mount(row)]
     preview: list[dict] = []
-    for item in chosen:
+    for item in diverse_preview(mounts, others):
         try:
             preview.append({
+                "kind": redact(item.get("kind", "legacy"), 24),
                 "name": redact(item.get("name", "")),
                 "scene": redact(item.get("scene", ""), 75),
                 "x": round(float(item.get("x", 0)), 2),
@@ -147,22 +221,38 @@ def report(directory: Path) -> dict:
             })
         except (ValueError, TypeError):
             continue
-    histogram = Counter()
-    for item in rows:
-        try:
-            histogram[f"{round(float(item['y']))}"] += 1
-        except (TypeError, KeyError, ValueError):
-            pass
+    metadata = summary.get("rack_mount_field_schema") or []
+    if not isinstance(metadata, list):
+        raise ProbeError("INVALID_RACK_FIELD_SCHEMA")
+    fields = [{
+        "name": redact(item.get("name", ""), 100),
+        "type": redact(item.get("type", ""), 120)
+    } for item in metadata[:64] if isinstance(item, dict)]
+    v2 = summary["version"] == 2
     return {
         "category": "READ_ONLY_SCENE_PROBE_CAPTURE",
+        "capture_format": summary["format"],
         "scan_sequence": summary.get("sequence"),
         "scan_request_pending": marker_pending,
         "loaded_scenes": summary.get("loaded_scenes"),
         "objects_visited": summary.get("objects_visited"),
         "skipped_objects": summary.get("skipped_objects"),
         "candidate_objects": len(rows),
+        "rack_mounts_captured": len(mounts),
+        "rack_mounts_detected": summary.get("rack_mounts_seen") if v2 else None,
+        "rack_mounts_native_confirmed": summary.get("native_rack_mounts_seen") if v2 else None,
+        "rack_mounts_dropped": summary.get("rack_mounts_dropped") if v2 else None,
+        "other_candidates_dropped": summary.get("other_candidates_dropped") if v2 else None,
+        "complete_rack_mount_census": summary.get("complete_rack_mount_census") is True if v2 else False,
         "truncated_by_object_cap": not summary.get("queue_exhausted", False),
-        "candidate_y_clusters_rounded": dict(sorted(histogram.items(), key=lambda p: -p[1])[:12]),
+        "pending_nodes_at_finish": summary.get("pending_nodes_at_finish") if v2 else None,
+        "traversal_children_skipped": (
+            sum(int(summary.get(key, 0)) for key in (
+                "children_skipped_per_node_limit", "nodes_skipped_queue_limit",
+                "children_skipped_depth_limit")) if v2 else None),
+        "rack_mount_y_clusters_rounded": cluster(mounts),
+        "candidate_y_clusters_rounded": cluster(rows),
+        "rack_mount_native_field_schema": fields,
         "ranked_candidate_preview": preview,
         "warning": "Unity instance IDs and object names are not persistent rack mount UIDs; no placement performed.",
         "source": "LOCAL_GAME_SCENE_READ_ONLY"
