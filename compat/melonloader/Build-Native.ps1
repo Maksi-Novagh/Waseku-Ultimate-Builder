@@ -143,7 +143,7 @@ try {
         "-p:ForceRID=win-x64",
         "-p:DotNetTarget=net6",
         "-p:BootstrapTarget=net9",
-        "-p:Il2CppInteropVersion=1.6.0-waseku.3",
+        "-p:Il2CppInteropVersion=1.6.0-waseku.4",
         "-p:AsmResolverVersion=6.0.1",
         "-p:SolutionDir=$melon\",
         "-p:MLOutDir=$native",
