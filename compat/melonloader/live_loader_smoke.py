@@ -276,13 +276,18 @@ def report(game: Path) -> dict:
         r"(?i)\b(error|exception|fatal|failed|plthook|crash|not found|abort)\b", line)]
     markers = {
         "loader_version_line": any("MelonLoader" in line and "v0." in line for line in lines),
+        "interop_generation_successful": any("Assembly Generation Successful!" in line for line in lines),
+        "support_module_loaded": any("Support Module Loaded:" in line for line in lines),
+        "native_corlib_probe_observed": any("Waseku native corlib:" in line for line in lines),
         "cpp2il_mentioned": any("Cpp2IL" in line or "cpp2il" in line for line in lines),
         "il2cpp_mentioned": any("IL2CPP" in line.upper() for line in lines),
     }
     exception_index = next((i for i in range(len(lines) - 1, -1, -1)
                             if "Support Module [" in lines[i] and "Exception:" in lines[i]), None)
     exception_context = lines[exception_index:exception_index + 65] if exception_index is not None else []
+    native_probe = next((line for line in reversed(lines) if "Waseku native corlib:" in line), None)
     return {"category": "MELONLOADER_LOG_PRESENT", "log_found": True,
+            "native_corlib_probe": native_probe,
             "support_module_exception_detected": exception_index is not None,
             "support_module_exception_context": exception_context,
             "log_bytes": size, "markers": markers,
