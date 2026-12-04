@@ -216,7 +216,13 @@ def audit_live_atlas(
             })
     if len(historical) > MAX_ROWS:
         raise LiveAtlasError("PROJECTED_REFERENCE_TOO_LARGE")
-    unique_historical_positions = {_position_key(p["xyz"]) for p in historical}
+    # Separate Designer Room and BaseScene may use the SAME local XYZ.
+    # Position uniqueness is valid only *within* each spatial scope, never
+    # across unrelated Unity scenes.
+    unique_historical_positions = {
+        ("DESIGNER_ROOM" if p["zone"] in PROTECTED_NON_BUILD_ZONES else "MAIN", _position_key(p["xyz"]))
+        for p in historical
+    }
     if len(unique_historical_positions) != len(historical):
         raise LiveAtlasError("DUPLICATE_REFERENCE_OR_PROJECTED_POSITION")
 
