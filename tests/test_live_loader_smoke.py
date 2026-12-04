@@ -118,6 +118,80 @@ class LiveSmokeTests(unittest.TestCase):
             for private in ("Alice", "12345678901234567", "test@example.com"):
                 self.assertNotIn(private, result)
 
+    def test_debug_enables_configuration_without_touching_original_userdata(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d))
+            smoke.prepare_payload(game, stage, native)
+            config = game / "UserData/Loader.cfg"
+            config.write_text(
+                "# preferences\n[loader]\nforce_quit = false\ndebug_mode = false\n"
+                "[console]\nhide_console = false\n", encoding="utf-8"
+            )
+            result = smoke.enable_debug(game)
+            self.assertEqual(result["category"], "SMOKE_DEBUG_ENABLED")
+            self.assertIn("debug_mode = true", config.read_text())
+            self.assertIn("force_quit = false", config.read_text())
+            self.assertIn("[console]\nhide_console = false", config.read_text())
+            self.assertEqual(config.read_text().count("debug_mode = true"), 1)
+            smoke.enable_debug(game)
+            self.assertEqual(config.read_text().count("debug_mode = true"), 1)
+            smoke.restore_payload(game)
+            self.assertEqual((game / "UserData/player-config.json").read_text(),
+                             "saved preferences")
+            self.assertFalse((game / "UserData/Loader.cfg").exists())
+
+    def test_debug_adds_loader_section_when_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d), existing=False)
+            smoke.prepare_payload(game, stage, native)
+            cfg = game / "UserData/Loader.cfg"
+            cfg.write_text("[console]\nhide_console = false\n", encoding="utf-8")
+            smoke.enable_debug(game)
+            self.assertIn("[loader]\ndebug_mode = true", cfg.read_text())
+            self.assertIn("[console]\nhide_console = false", cfg.read_text())
+            smoke.restore_payload(game)
+
+    def test_debug_creates_config_and_restore_removes_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d), existing=False)
+            smoke.prepare_payload(game, stage, native)
+            smoke.enable_debug(game)
+            self.assertEqual((game / "UserData/Loader.cfg").read_text(),
+                             "[loader]\ndebug_mode = true\n")
+            smoke.restore_payload(game)
+            self.assertFalse((game / "UserData").exists())
+
+    def test_debug_refuses_unsafe_or_unprepared_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d), existing=False)
+            with self.assertRaisesRegex(smoke.SmokeError, "BACKUP_STATE_NOT_FOUND"):
+                smoke.enable_debug(game)
+            smoke.prepare_payload(game, stage, native)
+            cfg = game / "UserData/Loader.cfg"
+            cfg.write_text("[loader]\ndebug_mode = true\ndebug_mode = false\n",
+                           encoding="utf-8")
+            with self.assertRaisesRegex(smoke.SmokeError, "DUPLICATE_LOADER_DEBUG_SETTINGS"):
+                smoke.enable_debug(game)
+            smoke.restore_payload(game)
+
+    def test_report_includes_exception_stack_after_debug_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d), existing=False)
+            smoke.prepare_payload(game, stage, native)
+            (game / "MelonLoader/Latest.log").write_text(
+                "[ERROR] [DEBUG] Support Module [Il2Cpp.dll] threw an Exception: "
+                "System.Reflection.TargetInvocationException\n"
+                " ---> System.TypeLoadException: Unable to load game type\n"
+                "   at MelonLoader.Support.Main.Initialize(...)\n"
+                "[ERROR] No Support Module Loaded!\n", encoding="utf-8")
+            data = smoke.report(game)
+            self.assertTrue(data["support_module_exception_detected"])
+            self.assertTrue(any("TypeLoadException" in line
+                                for line in data["support_module_exception_context"]))
+            self.assertTrue(any("No Support Module Loaded" in line
+                                for line in data["support_module_exception_context"]))
+            smoke.restore_payload(game)
+
     def test_report_before_prepare_refuses(self):
         with tempfile.TemporaryDirectory() as d:
             game = Path(d) / "Data Center"
