@@ -1,0 +1,94 @@
+# Reconcile the verified live 1,049-mount atlas with historical planning data
+
+**Status (2026-12-04):** The user has now **compiled and run WasekuAtlasProbe
+0.3.2 in Steam Data Center** with 264/264 previous Python tests passing.
+The real game scan visited 62,433 loaded-scene objects, had zero skipped/pending
+nodes, found 1,049 **native-confirmed RackMounts**, detected all 832 suffixed
+RackMount (n) names, and exported 1,049 distinct coordinates to
+output/atlas-v032. Floor counts were **537 at Y≈1** and **512 at Y≈6**.
+
+The scanner also discovered RackMount.InstantiateRack(InteractObjectData)
+and listed the argument type's **field metadata only**: uid (Int32), value
+(Single[]), saveIntArray (Int32[]), saveIntArray2 (Int32[]), position (Vector3),
+rotation (Quaternion), labelText (String), coopLooseId (String), and
+rackTemplateId (String). These are **not observed values**. In particular,
+InteractObjectData.uid is NOT yet established to be a mount-pad UID.
+
+This module is a *separate local, offline geometry audit*. It does not need
+MelonLoader or a running game. It does not modify a game save or install a mod.
+
+## Inputs
+
+1. Your existing **real** probe export:
+   output/atlas-v032/rack_mount_atlas.csv and atlas_summary.json
+2. Your previously supplied **private historical** reference_mounts_537.csv,
+   with zone, uid, x, y, z. This older reference has 512 hall pads, 24 DMZ
+   pads, and one special position. It is not to be committed to GitHub.
+3. Optionally, your historical observed_racks_v8.csv (32 older installed
+   racks). Those positions can be checked against the live geometry, but
+   they **do not prove current occupancy**.
+
+The exporter crosschecks CSV rows, native component verification, unique
+coordinate-preview keys, height counts, summary format, no missing rows,
+and every expected floor/UID assumption. A disagreement is reported for
+review, not silently corrected.
+
+It compares the **actual** F2 coordinates from the game against the
+old F1 layout translated +5 meters. It *never guesses or assigns a
+second-floor pad UID*. It never promotes historical first-floor UIDs
+into verified current-game UIDs either.
+
+## Windows PowerShell command
+
+Run from the root of your GitHub clone with the game open **or closed**:
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -q
+$env:PYTHONPATH = "src"
+py -3 -m waseku_builder.cli audit-live-atlas --live-atlas ".\output\atlas-v032\rack_mount_atlas.csv" --live-summary ".\output\atlas-v032\atlas_summary.json" --reference "D:\WasekuPrivate\PRIVATE_INPUT\reference_mounts_537.csv" --observed "D:\WasekuPrivate\PRIVATE_INPUT\observed_racks_v8.csv" --expect-live 1049 --out-dir ".\output\live-vs-historical-v032"
+```
+
+If observed_racks_v8.csv is not available, omit the --observed argument.
+Do **not** substitute invented historical data; the reference file must be
+your real local copy. If it is stored elsewhere, use its actual path.
+Do **not** put a private snapshot in this public GitHub repository.
+
+The target output folder must not already exist. This avoids overwriting
+previous audit evidence.
+
+## Outputs (private, ignored by Git)
+
+- geometry_audit.json — totals, floor/zone counts, exact geometry reconciliation
+  status, snapshot match counts, missing points, explicit safety warnings.
+- live_verified_mount_review.csv — each current live coordinate, its
+  historical reference geometry match, its old UID if any (clearly **unverified**),
+  snapshot presence (historical only), and three hard-blocked fields:
+  current_occupancy=UNKNOWN, current_pad_uid_verified=NO,
+  automatic_placement_allowed=NO.
+- unmatched_live_coordinates.csv — actual scene positions not explained by
+  historical geometry; never discard these.
+- missing_historical_coordinates.csv — positions in the historical projection
+  that were not observed in the live scene.
+
+Status GEOMETRY_RECONCILED_REVIEW_ONLY means **only the geometry** of the
+historical and live datasets agrees. Even with this result, it is not safe
+to assume a mount is free, that an old UID can be used to call
+InstantiateRack, or that any of the proposed 450 racks can be built.
+
+If the command fails on the historical geometry, share just the
+geometry_audit.json summary **if produced**, or the error code. Do not send
+your raw private UID CSV without reviewing it.
+
+## Next safe research
+
+- Read **only** the permitted RackMount occupancy flag for selected
+  manually inspected locations (or reconcile against a fresh game-created
+  test save); verify its interpretation against the game UI.
+- Learn whether InteractObjectData.uid identifies the rack type, a saved
+  rack instance, or something else. Do not assume it is a pad UID.
+- Map native game placement preconditions and resources; start with a
+  UI-only one-rack pilot in a backed-up test save, compare before/after
+  snapshots, and reload to verify persistence.
+- Only after these checks may a separate **one-object** native-API
+  integration be considered; no bulk placement is enabled now.
