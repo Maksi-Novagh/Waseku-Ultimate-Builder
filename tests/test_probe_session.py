@@ -205,6 +205,7 @@ class ProbeSessionTests(unittest.TestCase):
         self.assertIn("MaxObjects = 60000", source)
         self.assertIn("MaxChildrenPerNode = 2048", source)
         self.assertIn("WASEKU_ATLAS_PROBE_V2", source)
+        self.assertIn("kind = isMount ? \"rack_mount\" : \"other\"", source)
         self.assertIn("il2cpp_class_get_fields(klass, ref iter)", source)
         self.assertIn("il2cpp_field_get_name_", source)
         self.assertIn("il2cpp_type_get_name_", source)
