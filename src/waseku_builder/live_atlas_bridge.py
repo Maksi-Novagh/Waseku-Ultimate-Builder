@@ -88,13 +88,24 @@ def _coordinate(row: Mapping[str, object]) -> tuple[float, float, float]:
     return xyz
 
 
-def _uid(value: object) -> int:
+def _uid(value: object, *, source: str = "historical", csv_line: int | None = None) -> int:
+    """Parse signed Int32 UIDs, as used by the existing NRBF save reader.
+
+    The first live-atlas bridge mistakenly allowed only nonnegative,
+    no-leading-zero decimal strings. The older project reader used int(),
+    and actual Unity/NRBF rack UIDs are signed Int32. Accept optional +/- and
+    leading zeroes, never floating-point, expressions, formulas or out-of-range
+    values. Diagnostic context identifies the CSV line, not the private UID.
+    """
+    context = f" in {source} CSV line {csv_line}" if csv_line is not None else ""
+    if isinstance(value, bool) or value is None:
+        raise LiveAtlasError("INVALID_HISTORICAL_UID" + context + " (expected signed Int32)")
     text = str(value).strip()
-    if not re.fullmatch(r"0|[1-9][0-9]{0,9}", text):
-        raise LiveAtlasError("INVALID_HISTORICAL_UID")
-    number = int(text)
-    if number > 2_147_483_647:
-        raise LiveAtlasError("HISTORICAL_UID_OUTSIDE_INT32")
+    if len(text) > 16 or not re.fullmatch(r"[+-]?[0-9]+", text):
+        raise LiveAtlasError("INVALID_HISTORICAL_UID" + context + " (expected signed Int32)")
+    number = int(text, 10)
+    if not -2_147_483_648 <= number <= 2_147_483_647:
+        raise LiveAtlasError("HISTORICAL_UID_OUTSIDE_INT32" + context)
     return number
 
 
@@ -180,14 +191,14 @@ def audit_live_atlas(
 
     historical: list[dict] = []
     seen_historical_uids: set[int] = set()
-    for row in refs:
+    for csv_line, row in enumerate(refs, start=2):
         if not REFERENCE_FIELDS.issubset(row):
             raise LiveAtlasError("MISSING_HISTORICAL_REFERENCE_COLUMNS")
         zone = str(row["zone"]).strip().lower()
         if zone not in ("hall", "dmz", "other"):
             raise LiveAtlasError("UNKNOWN_HISTORICAL_ZONE")
         xyz = _coordinate(row)
-        uid = _uid(row["uid"])
+        uid = _uid(row["uid"], source="reference", csv_line=csv_line)
         if uid in seen_historical_uids:
             raise LiveAtlasError("DUPLICATE_HISTORICAL_PAD_UID")
         seen_historical_uids.add(uid)
@@ -210,10 +221,11 @@ def audit_live_atlas(
     snapshot: list[dict] = []
     seen_rack_uids: set[int] = set()
     seen_rack_positions: set[tuple[float, float, float]] = set()
-    for row in observed:
+    for csv_line, row in enumerate(observed, start=2):
         if not OBSERVED_FIELDS.issubset(row):
             raise LiveAtlasError("MISSING_HISTORICAL_RACK_COLUMNS")
-        pos, uid = _coordinate(row), _uid(row["uid"])
+        pos = _coordinate(row)
+        uid = _uid(row["uid"], source="observed", csv_line=csv_line)
         if uid in seen_rack_uids or _position_key(pos) in seen_rack_positions:
             raise LiveAtlasError("DUPLICATE_HISTORICAL_RACK")
         seen_rack_uids.add(uid)
