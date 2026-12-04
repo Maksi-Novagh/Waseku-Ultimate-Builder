@@ -287,6 +287,21 @@ class LiveAtlasBridgeTests(unittest.TestCase):
         self.assertNotIn("OTHER", {row["zone"] for row in plan["rows"]})
         self.assertTrue(all(row["automatic_placement_allowed"] == "NO" for row in plan["rows"]))
 
+    def test_designer_room_can_share_xyz_with_main_scene_without_matching(self):
+        refs = reference()
+        refs[-1]["x"] = 1.0
+        refs[-1]["y"] = 1.0
+        refs[-1]["z"] = 2.0
+        plan = audit_live_atlas(live(), summary(), refs, snapshot())
+        self.assertTrue(plan["summary"]["primary_datacenter_reference_positions_all_found"])
+        self.assertEqual(plan["summary"]["designer_room_reference_points_protected"], 1)
+        self.assertTrue(any(row["zone"] == "OTHER" for row in plan["missing_historical"]))
+        self.assertFalse(any(row["zone"] == "OTHER" for row in plan["rows"]))
+        base_mount = next(row for row in plan["rows"]
+                          if row["x"] == "1.000" and row["y"] == "1.000")
+        self.assertEqual(base_mount["zone"], "F1")
+        self.assertEqual(base_mount["current_pad_uid_verified"], "NO")
+
     def test_stale_historical_rack_snapshot_cannot_be_current_occupancy(self):
         old = snapshot() + [{"uid": 900, "x": 500, "y": 6, "z": 500}]
         result = audit_live_atlas(live(), summary(), reference(), old)
