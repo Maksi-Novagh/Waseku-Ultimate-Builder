@@ -24,7 +24,8 @@
 - [x] Confirm Unity 6000.6.10f1 / metadata108 runtime support in a reversible Steam test **without DS-InteropFix** (user-provided real startup log, Dec 4: `Support Module Loaded`, scene hooks, injected classes, normal quit)
 - [x] Compile and test read-only WasekuAtlasProbe 0.1 locally (**user-confirmed Windows build and in-game BaseScene scan: 6,500 visited, 400 captured, zero skipped; Dec 4**)
 - [x] Verify AtlasProbe 0.2 native RackMount inventory and field metadata in game (**1,049 native RackMounts: 537 at Y=1, 512 at Y=6; 0 skipped; 60,000 cap leaves 767 scene nodes; not fully enumerated**, [user evidence](ATLAS_V2_REAL_SCENE_EVIDENCE.md))
-- [ ] Verify AtlasProbe 0.3 full scene traversal, native method schema, and local coordinate planning CSV on Windows ([instructions](FIRST_ATLAS_PROBE.md))
+- [x] Verify AtlasProbe 0.3 full scene traversal (63,681 objects, queue empty), 15 native RackMount method signatures and coordinate CSV **but confirm name-filter regression undercounts mounts (217 vs previous 1,049)** ([real evidence](ATLAS_V3_REAL_SCENE_EVIDENCE.md))
+- [ ] Verify AtlasProbe 0.3.2 fixes `RackMount (n)` matching and recovers the missed native mounts; collect `InteractObjectData` field type metadata ([instructions](FIRST_ATLAS_PROBE.md))
 - [ ] Capture rack mount candidates on both floors and DMZ
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors
 - [x] Add a local bounded MS-NRBF **read-only** rack snapshot comparer for manual game-created before/after saves
