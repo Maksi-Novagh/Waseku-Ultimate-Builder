@@ -6,19 +6,34 @@ injection of `MonoEnumeratorWrapper` and `SM_Component`, and normal exit.
 The remaining `Il2CppSystem.Private.CoreLib` resolver lines were nonfatal
 in that run.
 
-The **first AtlasProbe mod source** is now on `main`. Its compilation and
-execution in Data Center have **not yet been verified**. Do not claim that a
-rack UID has been discovered until the resulting actual scene output exists.
+## Real in-game result (2026-12-04)
+
+The user **compiled and installed AtlasProbe 0.1 successfully**. Its first
+read-only scan of `BaseScene` produced 400 candidates after visiting 6,500
+objects, zero skipped objects and real objects named `RackMount` with the
+native `RackMount` component. Candidate heights included Y=1 and Y=6. This
+proves the inspector works, **not** that it found every rack-pad or any
+persistent pad UID: both original safety caps were hit.
+
+**AtlasProbe 0.2**, now on `main`, fixes the truncated census while retaining
+bounded per-frame work. Its compilation and in-game operation **still require
+a Windows test**; do not treat historical candidate pad totals as confirmed.
 
 ## What it does
 
 - A MelonLoader .NET 6 **mod** scoped to process `Data Center.exe`.
 - **Only on explicit request**, traverses loaded Unity scenes incrementally,
-  at most 70 objects per Unity update, with caps of 6,500 objects, 400 candidate
-  rows, 28 levels of depth, and 5 separate scans per process.
-- Extracts name, object hierarchy, world position, Unity instance ID, and
-  limited native component *type names* for candidates. No arbitrary component
-  properties or game-side save methods are invoked.
+  at most 70 objects per Unity update, with caps of 60,000 visited objects,
+  1,400 reserved `RackMount` rows, 160 *other* candidate rows, and 5 scans
+  per process. Per-node child/depth/queue caps are also measured and reported.
+- Reads the native `RackMount` component *type name*, GameObject hierarchy,
+  instance ID and position. For the first confirmed native RackMount, lists
+  at most 64 **field names and field type names only** via exported IL2CPP
+  metadata APIs. It does **not** read those field values or call arbitrary
+  property getters, save methods, construction or placement methods.
+- Reports whether the census is complete, how many mounts were dropped,
+  and the breakdown of RackMount Y coordinates (to distinguish floors).
+  `scan.inprogress` distinguishes a still-running scan from an empty result.
 - Writes private `UserData/WasekuAtlasProbe/summary.json` and
   `UserData/WasekuAtlasProbe/capture.jsonl`. No `.save` or `.meta` reads.
 - **Instance IDs are not persistent rack-pad UIDs.** This is a discovery step,
@@ -26,7 +41,7 @@ rack UID has been discovered until the resulting actual scene output exists.
 
 ## Test now — no MelonLoader rebuild
 
-The last reported temporary MelonLoader session is **still active**.
+The last reported temporary MelonLoader session is **still active**, and AtlasProbe 0.1 was installed into it.
 Leave it installed. Make sure Data Center is closed and run from the repo root:
 
 ```powershell
@@ -47,14 +62,17 @@ session in the repository directory, run:
 py -3 .\mod\WasekuAtlasProbe\probe_session.py request --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
 ```
 
-When the MelonLoader window prints `[WASEKU] Capture finished`, get a bounded
+If the first report says `SCAN_IN_PROGRESS`, avoid a second request; the mod is still traversing the scene. When MelonLoader prints `[WASEKU] Capture finished`, get a bounded
 summary with:
 
 ```powershell
 py -3 .\mod\WasekuAtlasProbe\probe_session.py report --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
 ```
 
-**Send the JSON summary and describe what scene/floor was open.** If the
+**Send the JSON summary**, especially `rack_mounts_detected`,
+`rack_mounts_captured`, `rack_mount_y_clusters_rounded`,
+`complete_rack_mount_census` and `rack_mount_native_field_schema`.
+Also mention which floor was visible. These are native Unity observations, not yet validated stable pad UIDs. If the
 probe does not load or crashes, close the game and run the existing
 `live_loader_smoke.py report` instead to capture the exception.
 
@@ -87,6 +105,7 @@ close Data Center and restore the original loader with
 - If the game crashes during scanning, stop and send the log. It is an
   **experimental runtime inspection** and not guaranteed crash-proof.
 
-Next technical goal: prove this mod loads, collect the first bounded
-rack-mount component candidates, then locate the real pad UID fields using
-specific read-only methods with guarded type/field access.
+Next technical goal: use the **verified** native RackMount component field
+names/types to select a small allowlist of primitive fields for a later
+explicit read-only UID probe, then compare scene anchors with game-created
+before/after saves. Do not infer persistence from object instance IDs.
