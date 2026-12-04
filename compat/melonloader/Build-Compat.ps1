@@ -32,7 +32,7 @@ $Pins = [ordered]@{
     }
 }
 
-$PackageVersion = "1.6.0-waseku.2"
+$PackageVersion = "1.6.0-waseku.3"
 
 function Invoke-Verified {
     param([string] $Executable, [string[]] $Arguments)
@@ -127,6 +127,10 @@ Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_netcore_gate.py"),
 # Existing local source checkouts must receive the overload-helper fix and
 # upgraded NuGet package version before repacking / rebuilding MelonLoader.
 Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_generic_method_store_collisions.py"),
+    "--workspace", $Workspace)
+# Unity 6000.6: read native class-value flags through GameAssembly export;
+# verifies corlib Object before injecting MonoEnumeratorWrapper.
+Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_unity6000_class_value_type.py"),
     "--workspace", $Workspace)
 
 if ($Mode -eq "Prepare") {
