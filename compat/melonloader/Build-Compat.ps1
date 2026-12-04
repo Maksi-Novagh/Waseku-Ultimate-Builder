@@ -278,25 +278,37 @@ Invoke-Verified dotnet (@("build", (Join-Path $ml "Dependencies/Il2CppAssemblyGe
 Invoke-Verified dotnet (@("build", (Join-Path $ml "Dependencies/SupportModules/Il2Cpp/Il2Cpp.csproj"),
     "-c", "Release", "-f", "net6") + $props)
 
-# Separate Cpp2IL executable uses .NET 10; self-contained publish keeps it
-# separate from the game's MelonLoader (.NET 6 managed side).
+# Keep the already tested Cpp2IL v108 binary and plugin intact when possible.
+# The new fix changes Il2CppInterop.Generator only: re-publishing Cpp2IL
+# wastes time and risks changing the SHA256 trusted by the smoke preflight.
 $cppStage = Join-Path $stage "MelonLoader/Dependencies/Il2CppAssemblyGenerator/Cpp2IL"
-New-Item -ItemType Directory -Path $cppStage -Force | Out-Null
-Invoke-Verified dotnet @("publish", (Join-Path $cpp "Cpp2IL/Cpp2IL.csproj"),
-    "-c", "Release", "-f", "net10.0", "-r", "win-x64",
-    "--self-contained", "true", "-p:PublishTrimmed=false", "-p:PublishSingleFile=false",
-    "-o", $cppStage)
-
-$pluginBuild = Join-Path $stage "Cpp2ILPluginBuild"
-Invoke-Verified dotnet @("build", (Join-Path $cpp "Cpp2IL.Plugin.StrippedCodeRegSupport/Cpp2IL.Plugin.StrippedCodeRegSupport.csproj"),
-    "-c", "Release", "-f", "net10.0", "-o", $pluginBuild)
-$pluginName = "Cpp2IL.Plugin.StrippedCodeRegSupport.dll"
-$pluginPath = Join-Path $pluginBuild $pluginName
-if (-not (Test-Path -LiteralPath $pluginPath)) {
-    throw "Pinned StrippedCodeRegSupport plugin missing after build"
+$cppExe = Join-Path $cppStage "Cpp2IL.exe"
+$cppPlugin = Join-Path $cppStage "Plugins/Cpp2IL.Plugin.StrippedCodeRegSupport.dll"
+$expectedCpp2ILHash = "6b095dd603239e155d40a43753bd175f4b61f6734510a4cd809ca919283ba652"
+$reuseCpp = (Test-Path -LiteralPath $cppExe -PathType Leaf) -and
+    (Test-Path -LiteralPath $cppPlugin -PathType Leaf) -and
+    ((Get-FileHash -LiteralPath $cppExe -Algorithm SHA256).Hash.ToLowerInvariant() -eq $expectedCpp2ILHash)
+if ($reuseCpp) {
+    Write-Host "[REUSE] Already verified Cpp2IL v108 binary and plugin; no Cpp2IL publish needed."
 }
-New-Item -ItemType Directory -Path (Join-Path $cppStage "Plugins") -Force | Out-Null
-Copy-Item -LiteralPath $pluginPath -Destination (Join-Path $cppStage "Plugins/$pluginName")
+else {
+    $cppStage = Join-Path $stage "MelonLoader/Dependencies/Il2CppAssemblyGenerator/Cpp2IL"
+    New-Item -ItemType Directory -Path $cppStage -Force | Out-Null
+    Invoke-Verified dotnet @("publish", (Join-Path $cpp "Cpp2IL/Cpp2IL.csproj"),
+        "-c", "Release", "-f", "net10.0", "-r", "win-x64",
+        "--self-contained", "true", "-p:PublishTrimmed=false", "-p:PublishSingleFile=false",
+        "-o", $cppStage)
+    $pluginBuild = Join-Path $stage "Cpp2ILPluginBuild"
+    Invoke-Verified dotnet @("build", (Join-Path $cpp "Cpp2IL.Plugin.StrippedCodeRegSupport/Cpp2IL.Plugin.StrippedCodeRegSupport.csproj"),
+        "-c", "Release", "-f", "net10.0", "-o", $pluginBuild)
+    $pluginName = "Cpp2IL.Plugin.StrippedCodeRegSupport.dll"
+    $pluginPath = Join-Path $pluginBuild $pluginName
+    if (-not (Test-Path -LiteralPath $pluginPath)) {
+        throw "Pinned StrippedCodeRegSupport plugin missing after build"
+    }
+    New-Item -ItemType Directory -Path (Join-Path $cppStage "Plugins") -Force | Out-Null
+    Copy-Item -LiteralPath $pluginPath -Destination (Join-Path $cppStage "Plugins/$pluginName")
+}
 
 # Do NOT install, inject, delete DS-InteropFix, overwrite DLLs in Data Center,
 # regenerate game interop files, or edit the user's save.
