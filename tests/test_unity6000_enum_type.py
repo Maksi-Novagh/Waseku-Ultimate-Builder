@@ -94,14 +94,14 @@ class Unity6000EnumTypeTests(unittest.TestCase):
                         compiler.index('fix_unity6000_enum_type.py'))
         self.assertLess(compiler.index('fix_unity6000_enum_type.py'),
                         compiler.index('if ($Mode -eq "Prepare")'))
-        self.assertIn('$PackageVersion = "1.6.0-waseku.4"', compiler)
+        self.assertIn('$PackageVersion = "1.6.0-waseku.5"', compiler)
 
     def test_binary_audit_and_native_build_versions_match(self):
         root = SCRIPT.parent
         stage = (root / "audit_stage.py").read_text(encoding="utf-8")
         native = (root / "Build-Native.ps1").read_text(encoding="utf-8")
-        self.assertIn('VERSION = "1.6.0-waseku.4"', stage)
-        self.assertIn('Il2CppInteropVersion=1.6.0-waseku.4', native)
+        self.assertIn('VERSION = "1.6.0-waseku.5"', stage)
+        self.assertIn('Il2CppInteropVersion=1.6.0-waseku.5', native)
 
     def test_rejects_duplicate_patch_anchor(self):
         for patch, sample in (
