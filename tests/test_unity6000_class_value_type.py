@@ -81,9 +81,9 @@ class NativeCorlibTests(unittest.TestCase):
                         compiler.index('fix_unity6000_class_value_type.py'))
         self.assertLess(compiler.index('fix_unity6000_class_value_type.py'),
                         compiler.index('if ($Mode -eq "Prepare")'))
-        self.assertIn('$PackageVersion = "1.6.0-waseku.3"', compiler)
-        self.assertIn('-p:Il2CppInteropVersion=1.6.0-waseku.3', native)
-        self.assertIn('VERSION = "1.6.0-waseku.3"', stage)
+        self.assertIn('$PackageVersion = "1.6.0-waseku.4"', compiler)
+        self.assertIn('-p:Il2CppInteropVersion=1.6.0-waseku.4', native)
+        self.assertIn('VERSION = "1.6.0-waseku.4"', stage)
 
     def test_first_fix_is_idempotent_after_new_patch(self):
         other = SCRIPT.parent / "fix_generic_method_store_collisions.py"
