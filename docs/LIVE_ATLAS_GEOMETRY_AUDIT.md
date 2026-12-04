@@ -57,6 +57,25 @@ Do **not** put a private snapshot in this public GitHub repository.
 The target output folder must not already exist. This avoids overwriting
 previous audit evidence.
 
+### UID parsing update (2026-12-04)
+
+The first version of `audit-live-atlas` rejected historical signed UIDs,
+although the project's older `atlas.py` already accepted them. A real Windows
+run passed **277 Python tests** but stopped with `INVALID_HISTORICAL_UID`;
+the offending raw private UID was not included in the console output. The
+parser now accepts signed 32-bit integers in decimal notation (including
+`-42`, `+12`, and `00042`) and retains negative values, without promoting
+them to live pad identifiers. It still refuses nonnumeric, unsafe, or
+out-of-range values. A future validation error identifies the CSV source and
+the **CSV line number**, not the private UID text, e.g.
+`INVALID_HISTORICAL_UID in reference CSV line 27 (expected signed Int32)`.
+Do not edit the source CSV or strip signs to bypass the validation.
+
+After pulling the fix, rerun the same command with the **same output folder**:
+the failed previous run stopped before exporting, so it should not have
+created any audit files. If the folder exists, choose another new name
+rather than overwriting evidence.
+
 ## Outputs (private, ignored by Git)
 
 - geometry_audit.json — totals, floor/zone counts, exact geometry reconciliation
