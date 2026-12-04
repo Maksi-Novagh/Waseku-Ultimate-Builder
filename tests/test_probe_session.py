@@ -124,13 +124,101 @@ class ProbeSessionTests(unittest.TestCase):
             with self.assertRaisesRegex(probe.ProbeError, "ALREADY_EXIST"):
                 probe.export(directory, destination, game)
 
+    def test_v2_full_rack_mount_census_and_multi_floor_preview(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, directory = game_fixture(Path(d))
+            rows = [
+                {"scene": "BaseScene", "kind": "rack_mount", "name": "RackMount",
+                 "native_components": ["RackMount"], "x": index, "y": y, "z": 0,
+                 "reason": "native_RackMount"}
+                for index, y in enumerate([1, 1, 1, 6, 6, 6])
+            ]
+            rows += [{"scene": "BaseScene", "kind": "other", "name": "Server",
+                      "native_components": [], "x": 0, "y": 2, "z": 0}]
+            (directory / "capture.jsonl").write_text(
+                "".join(json.dumps(item) + "\\n" for item in rows), encoding="utf-8")
+            (directory / "summary.json").write_text(json.dumps({
+                "format": probe.MARKER_V2, "version": 2,
+                "sequence": 2, "loaded_scenes": 1, "objects_visited": 20000,
+                "skipped_objects": 0, "candidates": len(rows),
+                "rack_mounts_seen": 6, "native_rack_mounts_seen": 6,
+                "rack_mounts_captured": 6, "rack_mounts_dropped": 0,
+                "other_candidates_captured": 1, "other_candidates_dropped": 0,
+                "rack_mount_field_schema": [
+                    {"name": "UID", "type": "System.Int32"},
+                    {"name": "isOccupied", "type": "System.Boolean"}],
+                "queue_exhausted": True, "complete_rack_mount_census": True,
+                "pending_nodes_at_finish": 0,
+                "children_skipped_per_node_limit": 0,
+                "nodes_skipped_queue_limit": 0,
+                "children_skipped_depth_limit": 0,
+            }), encoding="utf-8")
+            result = probe.report(directory)
+            self.assertEqual(result["capture_format"], probe.MARKER_V2)
+            self.assertEqual(result["candidate_objects"], 7)
+            self.assertEqual(result["rack_mounts_captured"], 6)
+            self.assertEqual(result["rack_mounts_detected"], 6)
+            self.assertTrue(result["complete_rack_mount_census"])
+            self.assertEqual(result["rack_mount_y_clusters_rounded"], {"1": 3, "6": 3})
+            self.assertEqual(len(result["rack_mount_native_field_schema"]), 2)
+            y = [row["y"] for row in result["ranked_candidate_preview"][:4]]
+            self.assertEqual(y, [1.0, 6.0, 1.0, 6.0])
+            self.assertFalse(result["truncated_by_object_cap"])
+
+    def test_active_scan_cannot_enqueue_a_second_request_or_show_stale_snapshot(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, directory = game_fixture(Path(d))
+            capture_fixture(directory)
+            (directory / "scan.inprogress").write_text("SCANNING_V2")
+            self.assertEqual(probe.request(directory)["category"], "SCAN_IN_PROGRESS")
+            self.assertEqual(probe.report(directory)["category"], "SCAN_IN_PROGRESS")
+            self.assertFalse((directory / "scan.request").exists())
+
+    def test_v2_bad_mount_counts_and_kinds_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, directory = game_fixture(Path(d))
+            rows = [{"kind": "rack_mount", "name": "RackMount", "y": 1}]
+            (directory / "capture.jsonl").write_text(
+                json.dumps(rows[0]) + "\\n", encoding="utf-8")
+            summary = {
+                "format": probe.MARKER_V2, "version": 2, "candidates": 1,
+                "rack_mounts_seen": 1, "rack_mounts_captured": 1,
+                "other_candidates_captured": 0,
+            }
+            (directory / "summary.json").write_text(json.dumps(summary))
+            self.assertEqual(probe.load_capture(directory)[1], rows)
+            summary["rack_mounts_captured"] = 0
+            (directory / "summary.json").write_text(json.dumps(summary))
+            with self.assertRaisesRegex(probe.ProbeError, "V2_RACK_MOUNT_COUNTS_INCONSISTENT"):
+                probe.load_capture(directory)
+            summary["rack_mounts_captured"] = 1
+            (directory / "summary.json").write_text(json.dumps(summary))
+            (directory / "capture.jsonl").write_text(
+                json.dumps({"kind": "undefined", "name": "RackMount"}) + "\\n")
+            with self.assertRaisesRegex(probe.ProbeError, "INVALID_V2_CANDIDATE_KIND"):
+                probe.load_capture(directory)
+
+    def test_new_census_limits_and_metadata_only_field_discovery(self):
+        source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
+        self.assertIn("MaxRackMounts = 1400", source)
+        self.assertIn("MaxOtherCandidates = 160", source)
+        self.assertIn("MaxObjects = 60000", source)
+        self.assertIn("MaxChildrenPerNode = 2048", source)
+        self.assertIn("WASEKU_ATLAS_PROBE_V2", source)
+        self.assertIn("il2cpp_class_get_fields(klass, ref iter)", source)
+        self.assertIn("il2cpp_field_get_name_", source)
+        self.assertIn("il2cpp_type_get_name_", source)
+        self.assertNotIn("il2cpp_field_get_value(", source)
+        self.assertIn("complete_rack_mount_census", source)
+        self.assertIn("scan.inprogress", source)
+
     def test_csharp_only_scans_and_never_mutates_game_objects(self):
         source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
         self.assertIn("GetRootGameObjects", source)
         self.assertIn("GetComponents<Component>", source)
         self.assertIn("il2cpp_object_get_class", source)
-        self.assertIn("MaxObjects = 6500", source)
-        self.assertIn("MaxCandidates = 400", source)
+        self.assertIn("MaxObjects = 60000", source)
+        self.assertIn("MaxRackMounts = 1400", source)
         self.assertIn("scan.request", source)
         self.assertIn("GetInstanceID()", source)
         self.assertIn("not persistent rack", source.lower())
