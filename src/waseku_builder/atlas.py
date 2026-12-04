@@ -14,6 +14,10 @@ from typing import Iterable, Mapping
 ELEVATION = 5.0
 EPSILON = 0.02
 ZONES = {"hall": "F1", "dmz": "DMZ", "other": "OTHER"}
+# Historical OTHER is the separate Designer Room (via engineer PC).
+# Never include it in normal datacenter rack-role assignment.
+PROTECTED_NON_BUILD_ZONES = frozenset({"OTHER"})
+
 ROLE_ZONES = {
     "f1": "F1", "f2": "F2", "dmz": "DMZ",
     "étage 1": "F1", "etage 1": "F1",
@@ -192,6 +196,8 @@ def assign_roles(atlas: list[dict], roles: Iterable[Mapping[str, object]]) -> li
     seen_ids: set[str] = set()
     for role in roles:
         raw_zone = str(role.get("zone", role.get("zone_proposee", ""))).strip()
+        if raw_zone.lower() in ("other", "designer room", "designer_room", "designer-room"):
+            raise AtlasError("DESIGNER_ROOM_PROTECTED_NO_PLACEMENT")
         zone = ROLE_ZONES.get(raw_zone.lower())
         if zone is None:
             raise AtlasError(f"Unknown planned zone: {raw_zone!r}")
