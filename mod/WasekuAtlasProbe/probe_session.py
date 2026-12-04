@@ -159,7 +159,7 @@ def cluster(items: list[dict]) -> dict[str, int]:
     for item in items:
         try:
             histogram[str(round(float(item["y"])))] += 1
-        except (TypeError, KeyError, ValueError):
+        except (TypeError, KeyError, ValueError, OverflowError):
             pass
     return dict(sorted(histogram.items(), key=lambda p: (-p[1], p[0]))[:12])
 
@@ -171,7 +171,7 @@ def diverse_preview(mounts: list[dict], others: list[dict]) -> list[dict]:
     for item in mounts:
         try:
             height = round(float(item.get("y", 0)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             height = -999
         buckets.setdefault(height, []).append(item)
     selected: list[dict] = []
