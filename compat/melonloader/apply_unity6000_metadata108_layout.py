@@ -130,7 +130,7 @@ def verify_checkout(checkout: Path) -> None:
 def git_apply(checkout: Path, patch_file: Path, args: list[str]) -> bool:
     try:
         p = subprocess.run(
-            ["git", "-C", str(checkout), "apply", "--whitespace=nowarn", *args, str(patch_file)],
+            ["git", "-C", str(checkout), "apply", "--whitespace=nowarn", "--ignore-space-change", *args, str(patch_file)],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as exc:
