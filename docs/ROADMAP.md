@@ -21,8 +21,8 @@
 - [x] Inspect Windows PE import module names and pinned proxy SOURCE: 17 imports, no unknown names/self-import, **172/172 Windows tests**
 - [x] Run first real game IL2CPP metadata 108 parse with pinned Cpp2IL without output generation (**user-reported PASS, Dec 3; 181/181 tests**; see [evidence](CPP2IL_108_REAL_PASS.md))
 - [ ] Validate full managed/native dependency closure and actual proxy forwarding **before** any isolated game-copy test
-- [ ] Confirm Unity 6000.6.10f1 / metadata108 compatibility in a separate game test setup **without DS-InteropFix**
-- [ ] Compile and test read-only WasekuAtlasProbe locally; record logs without secrets
+- [x] Confirm Unity 6000.6.10f1 / metadata108 runtime support in a reversible Steam test **without DS-InteropFix** (user-provided real startup log, Dec 4: `Support Module Loaded`, scene hooks, injected classes, normal quit)
+- [ ] Compile and test read-only WasekuAtlasProbe locally; **source, .NET6 build/install script and bounded scene capture CLI implemented**, Windows compile/gameplay evidence pending ([instructions](FIRST_ATLAS_PROBE.md))
 - [ ] Capture rack mount candidates on both floors and DMZ
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors
 - [x] Add a local bounded MS-NRBF **read-only** rack snapshot comparer for manual game-created before/after saves
