@@ -133,3 +133,57 @@ after reviewing any private details. No rebuild or repeated interop generation
 is needed for this diagnostic. Once the report is collected, restore the
 existing loader backup using the `restore` command documented above. If you
 already restored, run `prepare --live-test` again first.
+
+
+## Native System.Object compatibility fix (2026-12-04)
+
+The real Data Center debug log showed the precise failure:
+
+```text
+System.ArgumentException: Base class Il2CppSystem.Object is value type and can't be inherited from
+at Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp
+at MelonLoader.Support.MonoEnumeratorWrapper.Register()
+at MelonLoader.Support.Main.Initialize()
+```
+
+The pinned Il2CppInterop runtime's Unity-2023-era `Class_29_2.ValueType` access
+reads `Il2CppClass.byval_arg/this_arg` bitfields. A false positive is
+possible if Unity 6000.6 changed that layout. For Unity 6000+, the new
+source patch asks the game's own `il2cpp_class_is_valuetype` export
+instead of trusting stale bitfields; prior Unity versions preserve their
+previous behavior. Before registering coroutine support, the patched
+MelonLoader support module logs and checks the **native** class name,
+namespace and value-type classification for `Il2CppSystem.Object`.
+It refuses injection if native System.Object is missing or appears invalid.
+This is not a blanket bypass of value-type or native ABI checks.
+
+The change is packaged as `1.6.0-waseku.3` so rebuilds cannot reuse
+the previous runtime DLL via the local NuGet feed. It needs a new Windows
+build; it has **not** yet been validated against the running game.
+
+**Testing, from repo root with Data Center closed:**
+
+```powershell
+py -3 .\compat\melonloader\live_loader_smoke.py restore --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\compat\melonloader\Build-Compat.ps1 -Mode Build
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Build
+py -3 .\compat\melonloader\live_loader_smoke.py prepare --game-dir "D:\SteamLibrary\steamapps\common\Data Center" --live-test
+py -3 .\compat\melonloader\live_loader_smoke.py debug --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+```
+
+On `PASS`, launch Data Center **from Steam**, then close it and run:
+
+```powershell
+py -3 .\compat\melonloader\live_loader_smoke.py report --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+```
+
+The report exposes `native_corlib_probe`, `markers.support_module_loaded`
+and any `support_module_exception_context`. Collect it **before**
+restoring, then run `restore` after closing the game.
+
+If native `System.Object` itself reports `valueType=True`, this indicates
+an incorrect native class pointer or a deeper Unity runtime incompatibility,
+not merely the outdated bitfield getter. Do not remove the identity guard
+or attempt to inject into an invalid base.
