@@ -71,6 +71,12 @@ def patch_main(source: str) -> tuple[str, bool]:
 
 
 def patch_version(source: str) -> tuple[str, bool]:
+    # The full v108 layout patch advances to .5; rerunning the earlier
+    # enum flag patch must never downgrade the newer package.
+    normalized = source.replace("\r\n", "\n")
+    later = "<Il2CppInteropVersion>1.6.0-waseku.5</Il2CppInteropVersion>"
+    if normalized.count(later) == 1 and OLD_VERSION not in normalized and NEW_VERSION not in normalized:
+        return normalized, False
     return patch_once(source, OLD_VERSION, NEW_VERSION)
 
 
