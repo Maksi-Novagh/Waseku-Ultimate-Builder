@@ -67,6 +67,13 @@ class AtlasTests(unittest.TestCase):
         self.assertEqual(len(assigned), 3)
         self.assertTrue(all(r["installed"] for r in assigned))
 
+    def test_designer_room_role_is_explicitly_forbidden(self):
+        atlas, _ = build_atlas(reference())
+        for name in ("OTHER", "other", "designer room", "designer_room"):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(AtlasError, "DESIGNER_ROOM_PROTECTED_NO_PLACEMENT"):
+                    assign_roles(atlas, [{"rack_id": "FORBIDDEN-1", "zone": name}])
+
     def test_no_extra_roles_in_small_zone(self):
         atlas, _ = build_atlas(reference())
         with self.assertRaises(AtlasError):
