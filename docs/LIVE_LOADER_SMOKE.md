@@ -187,3 +187,43 @@ If native `System.Object` itself reports `valueType=True`, this indicates
 an incorrect native class pointer or a deeper Unity runtime incompatibility,
 not merely the outdated bitfield getter. Do not remove the identity guard
 or attempt to inject into an invalid base.
+
+
+## Unity 6000 enum-bitfield follow-up (2026-12-04)
+
+The actual Windows rebuild using interop 1.6.0-waseku.3 completed and passed
+219 local Python tests. Steam startup still reported:
+
+- Native probe: `System.Object; valueType=False` (confirmed valid native class).
+- `MonoEnumeratorWrapper.Register()` -> `Base class Il2CppSystem.Object is value type`.
+- Support module never loaded.
+
+The pinned injector's original test is **`baseClassPointer.ValueType || baseClassPointer.EnumType`** with a single error message for either condition. `ValueType` had already been corrected to native IL2CPP, but `EnumType` still read the old pre-Unity-6 `Il2CppClass` bitfield. **This is the next suspected cause, not yet proven.**
+
+The next fix (`1.6.0-waseku.4`) uses the real
+`il2cpp_class_is_enum` native export for Unity 6000+, retains the previous
+behavior for older Unity releases, and adds `enumType` to the System.Object
+identity probe. It does **not** disable `ClassInjector` validation.
+
+With the game **closed** and the earlier temporary loader still installed:
+
+```powershell
+py -3 .\compat\melonloader\live_loader_smoke.py restore --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\compat\melonloader\Build-Compat.ps1 -Mode Build
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Build
+py -3 .\compat\melonloader\live_loader_smoke.py prepare --game-dir "D:\SteamLibrary\steamapps\common\Data Center" --live-test
+py -3 .\compat\melonloader\live_loader_smoke.py debug --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+```
+
+On two PASS results, start normally from Steam, close and run:
+
+```powershell
+py -3 .\compat\melonloader\live_loader_smoke.py report --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+```
+
+Check whether the native corlib probe reports `enumType=False` and
+`markers.support_module_loaded=true`. If it fails, send
+`support_module_exception_context` and `native_corlib_probe` without
+changing the next component blindly. Restore after copying the report.
