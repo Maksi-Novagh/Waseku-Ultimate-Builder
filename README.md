@@ -3,6 +3,8 @@
 Community-driven, **unofficial** tools for planning and documenting large Data Center installations.
 
 > Status: **alpha / research**. Targets Data Center beta 1.1.99. Nothing in this repository is an official Waseku product. There is **no working automatic in-game builder or save writer**.
+>
+> **Runtime milestone (Dec 4, 2026):** Real Steam logs confirm the patched MelonLoader v0.7.3 support module loads on Unity 6000.6.10f1 / IL2CPP metadata v108. The first read-only scene scanner is now in `mod/WasekuAtlasProbe/`; its compilation and in-game operation are **awaiting Windows testing**. See [first AtlasProbe test](docs/FIRST_ATLAS_PROBE.md).
 
 ## Goals
 
@@ -134,7 +136,7 @@ See [the actual-game smoke test](docs/REAL_GAME_SMOKE_TEST.md) for what it does 
 
 ### Experimental MelonLoader v108 compatibility source build
 
-The `compat/melonloader` folder contains a **pinned, isolated compatibility build** for Data Center Unity 6000.6.10f1 / IL2CPP metadata 108. Windows has confirmed **172/172 tests**, managed and NativeAOT compilation, 497/497 MelonLoader exports (plus the documented nethost export), a conflict-free virtual layout and a clean **static** Windows import-name inventory. **No DS-InteropFix dependency** is introduced. **Runtime game launching and mod operation remain unverified**; these source-build outputs are NOT install-ready.
+The `compat/melonloader` folder contains a **pinned, isolated compatibility build** for Data Center Unity 6000.6.10f1 / IL2CPP metadata 108. Windows has confirmed **172/172 tests**, managed and NativeAOT compilation, 497/497 MelonLoader exports (plus the documented nethost export), a conflict-free virtual layout and a clean **static** Windows import-name inventory. **No DS-InteropFix dependency** is introduced. **Real runtime validation succeeded on Dec 4** for the *loader itself*, under a manually opted-in reversible Steam smoke session. This does not yet validate the new WasekuAtlasProbe mod or game modification.
 
 See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a successful local `Build`, run the **read-only** `py -3 .\compat\melonloader\audit_stage.py --workspace "$env:LOCALAPPDATA\WasekuMelonLoaderCompat"` before even considering isolated runtime tests; this **never authorizes live installation**.
 
