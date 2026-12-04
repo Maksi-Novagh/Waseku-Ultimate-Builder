@@ -32,7 +32,7 @@ $Pins = [ordered]@{
     }
 }
 
-$PackageVersion = "1.6.0-waseku.1"
+$PackageVersion = "1.6.0-waseku.2"
 
 function Invoke-Verified {
     param([string] $Executable, [string[]] $Arguments)
@@ -123,6 +123,10 @@ else {
 # "pre-release.18"; explicitly select the bundled .NET 10-compatible Cpp2IL.
 # Run on every Prepare/Build: it is safe for the already patched workspace.
 Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_netcore_gate.py"),
+    "--workspace", $Workspace)
+# Existing local source checkouts must receive the overload-helper fix and
+# upgraded NuGet package version before repacking / rebuilding MelonLoader.
+Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_generic_method_store_collisions.py"),
     "--workspace", $Workspace)
 
 if ($Mode -eq "Prepare") {
