@@ -1,4 +1,13 @@
-# WasekuAtlasProbe v0.3 field census and coordinate atlas — Data Center 1.1.99
+# WasekuAtlasProbe v0.3.2 — fix cloned RackMount names and inspect placement data metadata
+## Critical v0.3 regression confirmed (2026-12-04)
+
+The first v0.3 Steam run completed all **63,681** loaded-scene objects, with zero skipped/pending nodes and a working CSV export, but returned only **217 RackMounts** versus **1,049 native RackMounts** in the preceding partial v0.2 scan. The difference is **416 missing on each floor**. Code analysis identified the exact cause: Unity clone names contain a space (`RackMount (1)`), but v0.3 checked `RackMount(` and then skipped native inspection after the non-rack candidate quota filled. Details: [v0.3 scan evidence](ATLAS_V3_REAL_SCENE_EVIDENCE.md).
+
+**Do not use the old `output/atlas-v03/rack_mount_atlas.csv` as a complete map.** Version 0.3.2 now handles the names regardless of scenery quota and records native confirmation of all suffixed mounts. The next Windows test must recheck the floor totals; it is not yet a confirmed fix in the running game.
+
+Native `RackMount` methods discovered include `InstallRack(bool,int,bool)` and `InstantiateRack(InteractObjectData)`. Version 0.3.2 also lists **field names and field type names** from the `InteractObjectData` parameter type. It **does not call these methods, read those fields or modify rack state**.
+
+
 
 **2026-12-04** — The user has confirmed a real Steam launch with MelonLoader
 v0.7.3, the Unity 6000.6 metadata108 struct handlers, scene hooks, successful
@@ -17,7 +26,7 @@ persistent pad UID: both original safety caps were hit.
 
 **AtlasProbe 0.2 has now passed a real Steam scan**: 1,049 verified native RackMount objects (537 at Y=1, 512 at Y=6) with five native field names/types, and 0 skipped objects. However its 60,000-object traversal limit left 767 nodes queued. See [the verified evidence](ATLAS_V2_REAL_SCENE_EVIDENCE.md).
 
-**AtlasProbe 0.3** is the next version on `main`. It extends traversal to 150,000 objects, retains per-frame work bounds, captures up to 2,200 RackMounts separately from scenery, lists up to 96 native RackMount method signatures **without calling them**, and can export a coordinate-based CSV inventory. This version still needs a Windows build and in-game test.
+**AtlasProbe 0.3.2** is the next version on `main`. It extends traversal to 150,000 objects, retains per-frame work bounds, captures up to 2,200 RackMounts separately from scenery, lists up to 96 native RackMount method signatures **without calling them**, and can export a coordinate-based CSV inventory. The 0.3.2 hotfix still needs a Windows build and in-game test.
 
 ## What it does
 
@@ -114,9 +123,11 @@ before/after saves. Do not infer persistence from object instance IDs.
 When `report` confirms `READ_ONLY_SCENE_PROBE_CAPTURE` for the latest scan, export a private **geometry-only planning CSV** to the gitignored `output/` folder:
 
 ```powershell
-py -3 .\mod\WasekuAtlasProbe\probe_session.py atlas --game-dir "D:\SteamLibrary\steamapps\common\Data Center" --out ".\output\atlas-v03"
+py -3 .\mod\WasekuAtlasProbe\probe_session.py atlas --game-dir "D:\SteamLibrary\steamapps\common\Data Center" --out ".\output\atlas-v032"
 ```
 
 This produces `rack_mount_atlas.csv` with scene, X/Y/Z, rounded floor, native verification and an explicit `coordinate_preview_key`, plus `atlas_summary.json` with level counts, duplicate coordinates and completeness. **These keys are not game UIDs, and the atlas does not encode occupancy**. The exporter refuses an in-progress scan or an existing export folder containing previous outputs.
 
 Send the CLI `report` and `atlas` summaries. If it says `SCAN_IN_PROGRESS`, run only `report` again after the capture completes. If the C# build fails, send compiler errors; there is no need to recompile MelonLoader.
+
+The key lines in the new report are `suffixed_rack_mount_names_seen`, `suffixed_rack_mount_names_native_confirmed`, `named_rack_mounts_without_native_component`, `rack_mount_y_clusters_rounded`, `loaded_scene_traversal_complete`, and `instantiate_rack_parameter_field_schema`. An emptied scene queue does **not** by itself prove a full global native class census.
