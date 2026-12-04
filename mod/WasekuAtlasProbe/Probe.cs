@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
 using MelonLoader;
+using MelonLoader.Utils;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Il2CppInterop.Runtime;
@@ -77,7 +77,7 @@ namespace WasekuAtlasProbe
 
         public override void OnInitializeMelon()
         {
-            _outputDir = Path.Combine(AppContext.BaseDirectory, "UserData", "WasekuAtlasProbe");
+            _outputDir = Path.Combine(MelonEnvironment.UserDataDirectory, "WasekuAtlasProbe");
             _trigger = Path.Combine(_outputDir, "scan.request");
             try
             {
