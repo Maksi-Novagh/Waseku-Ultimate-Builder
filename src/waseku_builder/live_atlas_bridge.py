@@ -328,3 +328,101 @@ def export_live_atlas_audit(result: dict, directory: str | Path) -> None:
             writer = csv.DictWriter(file, fieldnames=columns, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(rows)
+
+
+
+def _read_audit_result_csv(path: Path, fields: Iterable[str]) -> list[dict[str, str]]:
+    """Read our own bounded audit CSV, including empty-but-valid files."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
+        raise LiveAtlasError("AUDIT_CSV_MISSING_OR_UNSAFE")
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if not reader.fieldnames or not set(fields).issubset(reader.fieldnames):
+                raise LiveAtlasError("AUDIT_CSV_COLUMNS_MISSING")
+            result = []
+            for row in reader:
+                if len(result) >= MAX_ROWS:
+                    raise LiveAtlasError("AUDIT_CSV_ROW_LIMIT")
+                if None in row:
+                    raise LiveAtlasError("AUDIT_CSV_EXTRA_COLUMNS")
+                result.append(row)
+            return result
+    except (OSError, UnicodeError, csv.Error) as exc:
+        raise LiveAtlasError("AUDIT_CSV_UNREADABLE") from exc
+
+
+def inspect_live_atlas_discrepancy(audit_dir: str | Path) -> dict:
+    """Summarize exactly one mismatched live/historical pair; never reinterpret it.
+
+    Reads only geometry_audit.json and the two mismatch CSVs produced by
+    audit-live-atlas. No historical UID or full coordinates are uploaded.
+    Does not write any files or change geometry tolerance.
+    """
+    folder = Path(audit_dir)
+    if folder.is_symlink() or not folder.is_dir():
+        raise LiveAtlasError("AUDIT_DIRECTORY_MISSING_OR_UNSAFE")
+    summary_path = folder / "geometry_audit.json"
+    if (summary_path.is_symlink() or not summary_path.is_file()
+        or summary_path.stat().st_size > 64_000):
+        raise LiveAtlasError("AUDIT_SUMMARY_MISSING_OR_UNSAFE")
+    try:
+        metadata = json.loads(summary_path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise LiveAtlasError("AUDIT_SUMMARY_INVALID_JSON") from exc
+    if (not isinstance(metadata, dict)
+        or metadata.get("source") != "LIVE_GAME_NATIVE_SCENE_AND_PRIVATE_HISTORICAL_REFERENCE"
+        or metadata.get("status") not in (
+            "GEOMETRY_MISMATCH_REVIEW_ONLY", "GEOMETRY_RECONCILED_REVIEW_ONLY")):
+        raise LiveAtlasError("UNSUPPORTED_AUDIT_SUMMARY")
+    unmatched = _read_audit_result_csv(
+        folder / "unmatched_live_coordinates.csv", OUTPUT_FIELDS,
+    )
+    missing = _read_audit_result_csv(
+        folder / "missing_historical_coordinates.csv", MISSING_FIELDS,
+    )
+    if (metadata.get("live_positions_not_in_history") != len(unmatched)
+        or metadata.get("historic_or_projected_positions_not_in_live_scene") != len(missing)):
+        raise LiveAtlasError("AUDIT_COUNTS_MISMATCH")
+    base = {
+        "source": "LOCAL_READ_ONLY_GEOMETRY_AUDIT",
+        "unmatched_live_positions": len(unmatched),
+        "missing_historical_positions": len(missing),
+        "coordinate_match_tolerance_per_axis": EPSILON,
+        "private_uid_values_exposed": False,
+        "automatic_match_or_uid_assignment": False,
+        "game_files_modified": False,
+    }
+    if len(unmatched) == len(missing) == 0:
+        if metadata["status"] != "GEOMETRY_RECONCILED_REVIEW_ONLY":
+            raise LiveAtlasError("AUDIT_STATUS_COUNTS_CONTRADICT")
+        return {"diagnostic": "NO_GEOMETRY_MISMATCH", **base}
+    if metadata["status"] != "GEOMETRY_MISMATCH_REVIEW_ONLY":
+        raise LiveAtlasError("AUDIT_STATUS_COUNTS_CONTRADICT")
+    if len(unmatched) != 1 or len(missing) != 1:
+        return {
+            "diagnostic": "MULTIPLE_UNMATCHED_POINTS_REQUIRE_MANUAL_REVIEW",
+            **base,
+            "note": "No arbitrary pairing or automatic tolerance expansion is performed.",
+        }
+    live_xyz = _coordinate(unmatched[0])
+    historic_xyz = _coordinate(missing[0])
+    zone = str(missing[0].get("zone", ""))
+    if zone not in ("F1", "F2", "DMZ", "OTHER"):
+        raise LiveAtlasError("UNKNOWN_HISTORICAL_DISCREPANCY_ZONE")
+    delta = tuple(live_xyz[i] - historic_xyz[i] for i in range(3))
+    if _near(live_xyz, historic_xyz):
+        raise LiveAtlasError("AUDIT_UNMATCHED_PAIR_INSIDE_MATCH_TOLERANCE")
+    distance = math.sqrt(sum(d*d for d in delta))
+    return {
+        "diagnostic": "SINGLE_UNMATCHED_PAIR_FOR_MANUAL_REVIEW",
+        **base,
+        "historical_zone": zone,
+        "historical_point_may_be_special_other": zone == "OTHER",
+        "live_scene": str(unmatched[0].get("scene", ""))[:180],
+        "live_xyz": [round(v, 4) for v in live_xyz],
+        "historical_xyz": [round(v, 4) for v in historic_xyz],
+        "live_minus_historical_xyz": [round(v, 4) for v in delta],
+        "distance_in_unity_units": round(distance, 4),
+        "warning": "A single outlier pair is NOT evidence the two objects are identical. Verify in the game before changing historical geometry.",
+    }
