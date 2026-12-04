@@ -27,7 +27,8 @@
 - [x] Verify AtlasProbe 0.3 full scene traversal (63,681 objects, queue empty), 15 native RackMount method signatures and coordinate CSV **but confirm name-filter regression undercounts mounts (217 vs previous 1,049)** ([real evidence](ATLAS_V3_REAL_SCENE_EVIDENCE.md))
 - [x] Verify AtlasProbe 0.3.2 in Steam Data Center (**264/264 tests, native 1,049 RackMounts: Y=1 537; Y=6 512; 832 clone names native-confirmed; 62,433 traversed; no drops**). `InteractObjectData` metadata includes `uid`, `position`, `rotation`, `rackTemplateId`; none of their values/semantics have been verified
 - [x] Run read-only live-vs-historical audit on Windows (**280 tests passed, 1,048/1,049 native mounts matched, all 32 old rack anchors found; one unmatched live and one missing historical point; no UID or occupancy verified**) ([instructions](LIVE_ATLAS_GEOMETRY_AUDIT.md))
-- [ ] Inspect single unmatched geometry pair with new `inspect-atlas-discrepancy` CLI and verify the historic `OTHER`/special point manually; never silently expand tolerance or claim UID authority
+- [x] User clarified historic `OTHER` point is in the **separate Designer Room**, accessible via engineer computer. Protect/exclude from all rack placements and BaseScene matching; **do not map or alter now**. Remaining unmatched live point stays `UNKNOWN` rather than being equated with the Designer Room
+- [ ] Optionally map Designer Room **read-only and separately**, only if specifically requested later
 - [ ] Capture rack mount candidates on both floors and DMZ
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors
 - [x] Add a local bounded MS-NRBF **read-only** rack snapshot comparer for manual game-created before/after saves
