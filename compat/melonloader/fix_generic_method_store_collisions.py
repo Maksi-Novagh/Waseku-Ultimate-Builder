@@ -77,6 +77,10 @@ def patch_context(source: str) -> tuple[str, bool]:
 
 
 def patch_version(source: str) -> tuple[str, bool]:
+    # The next Unity 6000 source fix advances the local package to .3.
+    # Never downgrade it when rerunning Build-Compat in the same workspace.
+    if source.count("<Il2CppInteropVersion>1.6.0-waseku.3</Il2CppInteropVersion>") == 1 and OLD_VERSION not in source and NEW_VERSION not in source:
+        return source, False
     if source.count(NEW_VERSION) == 1 and OLD_VERSION not in source:
         return source, False
     if source.count(OLD_VERSION) != 1 or NEW_VERSION in source:
