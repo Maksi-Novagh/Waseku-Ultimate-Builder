@@ -299,6 +299,27 @@ class ProbeSessionTests(unittest.TestCase):
             with self.assertRaisesRegex(probe.ProbeError, "ATLAS_INVALID_COORDINATE"):
                 probe.atlas(directory, Path(d) / "invalid", game)
 
+    def test_atlas_rejects_pending_scan_and_spreadsheet_formula_scene(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, directory = game_fixture(Path(d))
+            rows = [{"scene": "=HYPERLINK()", "kind": "rack_mount",
+                     "name": "RackMount", "native_components": ["RackMount"],
+                     "x": 1, "y": 1, "z": 2}]
+            (directory / "capture.jsonl").write_text(
+                json.dumps(rows[0]) + "\n", encoding="utf-8")
+            (directory / "summary.json").write_text(json.dumps({
+                "format": probe.MARKER_V2, "version": 2, "candidates": 1,
+                "rack_mounts_seen": 1, "rack_mounts_captured": 1,
+                "other_candidates_captured": 0, "queue_exhausted": True,
+                "complete_rack_mount_census": True
+            }), encoding="utf-8")
+            (directory / "scan.inprogress").write_text("SCANNING_V2")
+            with self.assertRaisesRegex(probe.ProbeError, "ATLAS_SCAN_STILL_RUNNING"):
+                probe.atlas(directory, Path(d) / "pending", game)
+            (directory / "scan.inprogress").unlink()
+            with self.assertRaisesRegex(probe.ProbeError, "ATLAS_INVALID_COORDINATE_OR_SCENE"):
+                probe.atlas(directory, Path(d) / "badscene", game)
+
     def test_atlas_never_writes_inside_game(self):
         with tempfile.TemporaryDirectory() as d:
             game, directory = game_fixture(Path(d))
