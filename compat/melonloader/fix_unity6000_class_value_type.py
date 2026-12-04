@@ -103,9 +103,10 @@ def patch_main(source: str) -> tuple[str, bool]:
 def patch_version(source: str) -> tuple[str, bool]:
     # The enum-type patch advances the package to .4; do not downgrade it
     # when Build-Compat is rerun in an already patched workspace.
-    later = "<Il2CppInteropVersion>1.6.0-waseku.4</Il2CppInteropVersion>"
-    if source.count(later) == 1 and OLD_VERSION not in source and NEW_VERSION not in source:
-        return source, False
+    for later_version in ("1.6.0-waseku.4", "1.6.0-waseku.5"):
+        later = f"<Il2CppInteropVersion>{later_version}</Il2CppInteropVersion>"
+        if source.count(later) == 1 and OLD_VERSION not in source and NEW_VERSION not in source:
+            return source, False
     if source.count(NEW_VERSION) == 1 and OLD_VERSION not in source:
         return source, False
     if source.count(OLD_VERSION) != 1 or NEW_VERSION in source:
