@@ -259,9 +259,17 @@ def report(directory: Path) -> dict:
         "rack_mounts_captured": len(mounts),
         "rack_mounts_detected": summary.get("rack_mounts_seen") if v2 else None,
         "rack_mounts_native_confirmed": summary.get("native_rack_mounts_seen") if v2 else None,
+        "suffixed_rack_mount_names_seen": summary.get("suffixed_rack_mount_names_seen") if v2 else None,
+        "suffixed_rack_mount_names_native_confirmed": summary.get("suffixed_rack_mount_names_native_confirmed") if v2 else None,
+        "named_rack_mounts_without_native_component": summary.get("named_rack_mounts_without_native_component") if v2 else None,
         "rack_mounts_dropped": summary.get("rack_mounts_dropped") if v2 else None,
         "other_candidates_dropped": summary.get("other_candidates_dropped") if v2 else None,
         "complete_rack_mount_census": summary.get("complete_rack_mount_census") is True if v2 else False,
+        "loaded_scene_traversal_complete": summary.get("queue_exhausted") is True,
+        "rack_detection_scope_note": (
+            "All loaded-scene objects traversed when complete, but only RackMount-named objects "
+            "and selected other objects have their native components inspected; "
+            "cannot prove a global class census."),
         "truncated_by_object_cap": not summary.get("queue_exhausted", False),
         "pending_nodes_at_finish": summary.get("pending_nodes_at_finish") if v2 else None,
         "traversal_children_skipped": (
@@ -351,6 +359,7 @@ def atlas(directory: Path, destination: Path, game: Path) -> dict:
         "source_capture": summary["format"],
         "source_scan_sequence": summary.get("sequence"),
         "coordinate_keys_are_game_uids": False,
+        "global_rack_mount_completeness_proven": False,
         "mounts_in_atlas": len(prepared),
         "native_verified_mounts": sum(r["native_component_verified"] == "true" for r in prepared),
         "ambiguous_coordinate_rows": sum(r["coordinate_ambiguous"] == "true" for r in prepared),
@@ -358,7 +367,7 @@ def atlas(directory: Path, destination: Path, game: Path) -> dict:
         "scan_incomplete": incomplete,
         "pending_nodes_at_finish": summary.get("pending_nodes_at_finish"),
         "rack_mounts_dropped": summary.get("rack_mounts_dropped"),
-        "note": "Geometric planning coordinates only; not persistent pad IDs or occupancy status. No placement."
+        "note": "Geometric planning coordinates only; not persistent pad IDs or occupancy status. Scene-name-based detection, not a global native class census. No placement."
     }
     out.mkdir(parents=True, exist_ok=True)
     csv_path = out / "rack_mount_atlas.csv"
