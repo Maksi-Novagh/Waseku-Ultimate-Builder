@@ -66,3 +66,32 @@ UnityPlayer/bootstrap load-order race; do not assume that is the cause
 unless the real log indicates it.
 
 No automatic racks or save writes are implemented by this test harness.
+
+
+## Second runtime test: generic helper collision fix (2026-12-04)
+
+First genuine Steam launch **reached MelonLoader 0.7.3 + Cpp2IL v108 + interop generation**. The first generated assembly integrity audit then refused a duplicated private nested type:
+`Unity.Collections.HashSetExtensions+MethodInfoStoreGeneric_ExceptWith_...`.
+The earlier "Game Not Found on RemoteAPI Host" message is informational; generation proceeds locally. Failed unstripping method counts are not the fatal error.
+
+Root cause in the pinned `Il2CppInterop.Generator/Contexts/MethodRewriteContext.cs`: distinct overloads may receive the same sanitized `UnmangledNameWithSignature`. The current source creates the generated `NativeMethodInfoPtr_...` fields and `MethodInfoStoreGeneric_...` nested types using that name. Our local-only source patch now disambiguates these **generated helper names** when a collision is detected, preserving every real method. Package version increases to `1.6.0-waseku.2` so NuGet cannot reuse the previous compiled generator from its cache.
+
+**Close the game and restore the old temporary test installation BEFORE rebuilding:**
+
+```powershell
+py -3 .\compat\melonloader\live_loader_smoke.py restore --game-dir "D:\SteamLibrary\steamapps\common\Data Center"
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\compat\melonloader\Build-Compat.ps1 -Mode Build
+pwsh -NoProfile -File .\compat\melonloader\Build-Native.ps1 -Mode Build
+py -3 .\compat\melonloader\live_loader_smoke.py prepare --game-dir "D:\SteamLibrary\steamapps\common\Data Center" --live-test
+```
+
+If `prepare` says PASS, launch Data Center from Steam, close it, and collect
+`live_loader_smoke.py report` as above; then run `restore`. Send the
+report plus any compilation error. Stop at the first failing command rather
+than mixing partially rebuilt components. Cpp2IL's previously tested pinned
+executable is reused when its hash and plugin are unchanged.
+
+**Not yet runtime-validated:** whether the rewritten helper names clear all
+Unity 6 duplicate-type conflicts and allow MelonLoader to load mods.
