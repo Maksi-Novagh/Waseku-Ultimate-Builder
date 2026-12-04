@@ -198,6 +198,10 @@ def report(directory: Path) -> dict:
                 "request_pending": False,
                 "next_step": "Scan is running inside Unity; check report again after [WASEKU] Capture finished"}
     marker_pending = (directory / "scan.request").exists()
+    if marker_pending and (directory / "summary.json").exists():
+        return {"category": "SCAN_REQUEST_QUEUED",
+                "request_pending": True,
+                "next_step": "A new scan is pending; do not mistake the old capture for the new run"}
     if not (directory / "summary.json").exists():
         return {"category": "SCAN_PENDING_OR_NOT_REQUESTED",
                 "request_pending": marker_pending,
@@ -219,7 +223,7 @@ def report(directory: Path) -> dict:
                     redact(name, 70) for name in (item.get("native_components") or [])[:5]],
                 "match_reason": redact(item.get("reason", ""), 24)
             })
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             continue
     metadata = summary.get("rack_mount_field_schema") or []
     if not isinstance(metadata, list):
