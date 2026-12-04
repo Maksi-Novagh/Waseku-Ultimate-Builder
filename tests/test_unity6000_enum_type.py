@@ -79,6 +79,15 @@ class Unity6000EnumTypeTests(unittest.TestCase):
                 module_spec.loader.exec_module(module)
                 self.assertEqual(module.patch_version(fix.NEW_VERSION), (fix.NEW_VERSION, False))
 
+    def test_previous_native_value_fix_accepts_extended_probe(self):
+        script = SCRIPT.parent / "fix_unity6000_class_value_type.py"
+        spec2 = importlib.util.spec_from_file_location("value6000_fix", script)
+        mod2 = importlib.util.module_from_spec(spec2)
+        spec2.loader.exec_module(mod2)
+        original = mod2.NEW_MAIN
+        extended, _ = fix.patch_main(original)
+        self.assertEqual(mod2.patch_main(extended), (extended, False))
+
     def test_compiler_wires_enum_fix_after_previous_fixes(self):
         compiler = (SCRIPT.parent / "Build-Compat.ps1").read_text(encoding="utf-8")
         self.assertLess(compiler.index('fix_unity6000_class_value_type.py'),
