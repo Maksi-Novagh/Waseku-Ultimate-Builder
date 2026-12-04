@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import csv
+import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -22,7 +25,7 @@ MARKER = "WASEKU_ATLAS_PROBE_V1"  # Legacy reader for the first successful scan
 MARKER_V2 = "WASEKU_ATLAS_PROBE_V2"
 MAX_SUMMARY = 64_000
 MAX_CAPTURE = 12_000_000
-MAX_CANDIDATES = 1800  # 1,400 RackMounts + 160 other candidates; spare headroom
+MAX_CANDIDATES = 2600  # 2,200 RackMounts + 160 other candidates; spare headroom
 MAX_PREVIEW = 16
 
 
@@ -232,6 +235,17 @@ def report(directory: Path) -> dict:
         "name": redact(item.get("name", ""), 100),
         "type": redact(item.get("type", ""), 120)
     } for item in metadata[:64] if isinstance(item, dict)]
+    methods = summary.get("rack_mount_method_schema") or []
+    if not isinstance(methods, list):
+        raise ProbeError("INVALID_RACK_METHOD_SCHEMA")
+    interesting = ("rack", "place", "build", "create", "spawn", "instantiate",
+                   "save", "load", "template", "mount", "destroy", "remove", "occup")
+    method_preview = [{
+        "name": redact(item.get("name", ""), 100),
+        "returns": redact(item.get("returns", ""), 100),
+        "parameters": [redact(p, 95) for p in (item.get("parameters") or [])[:8]]
+    } for item in methods if isinstance(item, dict)
+      and any(word in str(item.get("name", "")).lower() for word in interesting)][:40]
     v2 = summary["version"] == 2
     return {
         "category": "READ_ONLY_SCENE_PROBE_CAPTURE",
@@ -257,6 +271,9 @@ def report(directory: Path) -> dict:
         "rack_mount_y_clusters_rounded": cluster(mounts),
         "candidate_y_clusters_rounded": cluster(rows),
         "rack_mount_native_field_schema": fields,
+        "rack_mount_method_count_sampled": len(methods),
+        "rack_mount_relevant_method_schema": method_preview,
+        "census_scope": summary.get("census_scope") if v2 else None,
         "ranked_candidate_preview": preview,
         "warning": "Unity instance IDs and object names are not persistent rack mount UIDs; no placement performed.",
         "source": "LOCAL_GAME_SCENE_READ_ONLY"
@@ -280,9 +297,85 @@ def export(directory: Path, destination: Path, game: Path) -> dict:
             "note": "Files remain local, contain scene object names, and are not published or uploaded."}
 
 
+def atlas(directory: Path, destination: Path, game: Path) -> dict:
+    """Export a coordinate-based, read-only planning atlas (NOT game pad UIDs)."""
+    summary, rows = load_capture(directory)
+    if summary.get("version") != 2:
+        raise ProbeError("ATLAS_REQUIRES_V2_CAPTURE")
+    game = game.resolve()
+    out = destination.expanduser().resolve()
+    if out == game or game in out.parents or out == directory or directory in out.parents:
+        raise ProbeError("ATLAS_DESTINATION_INSIDE_GAME_REFUSED")
+    if out.is_symlink() or any((out / n).exists() for n in ("rack_mount_atlas.csv", "atlas_summary.json")):
+        raise ProbeError("ATLAS_OUTPUT_ALREADY_EXISTS_OR_UNSAFE")
+    mounts = [row for row in rows if is_rack_mount(row)]
+    prepared = []
+    coordinate_counts = Counter()
+    for item in mounts:
+        try:
+            scene = str(item["scene"])
+            x, y, z = (float(item[name]) for name in ("x", "y", "z"))
+            if not scene or len(scene) > 180 or not all(math.isfinite(v) for v in (x, y, z)):
+                raise ValueError()
+        except (KeyError, ValueError, TypeError, OverflowError) as exc:
+            raise ProbeError("ATLAS_INVALID_COORDINATE_OR_SCENE") from exc
+        identity = f"{scene}|{x:.3f}|{y:.3f}|{z:.3f}"
+        coordinate_counts[identity] += 1
+        native_confirmed = any(str(t).split(".")[-1] == "RackMount"
+                               for t in (item.get("native_components") or []))
+        prepared.append({
+            "coordinate_preview_key": "coord-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16],
+            "scene": scene,
+            "floor_y_rounded": round(y),
+            "x": f"{x:.3f}",
+            "y": f"{y:.3f}",
+            "z": f"{z:.3f}",
+            "native_component_verified": "true" if native_confirmed else "false",
+            "coordinate_ambiguous": "true" if coordinate_counts[identity] > 1 else "false",
+        })
+    # Mark ALL duplicate rows, including the first occurrence.
+    for row in prepared:
+        key = f'{row["scene"]}|{row["x"]}|{row["y"]}|{row["z"]}'
+        row["coordinate_ambiguous"] = "true" if coordinate_counts[key] > 1 else "false"
+    prepared.sort(key=lambda row: (row["scene"], row["floor_y_rounded"],
+                                   float(row["z"]), float(row["x"])))
+    floor_counts = Counter(str(row["floor_y_rounded"]) for row in prepared)
+    incomplete = summary.get("complete_rack_mount_census") is not True
+    stats = {
+        "format": "WASEKU_COORDINATE_ATLAS_V1",
+        "source_capture": summary["format"],
+        "source_scan_sequence": summary.get("sequence"),
+        "coordinate_keys_are_game_uids": False,
+        "mounts_in_atlas": len(prepared),
+        "native_verified_mounts": sum(r["native_component_verified"] == "true" for r in prepared),
+        "ambiguous_coordinate_rows": sum(r["coordinate_ambiguous"] == "true" for r in prepared),
+        "floors_by_rounded_y": dict(sorted(floor_counts.items())),
+        "scan_incomplete": incomplete,
+        "pending_nodes_at_finish": summary.get("pending_nodes_at_finish"),
+        "rack_mounts_dropped": summary.get("rack_mounts_dropped"),
+        "note": "Geometric planning coordinates only; not persistent pad IDs or occupancy status. No placement."
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    csv_path = out / "rack_mount_atlas.csv"
+    json_path = out / "atlas_summary.json"
+    if not prepared:
+        raise ProbeError("ATLAS_NO_RACK_MOUNTS")
+    try:
+        # Filenames and serialized fields are controlled and stable.
+        with csv_path.open("x", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(prepared[0]))
+            writer.writeheader()
+            writer.writerows(prepared)
+        json_path.write_text(json.dumps(stats, indent=2, sort_keys=True), encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        raise ProbeError("ATLAS_EXPORT_FAILED") from exc
+    return {"category": "READ_ONLY_COORDINATE_ATLAS_EXPORTED",
+            **stats, "output_files": ["rack_mount_atlas.csv", "atlas_summary.json"]}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("request", "report", "export"))
+    parser.add_argument("mode", choices=("request", "report", "export", "atlas"))
     parser.add_argument("--game-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, help="Local output directory for explicit private export")
     args = parser.parse_args()
@@ -293,10 +386,14 @@ def main() -> int:
             output("PASS", **request(directory))
         elif args.mode == "report":
             output("PASS", **report(directory))
-        else:
+        elif args.mode == "export":
             if args.out is None:
                 raise ProbeError("EXPORT_OUTPUT_DIRECTORY_REQUIRED")
             output("PASS", **export(directory, args.out, game))
+        else:
+            if args.out is None:
+                raise ProbeError("ATLAS_OUTPUT_DIRECTORY_REQUIRED")
+            output("PASS", **atlas(directory, args.out, game))
         return 0
     except (ProbeError, OSError, UnicodeError) as exc:
         reason = str(exc) if isinstance(exc, ProbeError) else "FILE_OPERATION_FAILED"
