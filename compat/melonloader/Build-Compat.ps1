@@ -32,7 +32,7 @@ $Pins = [ordered]@{
     }
 }
 
-$PackageVersion = "1.6.0-waseku.3"
+$PackageVersion = "1.6.0-waseku.4"
 
 function Invoke-Verified {
     param([string] $Executable, [string[]] $Arguments)
@@ -131,6 +131,10 @@ Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_generic_method_store_co
 # Unity 6000.6: read native class-value flags through GameAssembly export;
 # verifies corlib Object before injecting MonoEnumeratorWrapper.
 Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_unity6000_class_value_type.py"),
+    "--workspace", $Workspace)
+# Unity 6000.6: the original guard checks ValueType OR EnumType;
+# read BOTH native flags before class injection, keeping the guard active.
+Invoke-Verified py @("-3", (Join-Path $PSScriptRoot "fix_unity6000_enum_type.py"),
     "--workspace", $Workspace)
 
 if ($Mode -eq "Prepare") {
