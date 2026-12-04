@@ -278,6 +278,8 @@ def report(game: Path) -> dict:
         "loader_version_line": any("MelonLoader" in line and "v0." in line for line in lines),
         "interop_generation_successful": any("Assembly Generation Successful!" in line for line in lines),
         "support_module_loaded": any("Support Module Loaded:" in line for line in lines),
+        "waseku_atlas_probe_initialized": any("[WASEKU] AtlasProbe 0.1 ready" in line for line in lines),
+        "waseku_atlas_probe_capture_completed": any("[WASEKU] Capture finished" in line for line in lines),
         "native_corlib_probe_observed": any("Waseku native corlib:" in line for line in lines),
         "metadata108_layout_handler_selected": any("Waseku metadata108 handlers: class=NativeClassStructHandler_108_0; assembly=NativeAssemblyStructHandler_108_0" in line for line in lines),
         "cpp2il_mentioned": any("Cpp2IL" in line or "cpp2il" in line for line in lines),
