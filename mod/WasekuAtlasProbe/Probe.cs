@@ -184,7 +184,9 @@ namespace WasekuAtlasProbe
                     _seen++;
                     var name = Safe(obj.name);
                     var path = Safe(node.Path);
-                    var candidateByName = LooksRelevant(name) || LooksRelevant(path);
+                    // Match this object directly: matching an ancestor named
+                    // "Floor" would otherwise fill the 400-row cap with scenery.
+                    var candidateByName = LooksRelevant(name);
                     string[] componentTypes = Array.Empty<string>();
                     // Only inspect component names for likely objects; a few hundred
                     // native enumerations are much safer than introspecting all objects.
