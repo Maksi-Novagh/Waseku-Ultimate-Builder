@@ -147,6 +147,17 @@ class ProbeSessionTests(unittest.TestCase):
         self.assertIn("private static string Safe(string value)", source)
         self.assertNotIn("string? value", source)
 
+    def test_compiler_can_resolve_il2cpp_base_class_and_component_pointer(self):
+        project = (ROOT / "mod/WasekuAtlasProbe/WasekuAtlasProbe.csproj").read_text(encoding="utf-8")
+        script = (ROOT / "mod/WasekuAtlasProbe/Build-Probe.ps1").read_text(encoding="utf-8")
+        source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
+        self.assertIn('<Reference Include="Il2Cppmscorlib">', project)
+        self.assertIn(r'$(InteropDir)\Il2Cppmscorlib.dll', project)
+        self.assertIn('MelonLoader/Il2CppAssemblies/Il2Cppmscorlib.dll', script)
+        self.assertIn('@($exe, $melon, $interop, $corlib, $unity, $project)', script)
+        self.assertIn('IL2CPP.Il2CppObjectBaseToPtr(component)', source)
+        self.assertNotIn('component.Pointer', source)
+
     def test_build_only_uses_local_generated_game_references(self):
         project = (ROOT / "mod/WasekuAtlasProbe/WasekuAtlasProbe.csproj").read_text()
         script = (ROOT / "mod/WasekuAtlasProbe/Build-Probe.ps1").read_text()
