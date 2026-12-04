@@ -22,7 +22,7 @@ EXPECTED_PINS = {
     "Il2CppInteropSource": "d4535df0840963916a6bd2df2d935453e035b9eb",
     "Cpp2ILSource": "b5ad444b82267cb1e4b88b8b373c008105bdea52",
 }
-VERSION = "1.6.0-waseku.4"
+VERSION = "1.6.0-waseku.5"
 STAGED_PE = (
     "MelonLoader/net6/MelonLoader.dll",
     "MelonLoader/Dependencies/Il2CppAssemblyGenerator/Il2CppAssemblyGenerator.dll",
