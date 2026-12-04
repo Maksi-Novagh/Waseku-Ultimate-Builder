@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Il2CppInterop.Runtime;
 
-[assembly: MelonInfo(typeof(WasekuAtlasProbe.Probe), "Waseku Atlas Probe", "0.1.0", "Waseku Builder")]
+[assembly: MelonInfo(typeof(WasekuAtlasProbe.Probe), "Waseku Atlas Probe", "0.2.0", "Waseku Builder")]
 [assembly: MelonProcess("Data Center.exe")]
 
 namespace WasekuAtlasProbe
@@ -18,14 +18,20 @@ namespace WasekuAtlasProbe
     // transforms, wires, placement APIs, Harmony hooks or patching.
     public sealed class Probe : MelonMod
     {
-        private const int MaxObjects = 6500;
-        private const int MaxCandidates = 400;
+        // Generous bounded census: expected historic pads were ~1,048,
+        // so the original 400-result cap could never produce a full atlas.
+        private const int MaxObjects = 60000;
+        private const int MaxRackMounts = 1400;
+        private const int MaxOtherCandidates = 160;
         private const int MaxComponents = 12;
-        private const int MaxDepth = 28;
+        private const int MaxDepth = 32;
+        private const int MaxChildrenPerNode = 2048;
+        private const int MaxQueuedNodes = 80000;
+        private const int MaxFieldDefinitions = 64;
         private const int BatchSize = 70;
         private const int MaxFieldLength = 180;
         private const int MaxCaptures = 5;
-        private const string Marker = "WASEKU_ATLAS_PROBE_V1";
+        private const string Marker = "WASEKU_ATLAS_PROBE_V2";
         private static readonly string[] Keywords =
         {
             "rack", "server", "mount", "slot", "pad", "placement", "dmz",
@@ -34,8 +40,9 @@ namespace WasekuAtlasProbe
         };
 
         private readonly Queue<Node> _pending = new();
+        private readonly List<Candidate> _mounts = new();
         private readonly List<Candidate> _candidates = new();
-        private readonly Dictionary<string, int> _typeCounts = new(StringComparer.Ordinal);
+        private readonly List<FieldDefinition> _rackFields = new();
         private string _outputDir = "";
         private string _trigger = "";
         private string _scanReason = "manual_request";
@@ -45,6 +52,20 @@ namespace WasekuAtlasProbe
         private int _skipped;
         private int _captures;
         private int _sceneCount;
+        private int _rackMountsSeen;
+        private int _nativeRackMountsSeen;
+        private int _rackMountsDropped;
+        private int _otherCandidatesDropped;
+        private int _childrenSkipped;
+        private int _queueSkipped;
+        private int _depthChildrenSkipped;
+        private bool _fieldSchemaAttempted;
+
+        private sealed class FieldDefinition
+        {
+            public string name { get; set; } = "";
+            public string type { get; set; } = "";
+        }
 
         private sealed class Node
         {
@@ -73,6 +94,7 @@ namespace WasekuAtlasProbe
             public float z { get; set; }
             public string[] native_components { get; set; } = Array.Empty<string>();
             public string reason { get; set; } = "";
+            public string kind { get; set; } = "";
         }
 
         public override void OnInitializeMelon()
@@ -82,7 +104,12 @@ namespace WasekuAtlasProbe
             try
             {
                 Directory.CreateDirectory(_outputDir);
-                MelonLogger.Msg("[WASEKU] AtlasProbe 0.1 ready. Open a game save; run probe_session.py request from PowerShell.");
+                // A previous process may have crashed mid-scan: clear only
+                // our ephemeral marker, never the existing capture or saves.
+                var inProgress = Path.Combine(_outputDir, "scan.inprogress");
+                if (File.Exists(inProgress))
+                    File.Delete(inProgress);
+                MelonLogger.Msg("[WASEKU] AtlasProbe 0.2 ready. Open a world; run probe_session.py request from PowerShell.");
             }
             catch (Exception ex)
             {
@@ -116,6 +143,8 @@ namespace WasekuAtlasProbe
             {
                 _scanning = false;
                 _pending.Clear();
+                try { File.Delete(Path.Combine(_outputDir, "scan.inprogress")); }
+                catch (Exception) { }
                 MelonLogger.Error("[WASEKU] Probe error: " + ex.GetType().Name + ": " + Safe(ex.Message));
             }
         }
@@ -123,12 +152,22 @@ namespace WasekuAtlasProbe
         private void BeginScan()
         {
             _pending.Clear();
+            _mounts.Clear();
             _candidates.Clear();
-            _typeCounts.Clear();
+            _rackFields.Clear();
+            _fieldSchemaAttempted = false;
             _seen = 0;
             _skipped = 0;
             _sceneCount = 0;
+            _rackMountsSeen = 0;
+            _nativeRackMountsSeen = 0;
+            _rackMountsDropped = 0;
+            _otherCandidatesDropped = 0;
+            _childrenSkipped = 0;
+            _queueSkipped = 0;
+            _depthChildrenSkipped = 0;
             _scanReason = "manual_request";
+            File.WriteAllText(Path.Combine(_outputDir, "scan.inprogress"), "SCANNING_V2");
 
             // Each loaded scene is consulted; additive scenes are not skipped.
             for (var index = 0; index < SceneManager.sceneCount; index++)
@@ -150,7 +189,12 @@ namespace WasekuAtlasProbe
                         var name = Safe(root.name);
                         var tr = root.transform;
                         if (tr != null)
-                            _pending.Enqueue(new Node(tr, name, sceneName, 0));
+                        {
+                            if (_pending.Count < MaxQueuedNodes)
+                                _pending.Enqueue(new Node(tr, name, sceneName, 0));
+                            else
+                                _queueSkipped++;
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -184,39 +228,77 @@ namespace WasekuAtlasProbe
                     _seen++;
                     var name = Safe(obj.name);
                     var path = Safe(node.Path);
-                    // Match this object directly: matching an ancestor named
-                    // "Floor" would otherwise fill the 400-row cap with scenery.
+                    // The game has real "RackMount" components, so reserve
+                    // independent capacity for them. Do not lose second-floor
+                    // mounts to unrelated objects named "Floor" or "Server".
+                    var nameLooksLikeMount = name.Equals("RackMount", StringComparison.OrdinalIgnoreCase)
+                        || name.StartsWith("RackMount(", StringComparison.OrdinalIgnoreCase);
                     var candidateByName = LooksRelevant(name);
                     string[] componentTypes = Array.Empty<string>();
-                    // Only inspect component names for likely objects; a few hundred
-                    // native enumerations are much safer than introspecting all objects.
                     if (candidateByName || _seen <= 1000)
-                    {
                         componentTypes = GetNativeComponentNames(obj);
-                    }
+
+                    var nativeRackMount = componentTypes.Any(type =>
+                        type.Equals("RackMount", StringComparison.Ordinal)
+                        || type.EndsWith(".RackMount", StringComparison.Ordinal));
+                    var isMount = nameLooksLikeMount || nativeRackMount;
                     var matchedByType = componentTypes.Any(LooksRelevant);
-                    if ((candidateByName || matchedByType) && _candidates.Count < MaxCandidates)
+
+                    if (isMount)
                     {
-                        var world = tr.position;
-                        _candidates.Add(new Candidate
+                        _rackMountsSeen++;
+                        if (nativeRackMount)
                         {
-                            scene = node.Scene,
-                            path = path,
-                            name = name,
-                            unity_instance_id = obj.GetInstanceID(),
-                            x = Finite(world.x),
-                            y = Finite(world.y),
-                            z = Finite(world.z),
-                            native_components = componentTypes,
-                            reason = candidateByName ? "name_or_path" : "native_component"
-                        });
+                            _nativeRackMountsSeen++;
+                            if (!_fieldSchemaAttempted)
+                                ReadRackMountFieldSchema(obj);
+                        }
                     }
 
-                    if (node.Depth >= MaxDepth)
-                        continue;
-                    var count = Math.Min(tr.childCount, 200);
-                    for (int child = 0; child < count && _pending.Count < MaxObjects * 2; child++)
+                    if (isMount || candidateByName || matchedByType)
                     {
+                        var isAllowed = isMount
+                            ? _mounts.Count < MaxRackMounts
+                            : _candidates.Count < MaxOtherCandidates;
+                        if (isAllowed)
+                        {
+                            var world = tr.position;
+                            var row = new Candidate
+                            {
+                                scene = node.Scene,
+                                path = path,
+                                name = name,
+                                unity_instance_id = obj.GetInstanceID(),
+                                x = Finite(world.x),
+                                y = Finite(world.y),
+                                z = Finite(world.z),
+                                native_components = componentTypes,
+                                reason = nativeRackMount ? "native_RackMount"
+                                    : candidateByName ? "name" : "native_component",
+                                kind = isMount ? "rack_mount" : "other"
+                            };
+                            if (isMount) _mounts.Add(row);
+                            else _candidates.Add(row);
+                        }
+                        else if (isMount) _rackMountsDropped++;
+                        else _otherCandidatesDropped++;
+                    }
+
+                    var childCount = tr.childCount;
+                    if (node.Depth >= MaxDepth)
+                    {
+                        _depthChildrenSkipped += childCount;
+                        continue;
+                    }
+                    var allowedChildren = Math.Min(childCount, MaxChildrenPerNode);
+                    _childrenSkipped += childCount - allowedChildren;
+                    for (int child = 0; child < allowedChildren; child++)
+                    {
+                        if (_pending.Count >= MaxQueuedNodes)
+                        {
+                            _queueSkipped += allowedChildren - child;
+                            break;
+                        }
                         var next = tr.GetChild(child);
                         if (next != null)
                             _pending.Enqueue(new Node(next,
@@ -230,6 +312,53 @@ namespace WasekuAtlasProbe
             }
             if (_pending.Count == 0 || _seen >= MaxObjects)
                 FinishScan();
+        }
+
+        // Metadata-only schema: reveal field NAMES and TYPE NAMES of the
+        // first native RackMount component, never read field values and never
+        // call arbitrary game methods or reflection property getters.
+        private void ReadRackMountFieldSchema(GameObject obj)
+        {
+            _fieldSchemaAttempted = true;
+            try
+            {
+                var components = obj.GetComponents<Component>();
+                if (components == null)
+                    return;
+                for (int i = 0; i < Math.Min(components.Length, MaxComponents); i++)
+                {
+                    var item = components[i];
+                    if (item == null)
+                        continue;
+                    var pointer = IL2CPP.Il2CppObjectBaseToPtr(item);
+                    if (pointer == IntPtr.Zero)
+                        continue;
+                    var klass = IL2CPP.il2cpp_object_get_class(pointer);
+                    if (klass == IntPtr.Zero)
+                        continue;
+                    var className = IL2CPP.il2cpp_class_get_name_(klass);
+                    if (className != "RackMount")
+                        continue;
+                    var iter = IntPtr.Zero;
+                    for (int fieldIndex = 0; fieldIndex < MaxFieldDefinitions; fieldIndex++)
+                    {
+                        var field = IL2CPP.il2cpp_class_get_fields(klass, ref iter);
+                        if (field == IntPtr.Zero)
+                            break;
+                        var name = Safe(IL2CPP.il2cpp_field_get_name_(field));
+                        var typePointer = IL2CPP.il2cpp_field_get_type(field);
+                        var type = typePointer == IntPtr.Zero ? ""
+                            : Safe(IL2CPP.il2cpp_type_get_name_(typePointer));
+                        _rackFields.Add(new FieldDefinition { name = name, type = type });
+                    }
+                    MelonLogger.Msg("[WASEKU] RackMount native metadata fields: " + _rackFields.Count);
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Warning("[WASEKU] RackMount metadata discovery skipped: " + ex.GetType().Name);
+            }
         }
 
         private static string[] GetNativeComponentNames(GameObject obj)
@@ -295,34 +424,53 @@ namespace WasekuAtlasProbe
         private void FinishScan()
         {
             _scanning = false;
+            var pendingAtEnd = _pending.Count;
             _pending.Clear();
             _captures++;
             try
             {
                 Directory.CreateDirectory(_outputDir);
-                // Latest bounded capture only. Never write Unity/game save paths.
+                // Two independent reservoirs: capture all real mount candidates
+                // before non-mount scenery. No scene/game data is modified.
                 var output = Path.Combine(_outputDir, "capture.jsonl");
                 var tmp = output + ".tmp";
                 using (var stream = new StreamWriter(tmp, false))
                 {
+                    foreach (var row in _mounts)
+                        stream.WriteLine(JsonSerializer.Serialize(row));
                     foreach (var row in _candidates)
                         stream.WriteLine(JsonSerializer.Serialize(row));
                 }
                 File.Move(tmp, output, true);
 
+                var complete = pendingAtEnd == 0 && _childrenSkipped == 0
+                    && _queueSkipped == 0 && _depthChildrenSkipped == 0;
                 var summary = new
                 {
                     format = Marker,
-                    version = 1,
+                    version = 2,
                     sequence = _captures,
                     scan_reason = _scanReason,
                     loaded_scenes = _sceneCount,
                     objects_visited = _seen,
                     skipped_objects = _skipped,
-                    candidates = _candidates.Count,
+                    candidates = _mounts.Count + _candidates.Count,
+                    rack_mounts_seen = _rackMountsSeen,
+                    native_rack_mounts_seen = _nativeRackMountsSeen,
+                    rack_mounts_captured = _mounts.Count,
+                    rack_mounts_dropped = _rackMountsDropped,
+                    other_candidates_captured = _candidates.Count,
+                    other_candidates_dropped = _otherCandidatesDropped,
+                    rack_mount_field_schema = _rackFields,
                     total_objects_limit = MaxObjects,
-                    candidates_limit = MaxCandidates,
-                    queue_exhausted = _seen < MaxObjects,
+                    rack_mounts_limit = MaxRackMounts,
+                    other_candidates_limit = MaxOtherCandidates,
+                    queue_exhausted = complete,
+                    pending_nodes_at_finish = pendingAtEnd,
+                    children_skipped_per_node_limit = _childrenSkipped,
+                    nodes_skipped_queue_limit = _queueSkipped,
+                    children_skipped_depth_limit = _depthChildrenSkipped,
+                    complete_rack_mount_census = complete && _rackMountsDropped == 0 && _skipped == 0,
                     identity_warning = "Unity instance IDs and transform names are NOT persistent rack-pad UIDs",
                     save_files_read = false,
                     placement_methods_called = false
@@ -332,12 +480,17 @@ namespace WasekuAtlasProbe
                 File.WriteAllText(summaryTmp, JsonSerializer.Serialize(summary));
                 File.Move(summaryTmp, summaryPath, true);
                 MelonLogger.Msg("[WASEKU] Capture finished: " + _seen +
-                                " objects, " + _candidates.Count + " candidates, " +
-                                _skipped + " skips. See UserData/WasekuAtlasProbe/");
+                    " objects, " + _rackMountsSeen + " RackMounts seen, " +
+                    _rackMountsDropped + " dropped; complete=" + summary.complete_rack_mount_census);
             }
             catch (Exception ex)
             {
                 MelonLogger.Error("[WASEKU] Could not write capture: " + ex.GetType().Name);
+            }
+            finally
+            {
+                try { File.Delete(Path.Combine(_outputDir, "scan.inprogress")); }
+                catch (Exception) { }
             }
         }
     }
