@@ -17,7 +17,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from waseku_builder.live_atlas_bridge import (
     LiveAtlasError, audit_live_atlas, export_live_atlas_audit,
-    read_limited_csv, load_live_summary, LIVE_FIELDS, REFERENCE_FIELDS,
+    read_limited_csv, load_live_summary, LIVE_FIELDS, REFERENCE_FIELDS, _uid,
 )
 from waseku_builder.cli import main as cli_main
 
@@ -83,6 +83,52 @@ def write_csv(path, rows):
 
 
 class LiveAtlasBridgeTests(unittest.TestCase):
+    def test_signed_int32_uids_match_existing_game_save_reader(self):
+        for text, expected in (
+            ("-2147483648", -2147483648),
+            ("-0000042", -42),
+            ("+00012", 12),
+            ("0000", 0),
+            ("2147483647", 2147483647),
+            ("  -10  ", -10),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(_uid(text), expected)
+        for value in ("2147483648", "-2147483649", "1.0", "1e2",
+                      "=1+2", "", "7.0", "1_000", None, True):
+            with self.subTest(value=value):
+                with self.assertRaises(LiveAtlasError):
+                    _uid(value)
+
+    def test_negative_or_zero_padded_historical_uid_is_retained_as_unverified(self):
+        refs = reference()
+        refs[0]["uid"] = "-00000042"
+        refs[1]["uid"] = "+00101"
+        old = snapshot()
+        old[0]["uid"] = "-00000042"
+        old[1]["uid"] = "-0000009"
+        result = audit_live_atlas(live(), summary(), refs, old)
+        self.assertTrue(result["summary"]["geometry_fully_reconciled"])
+        self.assertEqual(result["summary"]["live_pad_uid_verified_count"], 0)
+        self.assertEqual(result["summary"]["automatic_placement_permitted_count"], 0)
+        pad = next(row for row in result["rows"] if row["zone"] == "F1" and row["x"] == "1.000")
+        self.assertEqual(pad["historical_pad_uid_unverified"], "-42")
+        self.assertEqual(pad["historical_installed_rack_uid_unverified"], "-42")
+        self.assertEqual(pad["current_pad_uid_verified"], "NO")
+        self.assertEqual(pad["current_occupancy"], "UNKNOWN")
+
+    def test_invalid_uid_error_specifies_source_and_csv_line_not_private_value(self):
+        refs = reference()
+        refs[2]["uid"] = "not-a-uid-secret"
+        with self.assertRaisesRegex(LiveAtlasError, "reference CSV line 4") as caught:
+            audit_live_atlas(live(), summary(), refs)
+        self.assertNotIn("not-a-uid-secret", str(caught.exception))
+        old = snapshot()
+        old[1]["uid"] = "bad-observed-secret"
+        with self.assertRaisesRegex(LiveAtlasError, "observed CSV line 3") as caught:
+            audit_live_atlas(live(), summary(), reference(), old)
+        self.assertNotIn("bad-observed-secret", str(caught.exception))
+
     def test_exact_live_geometry_reconciles_but_never_licenses_construction(self):
         plan = audit_live_atlas(live(), summary(), reference(), snapshot(), expect_live=6)
         stats = plan["summary"]
@@ -234,8 +280,10 @@ class LiveAtlasBridgeTests(unittest.TestCase):
             self.assertEqual(payload["live_game_mount_count"], 6)
             self.assertFalse(payload["game_saves_read_or_written"])
             self.assertNotIn(str(root), captured.getvalue())
-            self.assertEqual(len(list(csv.DictReader(
-                (dest / "live_verified_mount_review.csv").open(encoding="utf-8")))), 6)
+            with (dest / "live_verified_mount_review.csv").open(
+                encoding="utf-8", newline=""
+            ) as file:
+                self.assertEqual(len(list(csv.DictReader(file))), 6)
 
     def test_live_output_must_not_claim_uid_or_occupancy(self):
         src = (Path(__file__).resolve().parents[1] /
