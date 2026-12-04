@@ -37,7 +37,7 @@ class Unity6000Metadata108LayoutTests(unittest.TestCase):
             with self.assertRaisesRegex(fix.FixError, "FILE_SET_CHANGED"):
                 fix.validate_patch(fake_patch(list(fix.ALLOWED_PATHS)[:-1]))
             with self.assertRaisesRegex(fix.FixError, "PATHS_NOT_ALLOWED"):
-                fix.validate_patch(fake_patch(["../Data Center/evil.dll"] +
+                fix.validate_patch(fake_patch(["../DataCenter/evil.dll"] +
                     list(fix.ALLOWED_PATHS)[1:]))
 
     def test_fails_closed_on_wrong_git_blob(self):
