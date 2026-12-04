@@ -149,6 +149,8 @@ See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a 
 - \`docs/\` — documented facts, assumptions, safety, roadmap
 - \`mod/\` — experimental runtime-probe documentation (not required for offline planning)
 
+**Protected area:** the single historical `OTHER` point belongs to the **Designer Room**, reached through the engineer's computer. It is deliberately out of scope for rack planning, placement and automatic matching with BaseScene. Mapping it is optional future **read-only** work. See [the protection policy](docs/DESIGNER_ROOM_POLICY.md).
+
 ## Project policy
 
 All operations must be **preview / read-only by default**. Any future in-game deployment requires a separate explicit opt-in, a reversible test slot and a successful in-game save/reload verification. We do not run paid GitHub Actions for builds.
