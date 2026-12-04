@@ -111,3 +111,44 @@ your raw private UID CSV without reviewing it.
   snapshots, and reload to verify persistence.
 - Only after these checks may a separate **one-object** native-API
   integration be considered; no bulk placement is enabled now.
+
+
+## Real first audit result and single-point diagnosis (2026-12-04)
+
+The user ran this audit successfully after the signed Int32 fix, with **280
+Python tests OK**. The resulting evidence was:
+
+- Live native verified: **1,049**
+- Historic reference: **537** (plus 512 F2 projections = 1,049)
+- Live positions matching historical geometry: **1,048**
+- Live positions without history: **1**
+- Historic/projected positions without a live match: **1**
+- **All 32 old installed rack anchors matched by XYZ**
+- F1 hall **512**, F2 **512**, DMZ **24**, and one **UNKNOWN**
+- **0** currently verified pad UIDs or occupancy statuses
+- Status `GEOMETRY_MISMATCH_REVIEW_ONLY` is correct and must not be overridden.
+
+This one-to-one mismatch might be the historic special `OTHER` position, a
+slight move, or a genuinely different point. Do **not** broaden matching
+tolerance globally to force a perfect result.
+
+We added a **separate non-mutating diagnostic** that reuses the already
+exported mismatch CSVs. No game or mod restart; no private UID values shown:
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -q
+$env:PYTHONPATH = "src"
+py -3 -m waseku_builder.cli inspect-atlas-discrepancy --audit-dir ".\output\live-vs-historical-v032"
+```
+
+For exactly one mismatch on each side, it prints the live XYZ, historical XYZ,
+XYZ delta, Euclidean distance in Unity coordinates and historical zone.
+`historical_point_may_be_special_other` indicates only the historical
+category, **not a confirmed identity**. The program refuses contradictory
+counts and never reads or displays private UID values. It cannot change the
+physical layout or "approve" a mount.
+
+If this highlights an `OTHER` coordinate difference, review the actual
+special point in the game and check the provenance of its original reference
+before editing any historical file.
