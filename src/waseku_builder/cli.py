@@ -15,6 +15,10 @@ from .physical_layout import PhysicalPlanError, plan_physical_layout, export_phy
 from .rack_reconciliation import (ReconciliationError, prepare_rack_review, write_rack_review, preview_rack_reconciliation, export_reconciliation_preview)
 from .build_sequence import BuildSequenceError, plan_build_sequence, export_build_sequence
 from .save_comparison import SaveCompareError, compare_saves, export_save_comparison
+from .live_atlas_bridge import (
+    LiveAtlasError, LIVE_FIELDS, REFERENCE_FIELDS, OBSERVED_FIELDS,
+    read_limited_csv, load_live_summary, audit_live_atlas, export_live_atlas_audit,
+)
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Waseku Ultimate Builder: safe offline tools")
@@ -54,6 +58,13 @@ def main(argv: list[str] | None = None) -> int:
     fix.add_argument("--boxes", type=Path, required=True)
     fix.add_argument("--out-dir", type=Path, required=True)
     fix.add_argument("--fc-switches-per-fabric", type=int, default=46)
+    live_audit = sub.add_parser("audit-live-atlas", help="READ-ONLY audit of actual game RackMount geometry vs private historical positions")
+    live_audit.add_argument("--live-atlas", type=Path, required=True, help="Local output/atlas-v032/rack_mount_atlas.csv")
+    live_audit.add_argument("--live-summary", type=Path, required=True, help="Local output/atlas-v032/atlas_summary.json")
+    live_audit.add_argument("--reference", type=Path, required=True, help="Private historical reference_mounts_537.csv")
+    live_audit.add_argument("--observed", type=Path, help="Optional PRIVATE older observed_racks_v8.csv")
+    live_audit.add_argument("--out-dir", type=Path, required=True, help="New private output folder (no overwrites)")
+    live_audit.add_argument("--expect-live", type=int, help="Reject if number of real live mounts differs")
     physical = sub.add_parser("plan-physical", help="PREVIEW 2-floor rack coordinates, preserving every observed existing rack")
     physical.add_argument("--reference", type=Path, required=True, help="Local authorized historic pad CSV")
     physical.add_argument("--observed", type=Path, required=True, help="Local observed racks from an actual save")
@@ -125,6 +136,22 @@ def main(argv: list[str] | None = None) -> int:
             preview = preview_rack_reconciliation(observed, review_rows, roles)
             export_reconciliation_preview(preview, args.out_dir)
             result = preview["summary"]
+        elif args.command == "audit-live-atlas":
+            live_rows = read_limited_csv(args.live_atlas, LIVE_FIELDS)
+            history = read_limited_csv(args.reference, REFERENCE_FIELDS)
+            observed = read_limited_csv(args.observed, OBSERVED_FIELDS) if args.observed else []
+            summary = load_live_summary(args.live_summary)
+            live_audit_result = audit_live_atlas(
+                live_rows, summary, history, observed, expect_live=args.expect_live,
+            )
+            export_live_atlas_audit(live_audit_result, args.out_dir)
+            result = {
+                **live_audit_result["summary"],
+                "output_files": [
+                    "geometry_audit.json", "live_verified_mount_review.csv",
+                    "unmatched_live_coordinates.csv", "missing_historical_coordinates.csv",
+                ],
+            }
         elif args.command == "plan-physical":
             reference = load_csv(args.reference)
             observed = load_csv(args.observed)
