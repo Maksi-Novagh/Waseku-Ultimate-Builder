@@ -207,6 +207,48 @@ class ProbeSessionTests(unittest.TestCase):
             with self.assertRaisesRegex(probe.ProbeError, "INVALID_V2_CANDIDATE_KIND"):
                 probe.load_capture(directory)
 
+    def test_regression_unity_suffixed_rack_names_survive_scenery_quota(self):
+        # Actual Data Center objects are named "RackMount (1)", not "RackMount(1)".
+        # Prior v0.3 checked the latter and then stopped inspecting relevant
+        # component types after 160 non-rack rows. That masked 416 per floor.
+        source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
+        self.assertIn('name.StartsWith("RackMount (", StringComparison.OrdinalIgnoreCase)', source)
+        self.assertIn('name.StartsWith("RackMount(", StringComparison.OrdinalIgnoreCase)', source)
+        start = source.index("if (nameLooksLikeMount || _seen <= 1000 ||")
+        end = source.index("componentTypes = GetNativeComponentNames(obj);", start)
+        self.assertIn("(candidateByName && _candidates.Count < MaxOtherCandidates)",
+                      source[start:end])
+        self.assertNotIn("nameLooksLikeMount && _candidates.Count", source[start:end])
+        self.assertIn("suffixed_rack_mount_names_native_confirmed", source)
+        self.assertIn("named_rack_mounts_without_native_component", source)
+
+    def test_report_exposes_suffixed_name_and_coverage_diagnostics(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, directory = game_fixture(Path(d))
+            rows = [
+                {"scene": "BaseScene", "kind": "rack_mount", "name": "RackMount (1)",
+                 "native_components": ["RackMount"], "x": 1, "y": 1, "z": 2}
+            ]
+            (directory / "capture.jsonl").write_text(
+                json.dumps(rows[0]) + "\n", encoding="utf-8")
+            (directory / "summary.json").write_text(json.dumps({
+                "format": probe.MARKER_V2, "version": 2, "sequence": 7,
+                "candidates": 1, "rack_mounts_seen": 1,
+                "rack_mounts_captured": 1, "native_rack_mounts_seen": 1,
+                "other_candidates_captured": 0, "queue_exhausted": True,
+                "complete_rack_mount_census": True,
+                "suffixed_rack_mount_names_seen": 1,
+                "suffixed_rack_mount_names_native_confirmed": 1,
+                "named_rack_mounts_without_native_component": 0,
+            }), encoding="utf-8")
+            report = probe.report(directory)
+            self.assertEqual(report["suffixed_rack_mount_names_seen"], 1)
+            self.assertEqual(report["suffixed_rack_mount_names_native_confirmed"], 1)
+            self.assertEqual(report["named_rack_mounts_without_native_component"], 0)
+            self.assertTrue(report["loaded_scene_traversal_complete"])
+            self.assertIn("not a global", report["rack_detection_scope_note"].lower()
+                          .replace("cannot prove a global", "not a global"))
+
     def test_new_census_limits_and_metadata_only_field_discovery(self):
         source = (ROOT / "mod/WasekuAtlasProbe/Probe.cs").read_text(encoding="utf-8")
         self.assertIn("MaxRackMounts = 2200", source)
