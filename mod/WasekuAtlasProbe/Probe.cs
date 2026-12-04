@@ -279,7 +279,7 @@ namespace WasekuAtlasProbe
             return float.IsNaN(value) || float.IsInfinity(value) ? 0f : value;
         }
 
-        private static string Safe(string? value)
+        private static string Safe(string value)
         {
             if (string.IsNullOrEmpty(value))
                 return "";
