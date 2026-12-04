@@ -136,7 +136,7 @@ class ProbeSessionTests(unittest.TestCase):
             rows += [{"scene": "BaseScene", "kind": "other", "name": "Server",
                       "native_components": [], "x": 0, "y": 2, "z": 0}]
             (directory / "capture.jsonl").write_text(
-                "".join(json.dumps(item) + "\\n" for item in rows), encoding="utf-8")
+                "".join(json.dumps(item) + "\n" for item in rows), encoding="utf-8")
             (directory / "summary.json").write_text(json.dumps({
                 "format": probe.MARKER_V2, "version": 2,
                 "sequence": 2, "loaded_scenes": 1, "objects_visited": 20000,
@@ -179,7 +179,7 @@ class ProbeSessionTests(unittest.TestCase):
             _, directory = game_fixture(Path(d))
             rows = [{"kind": "rack_mount", "name": "RackMount", "y": 1}]
             (directory / "capture.jsonl").write_text(
-                json.dumps(rows[0]) + "\\n", encoding="utf-8")
+                json.dumps(rows[0]) + "\n", encoding="utf-8")
             summary = {
                 "format": probe.MARKER_V2, "version": 2, "candidates": 1,
                 "rack_mounts_seen": 1, "rack_mounts_captured": 1,
@@ -194,7 +194,7 @@ class ProbeSessionTests(unittest.TestCase):
             summary["rack_mounts_captured"] = 1
             (directory / "summary.json").write_text(json.dumps(summary))
             (directory / "capture.jsonl").write_text(
-                json.dumps({"kind": "undefined", "name": "RackMount"}) + "\\n")
+                json.dumps({"kind": "undefined", "name": "RackMount"}) + "\n")
             with self.assertRaisesRegex(probe.ProbeError, "INVALID_V2_CANDIDATE_KIND"):
                 probe.load_capture(directory)
 
