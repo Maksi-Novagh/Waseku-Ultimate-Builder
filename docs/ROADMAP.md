@@ -26,7 +26,8 @@
 - [x] Verify AtlasProbe 0.2 native RackMount inventory and field metadata in game (**1,049 native RackMounts: 537 at Y=1, 512 at Y=6; 0 skipped; 60,000 cap leaves 767 scene nodes; not fully enumerated**, [user evidence](ATLAS_V2_REAL_SCENE_EVIDENCE.md))
 - [x] Verify AtlasProbe 0.3 full scene traversal (63,681 objects, queue empty), 15 native RackMount method signatures and coordinate CSV **but confirm name-filter regression undercounts mounts (217 vs previous 1,049)** ([real evidence](ATLAS_V3_REAL_SCENE_EVIDENCE.md))
 - [x] Verify AtlasProbe 0.3.2 in Steam Data Center (**264/264 tests, native 1,049 RackMounts: Y=1 537; Y=6 512; 832 clone names native-confirmed; 62,433 traversed; no drops**). `InteractObjectData` metadata includes `uid`, `position`, `rotation`, `rackTemplateId`; none of their values/semantics have been verified
-- [ ] Run **offline** live-vs-historical coordinate audit using the user's own `output/atlas-v032` and private 537-pad/32-rack inputs ([instructions](LIVE_ATLAS_GEOMETRY_AUDIT.md)); **277 tests passed on Windows; first audit failed with INVALID_HISTORICAL_UID, signed-Int32 parser fix pending rerun**; never infer current occupancy or valid UID from geometry
+- [x] Run read-only live-vs-historical audit on Windows (**280 tests passed, 1,048/1,049 native mounts matched, all 32 old rack anchors found; one unmatched live and one missing historical point; no UID or occupancy verified**) ([instructions](LIVE_ATLAS_GEOMETRY_AUDIT.md))
+- [ ] Inspect single unmatched geometry pair with new `inspect-atlas-discrepancy` CLI and verify the historic `OTHER`/special point manually; never silently expand tolerance or claim UID authority
 - [ ] Capture rack mount candidates on both floors and DMZ
 - [ ] Compare captured scene identifiers against four observed F2 rack anchors
 - [x] Add a local bounded MS-NRBF **read-only** rack snapshot comparer for manual game-created before/after saves
