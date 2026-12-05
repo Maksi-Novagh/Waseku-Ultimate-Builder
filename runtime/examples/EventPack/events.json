@@ -1,0 +1,13 @@
+{
+  "schema": "wmr.events.v1",
+  "on_load": [
+    "Hello! This WMR mod uses only two JSON files."
+  ],
+  "on_scene_loaded": [
+    "Scene chargée : {scene}"
+  ],
+  "on_interval": [
+    "WMR event pack is alive."
+  ],
+  "interval_seconds": 60
+}
