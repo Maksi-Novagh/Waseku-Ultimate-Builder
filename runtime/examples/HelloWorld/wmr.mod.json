@@ -1,0 +1,13 @@
+{
+  "schema": "wmr.mod.v1",
+  "id": "example.hello",
+  "name": "Hello Data Center",
+  "version": "0.1.0",
+  "runtime_api": 1,
+  "entry_assembly": "HelloMod.dll",
+  "entry_type": "Wmr.Sample.HelloMod",
+  "capabilities": [
+    "logging",
+    "events.scene"
+  ]
+}
