@@ -16,6 +16,8 @@ namespace Wmr.SDK
         string ModId { get; }
         bool HasCapability(string capability);
         void Log(string message);
+        // Bounded live debug value displayed in the in-game WMR panel.
+        void Debug(string label, object value);
     }
 
     public static class WmrCapabilities
