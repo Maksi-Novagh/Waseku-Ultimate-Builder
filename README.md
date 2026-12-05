@@ -14,6 +14,23 @@ Community-driven, **unofficial** tools for planning and documenting large Data C
 - **Wiki:** document equipment, clients, networking, service requests and SAN.
 - **Validation:** test proposed plans before any attempt to automate placement through game methods.
 
+## WMR — Waseku Mod Runtime (new research prototype)
+
+We are developing an **unofficial Data Center-only Workshop mod runtime** so
+players will eventually install the runtime once, subscribe on Steam, and
+load compatible mods without manually copying each Workshop DLL.
+
+The first source prototype is now in `runtime/`: a .NET 6 mod SDK, an opt-in
+managed host that reads approved binary bytes directly from Steam Workshop
+item folders, a strict package manifest, an offline Workshop inspector,
+sample author mod, and synthetic tests. **It is not a standalone native
+replacement for MelonLoader yet, and has NOT been Windows-built or run in
+the game.** Until its host is validated, the existing patched MelonLoader
+remains the only proven bootstrap.
+
+See [WMR architecture and safe local test](docs/WMR_ARCHITECTURE.md).
+**No Workshop mod is automatically executed or installed by the new source.**
+
 ## Current findings
 
 | Area | Mount points | Confidence |
@@ -32,7 +49,7 @@ A previous experimental save adding a 33rd rack **froze the game during loading*
 - This repository **does not include or create modified game saves**.
 - Do not test experimental modifications against your only save.
 - Back up \`.save\` and \`.meta\` files before any modding.
-- Treat the optional IL2CPP probe as **uncompiled / unverified**, even if it is intended to read only.
+- The AtlasProbe 0.3.2 read-only IL2CPP scanner has been compiled and exercised in Steam, but WMR's new host is **not yet compiled or game-tested**.
 - No third-party game binaries, private saves, purchased assets or unlicensed editor resources are checked in.
 
 ## Quick start (Python, no game modification)
@@ -148,6 +165,7 @@ See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a 
 - \`tests/\` — synthetic fixtures: no game assets or real saves needed
 - \`docs/\` — documented facts, assumptions, safety, roadmap
 - \`mod/\` — experimental runtime-probe documentation (not required for offline planning)
+- `runtime/` — WMR .NET 6 SDK, managed host, Workshop metadata scanner and author sample (source-only)
 
 **Protected area:** the single historical `OTHER` point belongs to the **Designer Room**, reached through the engineer's computer. It is deliberately out of scope for rack planning, placement and automatic matching with BaseScene. Mapping it is optional future **read-only** work. See [the protection policy](docs/DESIGNER_ROOM_POLICY.md).
 
