@@ -20,11 +20,12 @@ namespace Wmr.Host
     // WMR 0.1 is an original game-specific managed host, NOT a standalone
     // Unity native detour yet. The already validated MelonLoader boots it.
     // Mods are loaded from their Steam Workshop folder, never copied to Mods.
-    public sealed class Loader : MelonMod
+    public sealed partial class Loader : MelonMod
     {
         private const string AppId = "4170200";
         private const int MaxMods = 64;
         private const long MaxDllBytes = 20 * 1024 * 1024;
+        private static readonly Regex DataFile = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.json$");
         private const int SlowTickMs = 16;
         private static readonly Regex ItemId = new Regex(@"^[1-9][0-9]{0,19}$");
         private static readonly Regex AssemblyFile = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.dll$");
@@ -46,6 +47,8 @@ namespace Wmr.Host
             [JsonPropertyName("workshop_item_id")] public string WorkshopItemId { get; set; }
             [JsonPropertyName("mod_id")] public string ModId { get; set; }
             [JsonPropertyName("version")] public string Version { get; set; }
+            [JsonPropertyName("kind")] public string Kind { get; set; }
+            [JsonPropertyName("entry_data")] public string EntryData { get; set; }
             [JsonPropertyName("entry_assembly")] public string Dll { get; set; }
             [JsonPropertyName("entry_type")] public string EntryType { get; set; }
             [JsonPropertyName("sha256")] public string Sha256 { get; set; }
@@ -57,6 +60,7 @@ namespace Wmr.Host
             [JsonPropertyName("schema")] public string Schema { get; set; }
             [JsonPropertyName("id")] public string Id { get; set; }
             [JsonPropertyName("version")] public string Version { get; set; }
+            [JsonPropertyName("entry_data")] public string EntryData { get; set; }
             [JsonPropertyName("runtime_api")] public int RuntimeApi { get; set; }
             [JsonPropertyName("entry_assembly")] public string Dll { get; set; }
             [JsonPropertyName("entry_type")] public string EntryType { get; set; }
@@ -99,7 +103,8 @@ namespace Wmr.Host
                 "Wmr", "enabled.json");
             if (!File.Exists(config))
             {
-                MelonLogger.Msg("[WMR] Host 0.1 ready; no approved mods. No Workshop DLL was executed.");
+                DebugLine("WMR host started. No mods approved.");
+                MelonLogger.Msg("[WMR] Host ready; no approved mods. No Workshop DLL executed.");
                 return;
             }
             try
@@ -126,10 +131,12 @@ namespace Wmr.Host
                     {
                         MelonLogger.Warning("[WMR] Mod " + approved.ModId +
                             " not loaded: " + ex.GetType().Name);
+                        DebugLine("ERROR " + approved.ModId + ": " + ex.GetType().Name);
                     }
                 }
-                MelonLogger.Msg("[WMR] " + _running.Count +
-                    " explicitly approved Workshop mod(s) loaded directly from Steam's content folders.");
+                MelonLogger.Msg("[WMR] " + (_running.Count + _eventPacks.Count) +
+                    " approved WMR mod(s) loaded from Steam Workshop folders.");
+                DebugLine("Loaded managed=" + _running.Count + ", events=" + _eventPacks.Count);
             }
             catch (Exception ex)
             {
@@ -168,11 +175,15 @@ namespace Wmr.Host
 
         private void LoadApproved(string root, Approval approved)
         {
+            var kind = approved.Kind ?? "managed";
             if (string.IsNullOrEmpty(approved.WorkshopItemId) ||
                 !ItemId.IsMatch(approved.WorkshopItemId) ||
                 string.IsNullOrEmpty(approved.ModId) || !ModId.IsMatch(approved.ModId) ||
-                string.IsNullOrEmpty(approved.Dll) || !AssemblyFile.IsMatch(approved.Dll) ||
-                string.IsNullOrEmpty(approved.EntryType) ||
+                (kind != "managed" && kind != "events") ||
+                (kind == "managed" && (string.IsNullOrEmpty(approved.Dll)
+                   || !AssemblyFile.IsMatch(approved.Dll) || string.IsNullOrEmpty(approved.EntryType))) ||
+                (kind == "events" && (string.IsNullOrEmpty(approved.EntryData)
+                   || !DataFile.IsMatch(approved.EntryData))) ||
                 string.IsNullOrEmpty(approved.Sha256) || approved.Sha256.Length != 64 ||
                 !approved.Sha256.All(Uri.IsHexDigit) ||
                 approved.Capabilities == null || approved.Capabilities.Length > 3 ||
@@ -188,14 +199,22 @@ namespace Wmr.Host
                 throw new InvalidDataException("UNSAFE_MOD_MANIFEST");
             var manifest = JsonSerializer.Deserialize<PackageManifest>(
                 File.ReadAllText(manifestPath));
-            if (manifest == null || manifest.Schema != "wmr.mod.v1" ||
+            if (manifest == null ||
+                manifest.Schema != (kind == "events" ? "wmr.events.v1" : "wmr.mod.v1") ||
                 manifest.RuntimeApi != 1 || manifest.Id != approved.ModId ||
                 manifest.Version != approved.Version ||
-                manifest.Dll != approved.Dll || manifest.EntryType != approved.EntryType ||
+                (kind == "managed" && (manifest.Dll != approved.Dll || manifest.EntryType != approved.EntryType)) ||
+                (kind == "events" && manifest.EntryData != approved.EntryData) ||
                 manifest.Capabilities == null ||
                 manifest.Capabilities.OrderBy(x => x).SequenceEqual(
                     approved.Capabilities.OrderBy(x => x)) == false)
                 throw new InvalidDataException("MOD_MANIFEST_CHANGED_SINCE_APPROVAL");
+
+            if (kind == "events")
+            {
+                LoadEventPackage(approved, folder);
+                return;
+            }
 
             var dll = Path.Combine(folder, approved.Dll);
             if (!File.Exists(dll) || IsReparse(dll) ||
@@ -223,10 +242,12 @@ namespace Wmr.Host
             mod.OnLoad(context);
             _running.Add(new RunningMod { Mod = mod, Context = context });
             MelonLogger.Msg("[WMR] Loaded approved Workshop mod: " + approved.ModId);
+            DebugLine("Loaded C# mod: " + approved.ModId);
         }
 
         public override void OnSceneWasLoaded(int buildIndex, string sceneName)
         {
+            RunEventScene(sceneName ?? "");
             foreach (var item in _running)
             {
                 if (!item.Enabled || !item.Context.HasCapability(WmrCapabilities.SceneEvents)) continue;
@@ -237,6 +258,7 @@ namespace Wmr.Host
 
         public override void OnUpdate()
         {
+            RunEventUpdate();
             foreach (var item in _running)
             {
                 if (!item.Enabled || !item.Context.HasCapability(WmrCapabilities.UpdateEvents)) continue;
