@@ -115,7 +115,7 @@ namespace Wmr.Host
             if (!File.Exists(config))
             {
                 DebugLine("WMR host started. No mods approved.");
-                MelonLogger.Msg("[WMR] Host ready; no approved mods. No Workshop DLL executed.");
+                MelonLogger.Msg("[WMR] Host ready; no approved mods. No Workshop DLL was executed.");
                 return;
             }
             try
