@@ -69,7 +69,11 @@
 - [x] Add **source-only** WMR managed host for explicit SHA256-approved mods; direct reads from Workshop folder, no per-mod DLL copy
 - [x] Add a strict, **offline** Workshop candidate scanner and explicit approval preview (does not verify Steam subscriptions or run code)
 - [x] Add an original hello-world author template, build-only script, synthetic tests and [architecture](WMR_ARCHITECTURE.md)
-- [ ] Verify WMR SDK/host compile and Python regression tests on the user's Windows machine
+- [x] Implement static `MelonMod` / `MelonPlugin` PE inspection without executing third-party DLLs
+- [x] Implement reversible, opt-in **prelaunch** staging for legacy Workshop plugins/mods with managed subfolder manifests and hash-bound restoration; currently no Steam subscription verification
+- [x] Implement `wmr.events.v1` two-JSON-file event format that requires no C# compiler, and WMR host callbacks for load/scene/throttled interval
+- [x] Add source-only clickable in-game IMGUI debugger with event/error ring buffer and `IWmrContext.Debug(label,value)`
+- [ ] Verify WMR SDK/host/IMGUI/legacy inspector compilation and Python regression tests on the user's Windows machine
 - [ ] Load one approved WMR sample mod in a rollback-safe Data Center test
 - [ ] Integrate Steamworks ISteamUGC subscriber/installed state, callbacks and hash-bound update workflow
 - [ ] Add one-time WMR installer, in-game mod browser and enable/disable UI
