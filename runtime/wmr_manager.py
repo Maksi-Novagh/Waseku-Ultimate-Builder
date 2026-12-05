@@ -113,6 +113,7 @@ def discover(path: Path) -> dict:
             rejected.append({"workshop_item_id": folder.name, "reason": code})
     return {
         "schema": "wmr.discovery.v1", "game_app_id": APP_ID,
+        "workshop_root": str(root),
         "downloaded_item_folders_checked": count,
         "wmr_packages": candidates, "rejected_wmr_packages": rejected,
         "steam_subscription_verified": False, "code_execution_enabled": False,
@@ -138,7 +139,8 @@ def build_lock(discovery: dict, ids: list[str], consent: bool) -> dict:
             "sha256": p["sha256"],
         })
     return {
-        "schema": LOCK_SCHEMA, "game_app_id": APP_ID, "enabled": entries,
+        "schema": LOCK_SCHEMA, "game_app_id": APP_ID,
+        "workshop_root": discovery["workshop_root"], "enabled": entries,
         "hash_match_required": True, "steam_subscription_verified": False,
         "warning": "Not a sandbox. Approving a DLL permits arbitrary in-process execution; reapprove binary updates.",
     }
