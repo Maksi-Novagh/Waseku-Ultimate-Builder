@@ -1,0 +1,13 @@
+{
+  "schema": "wmr.events.v1",
+  "id": "example.hello-events",
+  "name": "Hello Events (no compile)",
+  "version": "0.1.0",
+  "runtime_api": 1,
+  "entry_data": "events.json",
+  "capabilities": [
+    "logging",
+    "events.scene",
+    "events.update"
+  ]
+}
