@@ -62,4 +62,21 @@
 - [ ] Client catalog and complete SR index (permission/sourcing check before publishing)
 - [ ] Versioned screenshots and citation conventions
 
+## Phase 5 — WMR, a Data Center-only Workshop mod runtime
+
+- [x] Verify Data Center has an existing Steam Workshop (AppID 4170200), with existing MelonLoader-based mods and WorkshopModSync
+- [x] Add an original WMR v1 .NET 6 SDK with mod lifecycle methods and no required Unity types
+- [x] Add **source-only** WMR managed host for explicit SHA256-approved mods; direct reads from Workshop folder, no per-mod DLL copy
+- [x] Add a strict, **offline** Workshop candidate scanner and explicit approval preview (does not verify Steam subscriptions or run code)
+- [x] Add an original hello-world author template, build-only script, synthetic tests and [architecture](WMR_ARCHITECTURE.md)
+- [ ] Verify WMR SDK/host compile and Python regression tests on the user's Windows machine
+- [ ] Load one approved WMR sample mod in a rollback-safe Data Center test
+- [ ] Integrate Steamworks ISteamUGC subscriber/installed state, callbacks and hash-bound update workflow
+- [ ] Add one-time WMR installer, in-game mod browser and enable/disable UI
+- [ ] Build stable game service wrappers only for verified Data Center methods, with version diagnostics
+- [ ] If justified, replace the native MelonLoader bootstrap with our own version-pinned Data Center-specific bootstrap while retaining compatibility
+
+**No unsolicited Workshop DLL execution.** In-process C# mods are full-trust;
+manifest capability declarations are not OS permissions.
+
 No estimated completion dates: game integration cannot be validated in this environment.
