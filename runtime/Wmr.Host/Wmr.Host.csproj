@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>Wmr.Host</AssemblyName>
+    <RootNamespace>Wmr.Host</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LoaderNet6>$(GameDir)\MelonLoader\net6</LoaderNet6>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Wmr.SDK\Wmr.SDK.csproj" />
+    <Reference Include="MelonLoader">
+      <HintPath>$(LoaderNet6)\MelonLoader.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
