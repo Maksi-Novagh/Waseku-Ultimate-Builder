@@ -12,8 +12,11 @@ import json
 from pathlib import Path
 import re
 
+from wmr_events import EventError, read_event_file, required_capabilities
+
 APP_ID = "4170200"
 PACKAGE_SCHEMA = "wmr.mod.v1"
+EVENT_PACKAGE_SCHEMA = "wmr.events.v1"
 LOCK_SCHEMA = "wmr.enabled.v1"
 MAX_MANIFEST_BYTES = 16384
 MAX_ASSEMBLY_BYTES = 20 * 1024 * 1024
@@ -24,6 +27,8 @@ TYPE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.+]{1,200}\Z")
 VERSION_RE = re.compile(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-[a-zA-Z0-9.-]+)?\Z")
 KEYS = {"schema", "id", "name", "version", "runtime_api",
         "entry_assembly", "entry_type", "capabilities"}
+EVENT_KEYS = {"schema", "id", "name", "version", "runtime_api",
+              "entry_data", "capabilities"}
 
 
 class WmrError(ValueError):
@@ -54,7 +59,10 @@ def read_package(folder: Path) -> dict:
         data = json.loads(manifest.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, ValueError) as exc:
         raise WmrError("INVALID_MOD_MANIFEST_JSON") from exc
-    if not isinstance(data, dict) or set(data) != KEYS or data["schema"] != PACKAGE_SCHEMA:
+    if not isinstance(data, dict) or not (
+        (set(data) == KEYS and data.get("schema") == PACKAGE_SCHEMA)
+        or (set(data) == EVENT_KEYS and data.get("schema") == EVENT_PACKAGE_SCHEMA)
+    ):
         raise WmrError("UNSUPPORTED_MANIFEST_SCHEMA")
     if (not isinstance(data["id"], str) or not MOD_ID_RE.fullmatch(data["id"])
             or not isinstance(data["name"], str) or not 1 <= len(data["name"]) <= 80
@@ -62,30 +70,47 @@ def read_package(folder: Path) -> dict:
             or not isinstance(data["version"], str) or not VERSION_RE.fullmatch(data["version"])
             or type(data["runtime_api"]) is not int or data["runtime_api"] != 1):
         raise WmrError("INVALID_MOD_METADATA")
-    dll, entry = data["entry_assembly"], data["entry_type"]
-    if (not isinstance(dll, str) or not ASSEMBLY_RE.fullmatch(dll)
-            or not isinstance(entry, str) or not TYPE_RE.fullmatch(entry)):
-        raise WmrError("INVALID_MOD_ENTRYPOINT")
+    kind = "events" if data["schema"] == EVENT_PACKAGE_SCHEMA else "managed"
     caps = data["capabilities"]
     if (not isinstance(caps, list) or len(caps) > len(CAPABILITIES)
             or any(not isinstance(c, str) or c not in CAPABILITIES for c in caps)
             or len(caps) != len(set(caps))):
         raise WmrError("UNSUPPORTED_MOD_CAPABILITY")
-    assembly = folder / dll
-    if (assembly.is_symlink() or not assembly.is_file()
-            or not 0 < assembly.stat().st_size <= MAX_ASSEMBLY_BYTES
-            or assembly.resolve() != (folder.resolve() / dll)):
-        raise WmrError("MISSING_OR_UNSAFE_MOD_DLL")
+    if kind == "managed":
+        dll, entry = data["entry_assembly"], data["entry_type"]
+        if (not isinstance(dll, str) or not ASSEMBLY_RE.fullmatch(dll)
+                or not isinstance(entry, str) or not TYPE_RE.fullmatch(entry)):
+            raise WmrError("INVALID_MOD_ENTRYPOINT")
+        payload_file = dll
+    else:
+        payload_file = data["entry_data"]
+        try:
+            events = read_event_file(folder, payload_file)
+        except EventError as exc:
+            raise WmrError(str(exc)) from exc
+        if not required_capabilities(events).issubset(caps):
+            raise WmrError("EVENT_CAPABILITY_NOT_DECLARED")
+    payload = folder / payload_file
+    if (payload.is_symlink() or not payload.is_file()
+            or not 0 < payload.stat().st_size <= MAX_ASSEMBLY_BYTES
+            or payload.resolve() != (folder.resolve() / payload_file)):
+        raise WmrError("MISSING_OR_UNSAFE_MOD_PAYLOAD")
     sha = hashlib.sha256()
-    with assembly.open("rb") as stream:
+    with payload.open("rb") as stream:
         while chunk := stream.read(1024 * 1024):
             sha.update(chunk)
-    return {
-        "workshop_item_id": folder.name,
-        "id": data["id"], "name": data["name"], "version": data["version"],
-        "runtime_api": 1, "entry_assembly": dll, "entry_type": entry,
-        "capabilities": caps, "sha256": sha.hexdigest(),
+    result = {
+        "workshop_item_id": folder.name, "id": data["id"],
+        "name": data["name"], "version": data["version"],
+        "runtime_api": 1, "kind": kind, "capabilities": caps,
+        "sha256": sha.hexdigest(),
     }
+    if kind == "managed":
+        result.update({"entry_assembly": data["entry_assembly"],
+                       "entry_type": data["entry_type"]})
+    else:
+        result.update({"entry_data": data["entry_data"]})
+    return result
 
 
 def discover(path: Path) -> dict:
@@ -132,17 +157,22 @@ def build_lock(discovery: dict, ids: list[str], consent: bool) -> dict:
         if len(matches) != 1:
             raise WmrError("WORKSHOP_PACKAGE_NOT_FOUND")
         p = matches[0]
-        entries.append({
+        entry = {
             "workshop_item_id": p["workshop_item_id"], "mod_id": p["id"],
-            "version": p["version"], "entry_assembly": p["entry_assembly"],
-            "entry_type": p["entry_type"], "capabilities": p["capabilities"],
-            "sha256": p["sha256"],
-        })
+            "version": p["version"], "kind": p["kind"],
+            "capabilities": p["capabilities"], "sha256": p["sha256"],
+        }
+        if p["kind"] == "managed":
+            entry.update({"entry_assembly": p["entry_assembly"],
+                          "entry_type": p["entry_type"]})
+        else:
+            entry["entry_data"] = p["entry_data"]
+        entries.append(entry)
     return {
         "schema": LOCK_SCHEMA, "game_app_id": APP_ID,
         "workshop_root": discovery["workshop_root"], "enabled": entries,
         "hash_match_required": True, "steam_subscription_verified": False,
-        "warning": "Not a sandbox. Approving a DLL permits arbitrary in-process execution; reapprove binary updates.",
+        "warning": "Managed DLLs are full-trust code; JSON event packs have a constrained event schema. Reapprove changed payload hashes.",
     }
 
 
