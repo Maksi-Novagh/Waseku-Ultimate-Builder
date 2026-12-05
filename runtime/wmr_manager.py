@@ -12,7 +12,20 @@ import json
 from pathlib import Path
 import re
 
-from wmr_events import EventError, read_event_file, required_capabilities
+try:
+    from wmr_events import EventError, read_event_file, required_capabilities
+except ModuleNotFoundError:
+    # unittest's importlib.spec_from_file_location does not automatically add
+    # the runtime source directory to sys.path. Load our local sibling file
+    # without fetching dependencies or importing unrelated modules.
+    import importlib.util
+    _event_path = Path(__file__).with_name("wmr_events.py")
+    _event_spec = importlib.util.spec_from_file_location("wmr_events", _event_path)
+    _event_module = importlib.util.module_from_spec(_event_spec)
+    _event_spec.loader.exec_module(_event_module)
+    EventError = _event_module.EventError
+    read_event_file = _event_module.read_event_file
+    required_capabilities = _event_module.required_capabilities
 
 APP_ID = "4170200"
 PACKAGE_SCHEMA = "wmr.mod.v1"
