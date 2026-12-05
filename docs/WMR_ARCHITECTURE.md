@@ -18,8 +18,9 @@ After a one-time WMR installation, a Data Center player should be able to:
    manually into the game's Mods folder.
 
 This goal is NOT fully delivered by the v0.1 source. In particular, there
-is currently **no UI, no automatic Steamworks subscription verification, no
-installer and no independent native hook**. Do not promise zero-click
+is currently **no verified in-game mod browser, no automatic Steamworks
+subscription verification, no installer and no independent native hook**.
+An experimental IMGUI developer overlay exists in source only. Do not promise zero-click
 installation until these pieces are tested in the real game.
 
 ## Why not rewrite all of MelonLoader first?
@@ -63,6 +64,13 @@ by a successful Windows build or Data Center runtime test**.
 - runtime/wmr_manager.py: OFFLINE scanner for game-specific Workshop folders;
   handles manifest schema validation, hashes and explicit approval previews.
   This is NOT a Steam API client or a subscription verifier.
+- runtime/wmr_legacy.py and Wmr.LegacyInspector: static metadata inventory of
+  existing Melon mods/plugins; explicit reversible prelaunch staging, preserving
+  the original plugin-before-mod loader phase
+- runtime/wmr_events.py and Wmr.Host/EventRuntime.cs: original no-compile
+  two-JSON-file `wmr.events.v1` event packages, bounded messages only
+- runtime/Wmr.Host/DebugOverlay.cs: experimental in-game WMR debug panel
+  and `IWmrContext.Debug` for SDK creators (build and game test pending)
 - runtime/examples/HelloWorld: creator sample mod and wmr.mod.json manifest
 - tests/test_wmr_runtime.py: synthetic tests; do not require Steam or Unity
 
