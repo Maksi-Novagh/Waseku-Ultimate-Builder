@@ -43,6 +43,14 @@ Mods folder; actual WMR mods load **directly from Steam's content folders**.
       -> Wmr.Host.dll + Wmr.SDK.dll  (installed ONCE, not yet automated)
       -> approved Workshop item folder / <itemID> / MyMod.dll (no per-mod copy)
 
+**Hybrid compatibility update (Dec 5):** WMR now has a static PE
+metadata inspector for existing Melon mods/plugins, a managed reversible
+prelaunch bridge, an opt-in original data-only `wmr.events.v1` format,
+and an authored in-game IMGUI debug panel. The latest status and test
+commands are in [WMR hybrid modding](WMR_HYBRID_MODDING.md).
+These are source milestones; **the new WMR code is not yet validated
+by a successful Windows build or Data Center runtime test**.
+
 ## Components already in source
 
 - runtime/Wmr.SDK: minimal net6.0 API v1 with IWmrMod, IWmrContext,
