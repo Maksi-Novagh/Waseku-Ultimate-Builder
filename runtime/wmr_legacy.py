@@ -164,6 +164,53 @@ def discover(root: Path, inspector: Path) -> dict:
     }
 
 
+def inspect_installed(game: Path, inspector: Path) -> dict:
+    """Inventory already-installed Melon DLLs in Plugins/Mods without executing them.
+
+    Does not stage, delete, rename, update or register any installed mod.
+    Metadata from MelonLoader itself is authoritative for runtime loaded
+    state; this is just a static file-system inventory.
+    """
+    root = game.resolve()
+    if game.is_symlink() or not (root / "Data Center.exe").is_file():
+        raise LegacyError("INVALID_GAME_DIRECTORY")
+    rows, rejected = [], []
+    for category, foldername in (("plugin", "Plugins"), ("mod", "Mods")):
+        folder = root / foldername
+        if folder.is_symlink():
+            raise LegacyError("SYMLINK_IN_EXISTING_MELON_DIR")
+        if not folder.exists():
+            continue
+        if not folder.is_dir():
+            raise LegacyError("MELON_DIRECTORY_NOT_FOLDER")
+        for assembly in sorted(folder.rglob("*.dll"), key=str):
+            if len(rows) + len(rejected) >= MAX_ITEMS:
+                raise LegacyError("INSTALLED_ASSEMBLY_COUNT_LIMIT")
+            if assembly.is_symlink() or not assembly.is_file():
+                rejected.append({"file": assembly.name, "reason": "UNSAFE_INSTALLED_DLL"})
+                continue
+            try:
+                meta = inspect(assembly, inspector)
+                rows.append({
+                    "file": assembly.name,
+                    "category_from_folder": category,
+                    "classification_from_metadata": meta.get("classification", "unknown"),
+                    "assembly_name": meta.get("assembly_name", ""),
+                    "folder_type_matches_metadata": meta.get("classification") == category,
+                    "sha256": sha(assembly),
+                    "already_installed": True,
+                })
+            except LegacyError:
+                rejected.append({"file": assembly.name, "reason": "UNCLASSIFIED_OR_UNSUPPORTED_DLL"})
+    return {
+        "category": "EXISTING_MELON_ASSEMBLIES_STATIC_INVENTORY",
+        "installed": rows, "unclassified": rejected,
+        "plugins_detected": sum(p["classification_from_metadata"] == "plugin" for p in rows),
+        "mods_detected": sum(p["classification_from_metadata"] == "mod" for p in rows),
+        "game_files_modified": False, "assemblies_executed": False,
+    }
+
+
 def plan(discovery: dict, items: list[str], game: Path) -> dict:
     if not items or len(items) != len(set(items)):
         raise LegacyError("EMPTY_OR_DUPLICATE_SELECTION")
@@ -369,7 +416,7 @@ def restore(game: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="WMR: legacy Melon plugin/mod bridge")
-    parser.add_argument("command", choices=("scan", "plan", "apply", "restore"))
+    parser.add_argument("command", choices=("scan", "scan-installed", "plan", "apply", "restore"))
     parser.add_argument("--workshop-root", type=Path)
     parser.add_argument("--game-dir", type=Path)
     parser.add_argument("--inspector", type=Path,
@@ -383,6 +430,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "restore":
             if not args.game_dir: raise LegacyError("GAME_DIRECTORY_REQUIRED")
             result = restore(args.game_dir)
+        elif args.command == "scan-installed":
+            if not args.game_dir: raise LegacyError("GAME_DIRECTORY_REQUIRED")
+            result = inspect_installed(args.game_dir, args.inspector)
         elif args.command == "apply":
             if not args.game_dir or not args.plan_file: raise LegacyError("PLAN_AND_GAME_REQUIRED")
             result = apply(args.plan_file, args.game_dir, args.inspector,
