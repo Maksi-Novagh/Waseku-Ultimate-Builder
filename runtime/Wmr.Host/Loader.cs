@@ -263,7 +263,7 @@ namespace Wmr.Host
             {
                 if (!item.Enabled || !item.Context.HasCapability(WmrCapabilities.SceneEvents)) continue;
                 try { item.Mod.OnSceneLoaded(sceneName ?? ""); }
-                catch (Exception ex) { Disable(item, ex.GetType().Name); }
+                catch (Exception ex) { Disable(item, ex.GetType().Name + ": " + ex.Message); MelonLogger.Error(ex.ToString()); }
             }
         }
 
@@ -281,15 +281,18 @@ namespace Wmr.Host
                     if (watch.ElapsedMilliseconds > SlowTickMs && ++item.SlowTicks >= 3)
                         Disable(item, "REPEATED_SLOW_UPDATE");
                 }
-                catch (Exception ex) { Disable(item, ex.GetType().Name); }
+                catch (Exception ex) { Disable(item, ex.GetType().Name + ": " + ex.Message); MelonLogger.Error(ex.ToString()); }
             }
         }
 
-        private static void Disable(RunningMod item, string reason)
+        private void Disable(RunningMod item, string reason)
         {
             item.Enabled = false;
+            var clean = (reason ?? "UNKNOWN").Replace('\r', ' ').Replace('\n', ' ');
+            if (clean.Length > 240) clean = clean.Substring(0, 240);
             MelonLogger.Warning("[WMR] Mod " + item.Context.ModId +
-                " disabled for this session: " + reason);
+                " disabled for this session: " + clean);
+            DebugLine("DISABLED " + item.Context.ModId + ": " + clean);
         }
     }
 }
