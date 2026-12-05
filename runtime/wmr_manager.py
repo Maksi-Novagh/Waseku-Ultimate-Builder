@@ -1,0 +1,176 @@
+"""WMR: fail-closed Data Center Workshop package discovery.
+
+Workshop folders may be downloaded without being currently subscribed.
+This tool never copies DLLs, changes the game, or executes code. An approval
+preview is not a security sandbox; executable .NET mods are full-trust.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+
+APP_ID = "4170200"
+PACKAGE_SCHEMA = "wmr.mod.v1"
+LOCK_SCHEMA = "wmr.enabled.v1"
+MAX_MANIFEST_BYTES = 16384
+MAX_ASSEMBLY_BYTES = 20 * 1024 * 1024
+CAPABILITIES = frozenset(("logging", "events.scene", "events.update"))
+MOD_ID_RE = re.compile(r"[a-z][a-z0-9]*(?:[.-][a-z0-9]+){1,12}\Z")
+ASSEMBLY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.dll\Z")
+TYPE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.+]{1,200}\Z")
+VERSION_RE = re.compile(r"(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-[a-zA-Z0-9.-]+)?\Z")
+KEYS = {"schema", "id", "name", "version", "runtime_api",
+        "entry_assembly", "entry_type", "capabilities"}
+
+
+class WmrError(ValueError):
+    pass
+
+
+def validate_root(path: Path) -> Path:
+    if path.is_symlink() or not path.is_dir():
+        raise WmrError("UNSAFE_OR_MISSING_WORKSHOP_ROOT")
+    root = path.resolve(strict=True)
+    if not (root.name == APP_ID and root.parent.name == "content"
+            and root.parent.parent.name == "workshop"
+            and root.parent.parent.parent.name == "steamapps"):
+        raise WmrError("NOT_DATA_CENTER_WORKSHOP_ROOT")
+    if any(p.is_symlink() for p in (root, root.parent, root.parent.parent)):
+        raise WmrError("SYMLINK_IN_WORKSHOP_ROOT")
+    return root
+
+
+def read_package(folder: Path) -> dict:
+    if folder.is_symlink() or not folder.is_dir():
+        raise WmrError("UNSAFE_ITEM_FOLDER")
+    manifest = folder / "wmr.mod.json"
+    if (manifest.is_symlink() or not manifest.is_file()
+            or manifest.stat().st_size > MAX_MANIFEST_BYTES):
+        raise WmrError("MISSING_OR_UNSAFE_MANIFEST")
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise WmrError("INVALID_MOD_MANIFEST_JSON") from exc
+    if not isinstance(data, dict) or set(data) != KEYS or data["schema"] != PACKAGE_SCHEMA:
+        raise WmrError("UNSUPPORTED_MANIFEST_SCHEMA")
+    if (not isinstance(data["id"], str) or not MOD_ID_RE.fullmatch(data["id"])
+            or not isinstance(data["name"], str) or not 1 <= len(data["name"]) <= 80
+            or any(ord(char) < 32 for char in data["name"])
+            or not isinstance(data["version"], str) or not VERSION_RE.fullmatch(data["version"])
+            or type(data["runtime_api"]) is not int or data["runtime_api"] != 1):
+        raise WmrError("INVALID_MOD_METADATA")
+    dll, entry = data["entry_assembly"], data["entry_type"]
+    if (not isinstance(dll, str) or not ASSEMBLY_RE.fullmatch(dll)
+            or not isinstance(entry, str) or not TYPE_RE.fullmatch(entry)):
+        raise WmrError("INVALID_MOD_ENTRYPOINT")
+    caps = data["capabilities"]
+    if (not isinstance(caps, list) or len(caps) > len(CAPABILITIES)
+            or any(not isinstance(c, str) or c not in CAPABILITIES for c in caps)
+            or len(caps) != len(set(caps))):
+        raise WmrError("UNSUPPORTED_MOD_CAPABILITY")
+    assembly = folder / dll
+    if (assembly.is_symlink() or not assembly.is_file()
+            or not 0 < assembly.stat().st_size <= MAX_ASSEMBLY_BYTES
+            or assembly.resolve() != (folder.resolve() / dll)):
+        raise WmrError("MISSING_OR_UNSAFE_MOD_DLL")
+    sha = hashlib.sha256()
+    with assembly.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            sha.update(chunk)
+    return {
+        "workshop_item_id": folder.name,
+        "id": data["id"], "name": data["name"], "version": data["version"],
+        "runtime_api": 1, "entry_assembly": dll, "entry_type": entry,
+        "capabilities": caps, "sha256": sha.hexdigest(),
+    }
+
+
+def discover(path: Path) -> dict:
+    root = validate_root(path)
+    candidates, rejected, count, ids = [], [], 0, set()
+    for folder in sorted(root.iterdir(), key=lambda p: p.name):
+        if not re.fullmatch(r"[1-9][0-9]{0,19}", folder.name):
+            continue
+        count += 1
+        if count > 10000:
+            raise WmrError("WORKSHOP_ITEM_COUNT_LIMIT")
+        if folder.is_symlink() or not folder.is_dir():
+            rejected.append({"workshop_item_id": folder.name, "reason": "UNSAFE_ITEM_FOLDER"})
+            continue
+        if not (folder / "wmr.mod.json").exists():
+            continue  # legacy DLLs are never auto-imported
+        try:
+            mod = read_package(folder)
+            if mod["id"] in ids:
+                raise WmrError("DUPLICATE_WMR_MOD_ID")
+            ids.add(mod["id"])
+            candidates.append(mod)
+        except (WmrError, OSError) as exc:
+            code = str(exc) if isinstance(exc, WmrError) else "FILE_ERROR"
+            rejected.append({"workshop_item_id": folder.name, "reason": code})
+    return {
+        "schema": "wmr.discovery.v1", "game_app_id": APP_ID,
+        "downloaded_item_folders_checked": count,
+        "wmr_packages": candidates, "rejected_wmr_packages": rejected,
+        "steam_subscription_verified": False, "code_execution_enabled": False,
+        "note": "Downloaded item folders do not prove active subscription; no package loaded.",
+    }
+
+
+def build_lock(discovery: dict, ids: list[str], consent: bool) -> dict:
+    if not consent:
+        raise WmrError("EXPLICIT_CODE_EXECUTION_CONSENT_REQUIRED")
+    if len(ids) != len(set(ids)) or not ids:
+        raise WmrError("EMPTY_OR_DUPLICATE_APPROVAL_LIST")
+    entries = []
+    for item in ids:
+        matches = [p for p in discovery["wmr_packages"] if p["workshop_item_id"] == item]
+        if len(matches) != 1:
+            raise WmrError("WORKSHOP_PACKAGE_NOT_FOUND")
+        p = matches[0]
+        entries.append({
+            "workshop_item_id": p["workshop_item_id"], "mod_id": p["id"],
+            "version": p["version"], "entry_assembly": p["entry_assembly"],
+            "entry_type": p["entry_type"], "capabilities": p["capabilities"],
+            "sha256": p["sha256"],
+        })
+    return {
+        "schema": LOCK_SCHEMA, "game_app_id": APP_ID, "enabled": entries,
+        "hash_match_required": True, "steam_subscription_verified": False,
+        "warning": "Not a sandbox. Approving a DLL permits arbitrary in-process execution; reapprove binary updates.",
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="WMR: offline Steam Workshop package inspector")
+    parser.add_argument("command", choices=("scan", "plan-enable"))
+    parser.add_argument("--workshop-root", type=Path, required=True)
+    parser.add_argument("--items", nargs="*", default=[])
+    parser.add_argument("--accept-code-risk", action="store_true")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        data = discover(args.workshop_root)
+        result = (data if args.command == "scan"
+                  else build_lock(data, args.items, args.accept_code_risk))
+        if args.out:
+            output = args.out.expanduser()
+            if output.is_symlink() or output.exists():
+                raise WmrError("OUTPUT_ALREADY_EXISTS_OR_SYMLINK")
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with output.open("x", encoding="utf-8") as file:
+                json.dump(result, file, indent=2, ensure_ascii=False)
+                file.write("\n")
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    except (WmrError, OSError) as exc:
+        reason = str(exc) if isinstance(exc, WmrError) else "FILE_OPERATION_FAILED"
+        print(json.dumps({"result": "FAIL", "reason": reason}))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
