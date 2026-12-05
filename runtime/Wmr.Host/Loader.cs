@@ -146,15 +146,14 @@ namespace Wmr.Host
         {
             if (string.IsNullOrWhiteSpace(input)) throw new InvalidDataException("MISSING_WORKSHOP_ROOT");
             var root = Path.GetFullPath(input);
-            var expected = Path.Combine("steamapps", "workshop", "content", AppId);
-            if (!root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                .EndsWith(expected, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("WRONG_WORKSHOP_APP");
             var directory = new DirectoryInfo(root);
-            for (int i = 0; i < 4; i++)
+            var requiredSegments = new string[] { AppId, "content", "workshop", "steamapps" };
+            for (int i = 0; i < requiredSegments.Length; i++)
             {
                 if (directory == null || !directory.Exists || IsReparse(directory.FullName))
                     throw new InvalidDataException("UNSAFE_WORKSHOP_ROOT");
+                if (!directory.Name.Equals(requiredSegments[i], StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("WRONG_WORKSHOP_APP");
                 directory = directory.Parent;
             }
             return root;
