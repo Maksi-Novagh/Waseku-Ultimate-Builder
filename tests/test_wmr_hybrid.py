@@ -138,6 +138,21 @@ class WmrHybridTests(unittest.TestCase):
                     legacy.restore(gr)
                 self.assertTrue((gr / "Mods/WMRLegacy_1001/Mod.dll").is_file())
 
+    def test_existing_local_melon_mods_plugins_are_detected_without_reloading(self):
+        with tempfile.TemporaryDirectory() as d:
+            gr = game(Path(d))
+            (gr / "Plugins/ExistingPlugin.dll").write_bytes(b"synthetic plugin")
+            (gr / "Mods/ExistingMod.dll").write_bytes(b"synthetic mod")
+            def fake(path, _):
+                return melon_metadata(path.stem, "plugin" if path.parent.name == "Plugins" else "mod")
+            with mock.patch.object(legacy, "inspect", side_effect=fake):
+                found = legacy.inspect_installed(gr, Path("mock"))
+            self.assertEqual(found["plugins_detected"], 1)
+            self.assertEqual(found["mods_detected"], 1)
+            self.assertFalse(found["game_files_modified"])
+            self.assertFalse(found["assemblies_executed"])
+            self.assertTrue(all(row["folder_type_matches_metadata"] for row in found["installed"]))
+
     def test_existing_melon_assembly_collision_is_blocked(self):
         with tempfile.TemporaryDirectory() as d:
             root = workshop(Path(d))
