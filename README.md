@@ -20,15 +20,16 @@ We are developing an **unofficial Data Center-only Workshop mod runtime** so
 players will eventually install the runtime once, subscribe on Steam, and
 load compatible mods without manually copying each Workshop DLL.
 
-The first source prototype is now in `runtime/`: a .NET 6 mod SDK, an opt-in
-managed host that reads approved binary bytes directly from Steam Workshop
-item folders, a strict package manifest, an offline Workshop inspector,
-sample author mod, and synthetic tests. **It is not a standalone native
-replacement for MelonLoader yet, and has NOT been Windows-built or run in
-the game.** Until its host is validated, the existing patched MelonLoader
+The source now includes a **hybrid** WMR runtime: it inventories existing
+MelonLoader **mods and plugins**, provides a static PE metadata inspector and
+reversible Workshop prelaunch staging, and offers both advanced C# mods and
+simple **two-JSON-file event mods** (no compiler). A clickable **in-game
+debug overlay** is authored to show mod events and `Debug(label,value)`
+output. **These new components have not been Windows-compiled or game-tested.**
+This is NOT a native MelonLoader replacement yet. Until its host is validated, the existing patched MelonLoader
 remains the only proven bootstrap.
 
-See [WMR architecture and safe local test](docs/WMR_ARCHITECTURE.md).
+See [WMR hybrid modding, examples, compatibility limits and safe local test](docs/WMR_HYBRID_MODDING.md), plus the [architecture](docs/WMR_ARCHITECTURE.md).
 **No Workshop mod is automatically executed or installed by the new source.**
 
 ## Current findings
