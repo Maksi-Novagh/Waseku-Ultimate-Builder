@@ -109,7 +109,14 @@ def inspect_item(folder: Path, inspector: Path) -> dict:
     for entry in files:
         if not entry["path"].lower().endswith(".dll"):
             continue
-        data = inspect(folder / Path(entry["path"]), inspector)
+        try:
+            data = inspect(folder / Path(entry["path"]), inspector)
+        except LegacyError as exc:
+            if str(exc) == "INVALID_MANAGED_ASSEMBLY_OR_METADATA":
+                # Some legacy Melon packages bundle native helper DLLs.
+                # They are not candidates for managed Melon attribution.
+                continue
+            raise
         if data.get("classification") in ("mod", "plugin"):
             dlls.append({"file": entry["path"], "info": data})
         elif data.get("classification") == "ambiguous":
@@ -329,15 +336,30 @@ def restore(game: Path) -> dict:
     # Verify everything before removing anything.
     alltargets = []
     for row in state["entries"]:
+        number = row.get("item_id")
+        if not isinstance(number, str) or not ITEM_RE.fullmatch(number):
+            raise LegacyError("INVALID_STAGE_JOURNAL_ITEM_ID")
         target = Path(row["target"])
-        expected = [root / zone / ("WMRLegacy_" + row["item_id"]) for zone in ("Mods", "Plugins")]
-        if target not in expected or target.is_symlink() or not target.is_dir():
+        expected = [root / zone / ("WMRLegacy_" + number) for zone in ("Mods", "Plugins")]
+        pending = target.with_name("." + target.name + ".wmr-stage")
+        if (target not in expected or pending != Path(row["pending"])
+            or not isinstance(row.get("hashes"), dict)):
+            raise LegacyError("INVALID_STAGE_JOURNAL_PATH")
+        # A previous application may have crashed after writing the
+        # prepared journal but before renaming all staged folders.
+        # Inspect both possible locations, removing neither unless
+        # every byte still matches our journal.
+        present = [folder for folder in (target, pending) if folder.exists() or folder.is_symlink()]
+        if len(present) != 1 or present[0].is_symlink() or not present[0].is_dir():
             raise LegacyError("STAGED_DIRECTORY_MODIFIED_OR_MISSING")
-        actual = {p.relative_to(target).as_posix(): sha(p)
-                  for p in target.rglob("*") if p.is_file() and not p.is_symlink()}
-        if actual != row["hashes"] or any(p.is_symlink() for p in target.rglob("*")):
+        folder = present[0]
+        if any(p.is_symlink() for p in folder.rglob("*")):
+            raise LegacyError("STAGED_SYMLINK_REFUSE_DELETION")
+        actual = {p.relative_to(folder).as_posix(): sha(p)
+                  for p in folder.rglob("*") if p.is_file()}
+        if actual != row["hashes"]:
             raise LegacyError("STAGED_FILES_CHANGED_REFUSE_DELETION")
-        alltargets.append(target)
+        alltargets.append(folder)
     for target in alltargets:
         shutil.rmtree(target)
     journal.unlink()
