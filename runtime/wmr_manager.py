@@ -107,7 +107,7 @@ def read_package(folder: Path) -> dict:
     if (payload.is_symlink() or not payload.is_file()
             or not 0 < payload.stat().st_size <= MAX_ASSEMBLY_BYTES
             or payload.resolve() != (folder.resolve() / payload_file)):
-        raise WmrError("MISSING_OR_UNSAFE_MOD_PAYLOAD")
+        raise WmrError("MISSING_OR_UNSAFE_MOD_DLL" if kind == "managed" else "MISSING_OR_UNSAFE_EVENT_DATA")
     sha = hashlib.sha256()
     with payload.open("rb") as stream:
         while chunk := stream.read(1024 * 1024):
