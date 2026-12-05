@@ -70,12 +70,14 @@ namespace Wmr.Host
         private sealed class Context : IWmrContext
         {
             private readonly HashSet<string> _allowed;
+            private readonly Action<string> _trace;
             public string ModId { get; private set; }
 
-            public Context(string id, IEnumerable<string> allowed)
+            public Context(string id, IEnumerable<string> allowed, Action<string> trace)
             {
                 ModId = id;
                 _allowed = new HashSet<string>(allowed, StringComparer.Ordinal);
+                _trace = trace;
             }
             public bool HasCapability(string capability) { return _allowed.Contains(capability); }
             public void Log(string message)
@@ -84,6 +86,15 @@ namespace Wmr.Host
                 var text = (message ?? "").Replace('\r', ' ').Replace('\n', ' ');
                 if (text.Length > 400) text = text.Substring(0, 400);
                 MelonLogger.Msg("[WMR:" + ModId + "] " + text);
+                _trace?.Invoke("LOG " + ModId + ": " + text);
+            }
+            public void Debug(string label, object value)
+            {
+                if (!HasCapability(WmrCapabilities.Logging)) return;
+                var text = ((label ?? "") + " = " + (value?.ToString() ?? "(null)"))
+                    .Replace('\r', ' ').Replace('\n', ' ');
+                if (text.Length > 180) text = text.Substring(0, 180);
+                _trace?.Invoke("DEBUG " + ModId + ": " + text);
             }
         }
 
@@ -238,7 +249,7 @@ namespace Wmr.Host
             if (!typeof(IWmrMod).IsAssignableFrom(type) || type.IsAbstract)
                 throw new InvalidDataException("MOD_DOES_NOT_IMPLEMENT_SDK");
             var mod = (IWmrMod)Activator.CreateInstance(type);
-            var context = new Context(approved.ModId, approved.Capabilities);
+            var context = new Context(approved.ModId, approved.Capabilities, DebugLine);
             mod.OnLoad(context);
             _running.Add(new RunningMod { Mod = mod, Context = context });
             MelonLogger.Msg("[WMR] Loaded approved Workshop mod: " + approved.ModId);
