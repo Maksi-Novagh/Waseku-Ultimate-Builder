@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using MelonLoader;
+using MelonLoader.Utils;
+using Wmr.SDK;
+
+[assembly: MelonInfo(typeof(Wmr.Host.Loader), "Waseku Mod Runtime", "0.1.0", "WMR Contributors")]
+[assembly: MelonProcess("Data Center.exe")]
+
+namespace Wmr.Host
+{
+    // WMR 0.1 is an original game-specific managed host, NOT a standalone
+    // Unity native detour yet. The already validated MelonLoader boots it.
+    // Mods are loaded from their Steam Workshop folder, never copied to Mods.
+    public sealed class Loader : MelonMod
+    {
+        private const string AppId = "4170200";
+        private const int MaxMods = 64;
+        private const long MaxDllBytes = 20 * 1024 * 1024;
+        private const int SlowTickMs = 16;
+        private static readonly Regex ItemId = new Regex(@"^[1-9][0-9]{0,19}$");
+        private static readonly Regex AssemblyFile = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.dll$");
+        private static readonly Regex ModId = new Regex(@"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+){1,12}$");
+        private readonly List<RunningMod> _running = new List<RunningMod>();
+        private bool _initialized;
+
+        private sealed class LockFile
+        {
+            [JsonPropertyName("schema")] public string Schema { get; set; }
+            [JsonPropertyName("game_app_id")] public string GameAppId { get; set; }
+            [JsonPropertyName("workshop_root")] public string WorkshopRoot { get; set; }
+            [JsonPropertyName("hash_match_required")] public bool HashMatchRequired { get; set; }
+            [JsonPropertyName("enabled")] public List<Approval> Enabled { get; set; }
+        }
+
+        private sealed class Approval
+        {
+            [JsonPropertyName("workshop_item_id")] public string WorkshopItemId { get; set; }
+            [JsonPropertyName("mod_id")] public string ModId { get; set; }
+            [JsonPropertyName("version")] public string Version { get; set; }
+            [JsonPropertyName("entry_assembly")] public string Dll { get; set; }
+            [JsonPropertyName("entry_type")] public string EntryType { get; set; }
+            [JsonPropertyName("sha256")] public string Sha256 { get; set; }
+            [JsonPropertyName("capabilities")] public string[] Capabilities { get; set; }
+        }
+
+        private sealed class PackageManifest
+        {
+            [JsonPropertyName("schema")] public string Schema { get; set; }
+            [JsonPropertyName("id")] public string Id { get; set; }
+            [JsonPropertyName("version")] public string Version { get; set; }
+            [JsonPropertyName("runtime_api")] public int RuntimeApi { get; set; }
+            [JsonPropertyName("entry_assembly")] public string Dll { get; set; }
+            [JsonPropertyName("entry_type")] public string EntryType { get; set; }
+            [JsonPropertyName("capabilities")] public string[] Capabilities { get; set; }
+        }
+
+        private sealed class Context : IWmrContext
+        {
+            private readonly HashSet<string> _allowed;
+            public string ModId { get; private set; }
+
+            public Context(string id, IEnumerable<string> allowed)
+            {
+                ModId = id;
+                _allowed = new HashSet<string>(allowed, StringComparer.Ordinal);
+            }
+            public bool HasCapability(string capability) { return _allowed.Contains(capability); }
+            public void Log(string message)
+            {
+                if (!HasCapability(WmrCapabilities.Logging)) return;
+                var text = (message ?? "").Replace('\r', ' ').Replace('\n', ' ');
+                if (text.Length > 400) text = text.Substring(0, 400);
+                MelonLogger.Msg("[WMR:" + ModId + "] " + text);
+            }
+        }
+
+        private sealed class RunningMod
+        {
+            public IWmrMod Mod { get; set; }
+            public Context Context { get; set; }
+            public bool Enabled { get; set; } = true;
+            public int SlowTicks { get; set; }
+        }
+
+        public override void OnInitializeMelon()
+        {
+            if (_initialized) return;
+            _initialized = true;
+            var config = Path.Combine(MelonEnvironment.UserDataDirectory,
+                "Wmr", "enabled.json");
+            if (!File.Exists(config))
+            {
+                MelonLogger.Msg("[WMR] Host 0.1 ready; no approved mods. No Workshop DLL was executed.");
+                return;
+            }
+            try
+            {
+                if (IsReparse(config) || new FileInfo(config).Length > 65536)
+                    throw new InvalidDataException("UNSAFE_APPROVAL_FILE");
+                var settings = JsonSerializer.Deserialize<LockFile>(
+                    File.ReadAllText(config));
+                if (settings == null || settings.Schema != "wmr.enabled.v1"
+                    || settings.GameAppId != AppId || !settings.HashMatchRequired
+                    || settings.Enabled == null || settings.Enabled.Count > MaxMods)
+                    throw new InvalidDataException("INVALID_APPROVAL_LOCK");
+                var root = VerifyWorkshopRoot(settings.WorkshopRoot);
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var approved in settings.Enabled)
+                {
+                    if (approved == null || approved.ModId == null || !seen.Add(approved.ModId))
+                    {
+                        MelonLogger.Warning("[WMR] Invalid/duplicate mod approval skipped.");
+                        continue;
+                    }
+                    try { LoadApproved(root, approved); }
+                    catch (Exception ex)
+                    {
+                        MelonLogger.Warning("[WMR] Mod " + approved.ModId +
+                            " not loaded: " + ex.GetType().Name);
+                    }
+                }
+                MelonLogger.Msg("[WMR] " + _running.Count +
+                    " explicitly approved Workshop mod(s) loaded directly from Steam's content folders.");
+            }
+            catch (Exception ex)
+            {
+                MelonLogger.Error("[WMR] No mods loaded; approval rejected: " + ex.GetType().Name);
+            }
+        }
+
+        private static bool IsReparse(string path)
+        {
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+
+        private static string VerifyWorkshopRoot(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input)) throw new InvalidDataException("MISSING_WORKSHOP_ROOT");
+            var root = Path.GetFullPath(input);
+            var expected = Path.Combine("steamapps", "workshop", "content", AppId);
+            if (!root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .EndsWith(expected, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("WRONG_WORKSHOP_APP");
+            var directory = new DirectoryInfo(root);
+            for (int i = 0; i < 4; i++)
+            {
+                if (directory == null || !directory.Exists || IsReparse(directory.FullName))
+                    throw new InvalidDataException("UNSAFE_WORKSHOP_ROOT");
+                directory = directory.Parent;
+            }
+            return root;
+        }
+
+        private static bool IsAllowedCapability(string value)
+        {
+            return value == WmrCapabilities.Logging
+                || value == WmrCapabilities.SceneEvents
+                || value == WmrCapabilities.UpdateEvents;
+        }
+
+        private void LoadApproved(string root, Approval approved)
+        {
+            if (string.IsNullOrEmpty(approved.WorkshopItemId) ||
+                !ItemId.IsMatch(approved.WorkshopItemId) ||
+                string.IsNullOrEmpty(approved.ModId) || !ModId.IsMatch(approved.ModId) ||
+                string.IsNullOrEmpty(approved.Dll) || !AssemblyFile.IsMatch(approved.Dll) ||
+                string.IsNullOrEmpty(approved.EntryType) ||
+                string.IsNullOrEmpty(approved.Sha256) || approved.Sha256.Length != 64 ||
+                !approved.Sha256.All(Uri.IsHexDigit) ||
+                approved.Capabilities == null || approved.Capabilities.Length > 3 ||
+                approved.Capabilities.Distinct().Count() != approved.Capabilities.Length ||
+                !approved.Capabilities.All(IsAllowedCapability))
+                throw new InvalidDataException("INVALID_APPROVED_MOD");
+            var folder = Path.Combine(root, approved.WorkshopItemId);
+            if (!Directory.Exists(folder) || IsReparse(folder))
+                throw new InvalidDataException("UNSAFE_MOD_DIRECTORY");
+            var manifestPath = Path.Combine(folder, "wmr.mod.json");
+            if (!File.Exists(manifestPath) || IsReparse(manifestPath)
+                || new FileInfo(manifestPath).Length > 16384)
+                throw new InvalidDataException("UNSAFE_MOD_MANIFEST");
+            var manifest = JsonSerializer.Deserialize<PackageManifest>(
+                File.ReadAllText(manifestPath));
+            if (manifest == null || manifest.Schema != "wmr.mod.v1" ||
+                manifest.RuntimeApi != 1 || manifest.Id != approved.ModId ||
+                manifest.Version != approved.Version ||
+                manifest.Dll != approved.Dll || manifest.EntryType != approved.EntryType ||
+                manifest.Capabilities == null ||
+                manifest.Capabilities.OrderBy(x => x).SequenceEqual(
+                    approved.Capabilities.OrderBy(x => x)) == false)
+                throw new InvalidDataException("MOD_MANIFEST_CHANGED_SINCE_APPROVAL");
+
+            var dll = Path.Combine(folder, approved.Dll);
+            if (!File.Exists(dll) || IsReparse(dll) ||
+                new FileInfo(dll).Length == 0 || new FileInfo(dll).Length > MaxDllBytes)
+                throw new InvalidDataException("UNSAFE_MOD_DLL");
+            string digest;
+            using (var stream = File.OpenRead(dll))
+            using (var sha = SHA256.Create())
+                digest = Convert.ToHexString(sha.ComputeHash(stream));
+            if (!digest.Equals(approved.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("MOD_UPDATED_REAPPROVAL_REQUIRED");
+
+            // In-process managed code has full OS privileges. This call
+            // executes ONLY after explicit hash-bound approval by the user.
+            // Manifests/capability flags are organization, NOT a sandbox.
+            var assembly = Assembly.LoadFrom(dll);
+            var type = assembly.GetType(approved.EntryType, throwOnError: true);
+            if (!typeof(IWmrMod).IsAssignableFrom(type) || type.IsAbstract)
+                throw new InvalidDataException("MOD_DOES_NOT_IMPLEMENT_SDK");
+            var mod = (IWmrMod)Activator.CreateInstance(type);
+            var context = new Context(approved.ModId, approved.Capabilities);
+            mod.OnLoad(context);
+            _running.Add(new RunningMod { Mod = mod, Context = context });
+            MelonLogger.Msg("[WMR] Loaded approved Workshop mod: " + approved.ModId);
+        }
+
+        public override void OnSceneWasLoaded(int buildIndex, string sceneName)
+        {
+            foreach (var item in _running)
+            {
+                if (!item.Enabled || !item.Context.HasCapability(WmrCapabilities.SceneEvents)) continue;
+                try { item.Mod.OnSceneLoaded(sceneName ?? ""); }
+                catch (Exception ex) { Disable(item, ex.GetType().Name); }
+            }
+        }
+
+        public override void OnUpdate()
+        {
+            foreach (var item in _running)
+            {
+                if (!item.Enabled || !item.Context.HasCapability(WmrCapabilities.UpdateEvents)) continue;
+                try
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    item.Mod.OnUpdate();
+                    watch.Stop();
+                    if (watch.ElapsedMilliseconds > SlowTickMs && ++item.SlowTicks >= 3)
+                        Disable(item, "REPEATED_SLOW_UPDATE");
+                }
+                catch (Exception ex) { Disable(item, ex.GetType().Name); }
+            }
+        }
+
+        private static void Disable(RunningMod item, string reason)
+        {
+            item.Enabled = false;
+            MelonLogger.Warning("[WMR] Mod " + item.Context.ModId +
+                " disabled for this session: " + reason);
+        }
+    }
+}
