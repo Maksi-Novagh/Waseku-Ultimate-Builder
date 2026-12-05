@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -201,17 +202,20 @@ namespace Wmr.Host
             if (!File.Exists(dll) || IsReparse(dll) ||
                 new FileInfo(dll).Length == 0 || new FileInfo(dll).Length > MaxDllBytes)
                 throw new InvalidDataException("UNSAFE_MOD_DLL");
-            string digest;
-            using (var stream = File.OpenRead(dll))
-            using (var sha = SHA256.Create())
-                digest = Convert.ToHexString(sha.ComputeHash(stream));
+            // Verify and load THE SAME bytes to avoid a Steam update
+            // swapping a DLL between the SHA check and execution.
+            var bytes = File.ReadAllBytes(dll);
+            if (bytes.LongLength == 0 || bytes.LongLength > MaxDllBytes)
+                throw new InvalidDataException("UNSAFE_MOD_DLL_SIZE");
+            var digest = Convert.ToHexString(SHA256.HashData(bytes));
             if (!digest.Equals(approved.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("MOD_UPDATED_REAPPROVAL_REQUIRED");
 
-            // In-process managed code has full OS privileges. This call
-            // executes ONLY after explicit hash-bound approval by the user.
-            // Manifests/capability flags are organization, NOT a sandbox.
-            var assembly = Assembly.LoadFrom(dll);
+            // In-process .NET mods are full-trust; API capability labels
+            // are NOT an operating-system security sandbox.
+            // This executes ONLY after explicit hash-bound user approval.
+            using var image = new MemoryStream(bytes, writable: false);
+            var assembly = AssemblyLoadContext.Default.LoadFromStream(image);
             var type = assembly.GetType(approved.EntryType, throwOnError: true);
             if (!typeof(IWmrMod).IsAssignableFrom(type) || type.IsAbstract)
                 throw new InvalidDataException("MOD_DOES_NOT_IMPLEMENT_SDK");
