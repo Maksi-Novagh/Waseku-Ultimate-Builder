@@ -178,6 +178,21 @@ namespace Wmr.Host
         {
             if (string.IsNullOrWhiteSpace(input)) throw new InvalidDataException("MISSING_WORKSHOP_ROOT");
             var root = Path.GetFullPath(input);
+            var expectedDev = Path.GetFullPath(Path.Combine(
+                MelonEnvironment.UserDataDirectory, "Wmr", "DevMods"));
+            if (root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    .Equals(expectedDev.TrimEnd(Path.DirectorySeparatorChar,
+                        Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            {
+                var checkDev = new DirectoryInfo(root);
+                for (int i = 0; i < 4; i++)
+                {
+                    if (checkDev == null || !checkDev.Exists || IsReparse(checkDev.FullName))
+                        throw new InvalidDataException("UNSAFE_LOCAL_DEV_PACKAGE_ROOT");
+                    checkDev = checkDev.Parent;
+                }
+                return root;
+            }
             var directory = new DirectoryInfo(root);
             var requiredSegments = new string[] { AppId, "content", "workshop", "steamapps" };
             for (int i = 0; i < requiredSegments.Length; i++)
