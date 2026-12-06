@@ -95,6 +95,15 @@ try {
     } else {
         'LOADER_PARTIALLY_PRESENT_OR_UNVERIFIED'
     }
+    $nextAction = if ($loaderReady) {
+        'Build-Wmr.ps1 then Install-Wmr.ps1 -Mode Preview'
+    } elseif ($backupConflict) {
+        'STOP: examine existing backup and current Mods/UserData; NEVER run prepare or restore blindly'
+    } elseif ($canReviewPrepare) {
+        'Candidate files exist. Inspect compat/melonloader/live_loader_smoke.py prepare --live-test; it performs independent provenance preflight and may alter the game only with explicit consent.'
+    } else {
+        'Review workspace build provenance and original loader state before any installation'
+    }
     $result = [ordered]@{
         schema='wmr.bootstrap.preflight.v1'
         category=$category
@@ -122,15 +131,7 @@ try {
         may_review_reversible_prepare=$canReviewPrepare
         data_center_saves_read_or_written=$false
         game_files_changed=$false
-        next_action=if ($loaderReady) {
-            'Build-Wmr.ps1 then Install-Wmr.ps1 -Mode Preview'
-        } elseif ($backupConflict) {
-            'STOP: examine existing backup and current Mods/UserData; NEVER run prepare or restore blindly'
-        } elseif ($canReviewPrepare) {
-            'Candidate files exist. Inspect compat/melonloader/live_loader_smoke.py prepare --live-test; it performs independent provenance preflight and may alter the game only with explicit consent.'
-        } else {
-            'Review workspace build provenance and original loader state before any installation'
-        }
+        next_action=$nextAction
     }
     $result | ConvertTo-Json -Depth 6
 } catch {
