@@ -170,6 +170,20 @@ namespace {
                 "reversible fixture state was not recognized");
         Require(loader["blocker"] == "WMR_HOST_NOT_INSTALLED",
                 "Host absence should remain independent of loader presence");
+        for (const auto* proxyName : {"winhttp.dll", "winmm.dll"}) {
+            const auto proxyFile = f.game / proxyName;
+            Write(proxyFile, "synthetic alternate loader proxy");
+            const auto conflict = wmr::Preflight(f.game);
+            Require(conflict["alternate_proxy_conflict"] == true,
+                    "alternate proxy conflict not detected");
+            Require(conflict["reversible_loader_ready"] == false,
+                    "clean loader reported with conflicting proxy");
+            Require(conflict["blocker"] == "ALTERNATE_PROXY_PRESENT_REQUIRES_REVIEW",
+                    "alternate proxy blocker not reported");
+            Require(conflict["launcher_can_boot_wmr"] == false,
+                    "unsafe launcher preflight accepted alternate proxy");
+            fs::remove(proxyFile);
+        }
         ShouldFail([&] { wmr::SafeMode(f.game, true, false); },
                    "safe mode enabled without consent");
         auto result = wmr::SafeMode(f.game, true, true);
