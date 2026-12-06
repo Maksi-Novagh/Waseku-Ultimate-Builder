@@ -95,7 +95,7 @@ hstring SafeError(std::exception const& error) {
 }
 }
 
-struct StudioApp final
+struct StudioApp
     : x::ApplicationT<StudioApp,x::Markup::IXamlMetadataProvider> {
     StudioApp() {
         // RequestedTheme must be selected before the XAML tree starts.
