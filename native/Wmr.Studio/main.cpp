@@ -12,6 +12,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -47,6 +48,65 @@ namespace fs = std::filesystem;
 using namespace winrt;
 
 namespace {
+// Native Win32 startup breadcrumb log. It works before the XAML runtime is
+// initialized and without a console, admin rights, or any Data Center access.
+// Only phase names, HRESULTs and process IDs are recorded (no mod/save data).
+void StartupTrace(std::wstring const& stage) noexcept {
+    try {
+        std::wstring line = L"[WMR Studio] " + stage + L"\r\n";
+        OutputDebugStringW(line.c_str());
+
+        wchar_t base[16384]{};
+        const DWORD length = GetEnvironmentVariableW(
+            L"LOCALAPPDATA", base, static_cast<DWORD>(std::size(base)));
+        if (length == 0 || length >= std::size(base)) return;
+        const auto directory = fs::path(base) / L"WMR" / L"Studio";
+        std::error_code error;
+        fs::create_directories(directory, error);
+        if (error || fs::is_symlink(directory)) return;
+        const auto logfile = directory / L"startup.log";
+        if (fs::is_symlink(logfile)) return;
+
+        HANDLE handle = CreateFileW(logfile.c_str(), FILE_APPEND_DATA,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+            FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle == INVALID_HANDLE_VALUE) return;
+        SYSTEMTIME now{};
+        GetLocalTime(&now);
+        wchar_t prefix[128]{};
+        swprintf_s(prefix,
+            L"%04u-%02u-%02u %02u:%02u:%02u pid=%lu ",
+            now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+            now.wSecond, GetCurrentProcessId());
+        const auto full = std::wstring(prefix) + stage + L"\r\n";
+        const int chars = WideCharToMultiByte(CP_UTF8, 0,
+            full.c_str(), static_cast<int>(full.size()),
+            nullptr, 0, nullptr, nullptr);
+        if (chars > 0 && chars < 32768) {
+            std::string utf8(static_cast<std::size_t>(chars), '\0');
+            WideCharToMultiByte(CP_UTF8, 0, full.c_str(),
+                static_cast<int>(full.size()), utf8.data(),
+                chars, nullptr, nullptr);
+            LARGE_INTEGER size{};
+            if (GetFileSizeEx(handle, &size) && size.QuadPart > 256 * 1024) {
+                // Keep only small local startup logs; never grow unbounded.
+                SetFilePointer(handle, 0, nullptr, FILE_BEGIN);
+                SetEndOfFile(handle);
+            }
+            DWORD written = 0;
+            WriteFile(handle, utf8.data(),
+                static_cast<DWORD>(utf8.size()), &written, nullptr);
+        }
+        CloseHandle(handle);
+    } catch (...) {
+        // Diagnostic logging must never prevent WMR Studio from starting.
+    }
+}
+std::wstring HresultText(HRESULT hr) {
+    wchar_t result[24]{};
+    swprintf_s(result, L"0x%08lX", static_cast<unsigned long>(hr));
+    return result;
+}
 media::SolidColorBrush Color(uint8_t r, uint8_t g, uint8_t b) {
     return media::SolidColorBrush(Windows::UI::Color{255,r,g,b});
 }
