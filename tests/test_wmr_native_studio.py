@@ -72,7 +72,7 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertNotIn("GameAssembly.dll", src)
         self.assertNotIn(".save", src)
 
-    def test_fluid_winui_interface_has_all_eight_pages(self):
+    def test_fluid_winui_interface_has_all_nine_pages(self):
         src = read("Wmr.Studio/main.cpp")
         for marker in ("Windows App SDK", "WinUI 3", "Vue générale", "Mes mods",
                        "Workshop", "Developer Center", "Trainer", "Ultimate Builder",
@@ -85,6 +85,18 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertIn("SaveSettings()", src)
         self.assertNotIn("subprocess", src)
         self.assertNotIn("CreateProcessW(", src)
+
+    def test_winui_cppwinrt_primitives_events_and_error_string_types(self):
+        src = read("Wmr.Studio/main.cpp")
+        # These are the exact MSVC errors from the first Studio-only build:
+        # C3779 for Button.Click / CheckBox.IsChecked/Checked/Unchecked.
+        self.assertIn('#include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>', src)
+        self.assertIn('hstring SafeError(std::exception const& error)', src)
+        self.assertIn('return hstring{message};', src)
+        self.assertIn('#undef GetCurrentTime', src)
+        self.assertNotIn('std::wstring SafeError(', src)
+        self.assertIn('toggle.Checked(', src)
+        self.assertIn('toggle.Unchecked(', src)
 
     def test_native_builder_refuses_game_mutations(self):
         src = read("Wmr.Core/src/Operations.cpp")
