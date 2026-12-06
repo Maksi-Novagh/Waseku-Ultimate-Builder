@@ -25,13 +25,15 @@ MelonLoader **mods and plugins**, provides a static PE metadata inspector and
 reversible Workshop prelaunch staging, and offers both advanced C# mods and
 simple **two-JSON-file event mods** (no compiler). A clickable **in-game
 debug overlay** is authored to show mod events and `Debug(label,value)`
-output. **These new components have not been Windows-compiled or game-tested.**
+output. **Le Host C# a été compilé précédemment sous Windows, mais n'a toujours pas été testé dans Data Center.**
 This is NOT a native MelonLoader replacement yet. Until its host is validated, the existing patched MelonLoader
 remains the only proven bootstrap.
 
 The proposed end-to-end product contract is in [RFC WMR-001 (proposal, in French)](docs/RFC_WMR_001_PRODUCT_RUNTIME_SPEC.md): preflight launcher + in-game Hub, legacy plugin/mod load phases, native WMR formats, Steam Workshop state, developer debugging, compatibility and safe recovery. This is a **design proposal, not a released feature**.
 
-**WMR Studio natif (6 décembre) :** [C++20 + WinUI 3](docs/WMR_NATIVE_STUDIO.md) rassemble découverte Workshop/DevMods, SHA-256, Safe Mode, profils, diagnostic et [liaison avec Data Center](docs/WMR_DATA_CENTER_INTEGRATION.md) dans une interface Windows à **dix sections**. Le CLI `wmr-native.exe` utilise le même cœur C++ sans scripts Python. **Build Windows, WinUI 3, 343 tests Python et CTest réussis d'après les journaux utilisateur**. Le nouveau pont Studio↔jeu est publié en source, mais **n'a pas encore été compilé ni testé dans Data Center**. Les outils historiques NRBF/AtlasProbe/legacy restent présents jusqu'à leur migration vérifiée.
+**WMR Studio natif (6 décembre) :** [C++20 + WinUI 3](docs/WMR_NATIVE_STUDIO.md) rassemble découverte Workshop/DevMods, SHA-256, Safe Mode, profils, diagnostic et [liaison avec Data Center](docs/WMR_DATA_CENTER_INTEGRATION.md) dans une interface Windows à **dix sections**. Le CLI `wmr-native.exe` utilise le même cœur C++ sans scripts Python. **Build natif Windows/WinUI 3 et CTest réussis, avec 352 tests Python réussis d'après le journal utilisateur du 6 décembre**. Le nouveau pont Studio↔jeu est publié en source, mais **n'a pas encore été compilé ni testé dans Data Center**. Les outils historiques NRBF/AtlasProbe/legacy restent présents jusqu'à leur migration vérifiée.
+
+**Blocage actuel du pilote Data Center :** `MelonLoader/net6/MelonLoader.dll` est absent du dossier du jeu. Diagnostic **sans modification du jeu** : `pwsh -NoProfile -File .\runtime\Test-WmrBootstrap.ps1 -GameDir "D:\SteamLibrary\steamapps\common\Data Center"`. La version C++/WinUI fonctionne; ne pas lancer `Install-Wmr.ps1 -Mode Install` avant d'avoir vérifié la session réversible. [Procédure de récupération](docs/WMR_DATA_CENTER_INTEGRATION.md).
 
 **WMR Host en jeu :** [Launcher/Trainer et hot loading C#/JSON](docs/WMR_TRAINER_HOT_RELOAD.md) ; l'hôte est compilé sous Windows mais **pas encore installé ou testé dans Data Center**. Le trainer ne propose actuellement que des diagnostics et une vitesse locale réversible, sans triche d'inventaire ou construction.
 
