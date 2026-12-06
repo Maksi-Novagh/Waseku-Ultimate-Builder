@@ -314,6 +314,7 @@ namespace Wmr.Host
 
         public override void OnUpdate()
         {
+            BridgeTick(); // bounded 1 Hz Studio connection on Unity main thread
             RunEventUpdate();
             foreach (var item in _running)
             {
