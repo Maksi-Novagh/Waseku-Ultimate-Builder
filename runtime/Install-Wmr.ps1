@@ -46,16 +46,22 @@ if ($Mode -eq 'Preview') {
     Write-Host "[WMR] Game saves and Designer Room: untouched."
     exit 0
 }
-foreach($file in @($exe, $melon, $loaderState)) {
+# Install must prove the reversible loader is active. Restore is
+# deliberately more permissive: if the loader was later removed or repaired,
+# we can still roll back only the exact WMR-owned files using its hash journal.
+$required = if ($Mode -eq 'Restore') { @($exe) } else { @($exe, $melon, $loaderState) }
+foreach($file in $required) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         Fail ("REQUIRED_REVERSIBLE_LOADER_FILE_MISSING: " + [IO.Path]::GetFileName($file))
     }
     NoLink $file
 }
-try { $state = Get-Content -LiteralPath $loaderState -Raw | ConvertFrom-Json }
-catch { Fail 'INVALID_EXISTING_LOADER_STATE' }
-if ($state.schema -ne 1 -or $state.phase -ne 'installed') {
-    Fail 'REVERSIBLE_LOADER_SESSION_NOT_ACTIVE'
+if ($Mode -eq 'Install') {
+    try { $state = Get-Content -LiteralPath $loaderState -Raw | ConvertFrom-Json }
+    catch { Fail 'INVALID_EXISTING_LOADER_STATE' }
+    if ($state.schema -ne 1 -or $state.phase -ne 'installed') {
+        Fail 'REVERSIBLE_LOADER_SESSION_NOT_ACTIVE'
+    }
 }
 if (Get-Process -Name 'Data Center' -ErrorAction SilentlyContinue) {
     Fail 'DATA_CENTER_MUST_BE_CLOSED_FOR_HOST_INSTALL_OR_RESTORE'
