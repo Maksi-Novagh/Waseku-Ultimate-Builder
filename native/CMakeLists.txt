@@ -21,6 +21,7 @@ add_library(wmr_core STATIC
     Wmr.Core/src/Packages.cpp
     Wmr.Core/src/Operations.cpp
     Wmr.Core/src/DevSync.cpp
+    Wmr.Core/src/Profiles.cpp
     Wmr.Core/include/wmr/Core.h
     Wmr.Core/src/Internal.h)
 target_include_directories(wmr_core PUBLIC Wmr.Core/include)
