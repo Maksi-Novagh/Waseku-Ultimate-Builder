@@ -71,6 +71,13 @@ namespace {
                 wmr::PathFromUtf8(Option(args, "--right", true)));
         }
         const auto game = wmr::PathFromUtf8(Option(args, "--game-dir", true));
+        if (command == "game-bridge") {
+            return wmr::ReadGameBridgeStatus(game);
+        }
+        if (command == "game-reload") {
+            return wmr::RequestGameApprovedRefresh(
+                game, Flag(args, "--confirm"));
+        }
         if (command == "profile-export") {
             return wmr::ExportProfile(
                 game, wmr::PathFromUtf8(Option(args, "--out", true)));
