@@ -5,6 +5,8 @@
 #include <shellapi.h>
 #include <wmr/Core.h>
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
