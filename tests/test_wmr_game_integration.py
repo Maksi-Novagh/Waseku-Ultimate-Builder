@@ -85,7 +85,7 @@ class WmrGameBridgeContracts(unittest.TestCase):
             "hash_match_required",
             "GAME_BRIDGE_COMMAND_PENDING",
             '"refresh_approved_mods"',
-            'detail::AtomicWrite(commandFile',
+            'detail::AtomicWriteNew(commandFile',
             '"new_code_approved", false',
             '"game_saves_changed", false',
         ):
@@ -103,6 +103,16 @@ class WmrGameBridgeContracts(unittest.TestCase):
         self.assertIn("Mods C#", ui)
         self.assertIn("Packs JSON", ui)
         self.assertIn("Installer WMR Host", source("docs/WMR_DATA_CENTER_INTEGRATION.md"))
+
+    def test_bridge_commands_cannot_overwrite_an_existing_request(self):
+        util = source("native/Wmr.Core/src/Util.cpp")
+        bridge = source("native/Wmr.Core/src/GameBridge.cpp")
+        self.assertIn("void AtomicWriteNew(", util)
+        self.assertIn("OUTPUT_ALREADY_EXISTS_OR_UNSAFE", util)
+        self.assertIn("MOVEFILE_WRITE_THROUGH", util)
+        self.assertIn("ATOMIC_CREATE_NEW_FAILED", util)
+        self.assertIn("detail::AtomicWriteNew(commandFile", bridge)
+        self.assertNotIn("detail::AtomicWrite(commandFile", bridge)
 
     def test_native_cli_and_cmake_include_game_bridge(self):
         cmake = source("native/CMakeLists.txt")
