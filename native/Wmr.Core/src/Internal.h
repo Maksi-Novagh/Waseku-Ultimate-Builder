@@ -51,5 +51,8 @@ namespace wmr::detail {
     }
     std::string ReadText(const fs::path& file, std::uintmax_t maxBytes);
     void AtomicWrite(const fs::path& target, const std::string& bytes);
+    // Atomic create-if-absent: concurrent Studio instances must never
+    // overwrite an already queued command.
+    void AtomicWriteNew(const fs::path& target, const std::string& bytes);
     std::string UniqueTag();
 }
