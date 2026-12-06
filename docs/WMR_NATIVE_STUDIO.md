@@ -217,6 +217,37 @@ par l'échec du cœur natif), transmettre la **première erreur** et le
 dernier récapitulatif du journal. Ne pas lancer l'installateur du Host pour
 corriger une erreur du Studio : il s'agit de composants différents.
 
+## Second essai Windows — le moteur natif est validé, WinUI seul restait bloqué
+
+Journal utilisateur du 6 décembre 2026 à 16 h 15 : **338 tests Python PASS**,
+`wmr_core.lib`, `wmr-native.exe` et `wmr-native-tests.exe` compilés,
+`ctest` **1/1 PASS**, `winapp restore` et CMake WinUI 3 configurés.
+Le build `-Mode Studio` a révélé des erreurs **C3779** lors des abonnements
+`Button::Click` et `CheckBox::IsChecked/Checked/Unchecked`, ainsi que
+**C2664** pour `std::wstring SafeError()` utilisé dans des API qui prennent
+`winrt::hstring` et deux avertissements **C4002** (`GetCurrentTime`).
+
+Corrections appliquées directement sur `main` :
+- ajout de `winrt/Microsoft.UI.Xaml.Controls.Primitives.h`, où sont définis les membres consommés des contrôles WinUI ;
+- retour `winrt::hstring` dans `SafeError()`, éliminant les conversions implicites ambiguës ;
+- retrait de la macro Win32 `GetCurrentTime` avant d'inclure les en-têtes C++/WinRT ;
+- test de non-régression source dans `tests/test_wmr_native_studio.py`.
+
+**Le second build WinUI après ces changements n'est pas encore confirmé.**
+Le cœur C++, lui, a bien été validé sur le PC Windows de l'utilisateur.
+
+Pour réessayer uniquement le Studio (le Core a déjà réussi) :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\\native\\Build-Native.ps1 -Mode Studio
+```
+
+Si le script renvoie `[OK] WMR Studio WinUI 3`, ouvrir
+`native/out/x64/Wmr.Studio/Release/WMR-Studio.exe` et vérifier la navigation.
+Ne pas installer de nouveau Host dans Data Center à cette étape.
+
 ## Prochaine validation
 
 1. Tests CTest `wmr-native-tests` et compilation CMake MSVC.
