@@ -248,6 +248,34 @@ Si le script renvoie `[OK] WMR Studio WinUI 3`, ouvrir
 `native/out/x64/Wmr.Studio/Release/WMR-Studio.exe` et vérifier la navigation.
 Ne pas installer de nouveau Host dans Data Center à cette étape.
 
+## Troisième essai Windows — C2338 sur l'Application C++/WinRT
+
+Journal utilisateur du 6 décembre 2026 à 16 h 18 : **339 tests Python OK**.
+Les projets `wmr_core`, `wmr-native` et `wmr-native-tests` compilent encore.
+La compilation WinUI 3 ne signale plus C3779/C2664, mais échoue sur :
+
+```text
+error C2338: static assertion failed:
+'C++/WinRT implementation types must not be final'
+```
+
+Cause : `StudioApp` héritait de `x::ApplicationT<StudioApp, ...>` tout
+en étant déclaré `struct StudioApp final`. Le modèle d'implémentation
+C++/WinRT interdit `final` sur ce type. Suppression de `final`,
+ajout d'un test de non-régression dans `test_wmr_native_studio.py`.
+**La compilation du Studio après ce correctif n'est pas encore confirmée.**
+
+Reprendre sans réinstaller WinAppSDK, MelonLoader ou Data Center :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\\native\\Build-Native.ps1 -Mode Studio
+```
+
+En cas de succès, tester directement l'exécutable WinUI créé,
+sans installer le WMR Host dans Data Center.
+
 ## Prochaine validation
 
 1. Tests CTest `wmr-native-tests` et compilation CMake MSVC.
