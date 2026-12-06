@@ -32,6 +32,7 @@ namespace Wmr.Host
         private static readonly Regex ModId = new Regex(@"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+){1,12}$");
         private readonly List<RunningMod> _running = new List<RunningMod>();
         private bool _initialized;
+        private bool _wmrSafeMode;
 
         private sealed class LockFile
         {
@@ -113,6 +114,16 @@ namespace Wmr.Host
         {
             if (_initialized) return;
             _initialized = true;
+            var safeModeFile = Path.Combine(MelonEnvironment.UserDataDirectory,
+                "Wmr", "safe-mode.flag");
+            if (File.Exists(safeModeFile))
+            {
+                _wmrSafeMode = true;
+                DebugLine("SAFE MODE: WMR managed mods/events disabled.");
+                MelonLogger.Warning("[WMR] Safe mode enabled for WMR packages. " +
+                    "Legacy Melon plugins may still load at bootstrap.");
+                return;
+            }
             var config = Path.Combine(MelonEnvironment.UserDataDirectory,
                 "Wmr", "enabled.json");
             if (!File.Exists(config))
