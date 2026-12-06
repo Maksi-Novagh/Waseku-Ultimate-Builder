@@ -12,7 +12,6 @@
 namespace {
     using wmr::Error;
     using wmr::Json;
-    using wmr::fs;
 
     std::string Option(const std::vector<std::string>& args, const std::string& flag,
                        bool mandatory = false) {
