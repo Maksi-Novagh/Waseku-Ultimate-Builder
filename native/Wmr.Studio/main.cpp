@@ -47,7 +47,7 @@ media::SolidColorBrush Muted() { return Color(165,178,205); }
 media::SolidColorBrush Accent() { return Color(112,100,251); }
 media::SolidColorBrush Surface() { return Color(23,29,44); }
 media::SolidColorBrush Raised() { return Color(35,42,61); }
-x::Thickness Pad(double all) { return x::Thickness{all}; }
+x::Thickness Pad(double all) { return x::Thickness{all,all,all,all}; }
 x::Thickness Space(double a,double b,double c,double d) {
     return x::Thickness{a,b,c,d};
 }
@@ -63,14 +63,14 @@ ctl::StackPanel Row(double gap=12) {
     auto s=Stack(gap); s.Orientation(ctl::Orientation::Horizontal); return s;
 }
 ctl::Border Card(x::UIElement const& child) {
-    auto b=ctl::Border(); b.CornerRadius(x::CornerRadius{18});
+    auto b=ctl::Border(); b.CornerRadius(x::CornerRadius{18,18,18,18});
     b.Padding(Pad(22)); b.Background(Surface());
     b.BorderThickness(Pad(1)); b.BorderBrush(Color(47,56,77));
     b.Child(child); return b;
 }
 ctl::Button Button(hstring title,std::function<void()> callback,bool accent=false) {
     auto b=ctl::Button(); b.Content(box_value(title));
-    b.Padding(Space(16,10,16,10)); b.CornerRadius(x::CornerRadius{10});
+    b.Padding(Space(16,10,16,10)); b.CornerRadius(x::CornerRadius{10,10,10,10});
     b.Background(accent?Accent():Raised()); b.Foreground(Foreground());
     b.Click([callback=std::move(callback)](auto&&,auto&&){callback();});
     return b;
@@ -279,7 +279,8 @@ private:
             auto row=Row(15);
             auto toggle=ctl::CheckBox();
             const auto id=package.itemId;
-            toggle.IsChecked(m_selected.contains(id));
+            toggle.IsChecked(box_value(m_selected.contains(id))
+                .as<Windows::Foundation::IReference<bool>>());
             toggle.Checked([this,id](auto&&,auto&&){m_selected.insert(id);});
             toggle.Unchecked([this,id](auto&&,auto&&){m_selected.erase(id);});
             row.Children().Append(toggle);
