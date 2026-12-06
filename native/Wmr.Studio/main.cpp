@@ -715,7 +715,7 @@ private:
             Draw();
             Status(L"État de Data Center et du Host WMR relu.");
         },true));
-        row.Children().Append(Button(L"Charger / recharger les mods approuvés",[this]{
+        auto reloadButton=Button(L"Charger / recharger les mods approuvés",[this]{
             if(MessageBoxW(nullptr,
                 L"Demander au WMR Host de relire la liste des mods déjà approuvés ?\n"
                 L"Cette opération peut exécuter des DLL C# autorisées par SHA-256.\n"
@@ -731,7 +731,9 @@ private:
             } catch(std::exception const& e){
                 Status(SafeError(e));
             }
-        }));
+        });
+        reloadButton.IsEnabled(connected && !safeMode);
+        row.Children().Append(reloadButton);
         live.Children().Append(row);
         m_page.Children().Append(Card(live));
 
