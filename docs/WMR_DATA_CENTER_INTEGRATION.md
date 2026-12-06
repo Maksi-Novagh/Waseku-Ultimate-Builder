@@ -172,6 +172,61 @@ seule) : `py -3 .\compat\melonloader\live_loader_smoke.py preflight
 --game-dir $game`. Ne pas lancer `prepare --live-test` ni
 `Install-Wmr.ps1 -Mode Install` avant la vérification complète du bootstrap.
 
+## Incident du 6 décembre 2026 à 17 h 50 — autre proxy chargé
+
+Le préflight de provenance MelonLoader renvoie :
+
+~~~json
+{"result":"FAIL","reason":"OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW"}
+~~~
+
+Le contrôle historique `compat/melonloader/live_loader_smoke.py` bloque
+**exactement** la présence d'un `winhttp.dll` ou `winmm.dll` à la racine
+de Data Center. Le journal de l'utilisateur ne révèle pas lequel. Ces DLL
+peuvent provenir d'un autre chargeur ou d'une installation antérieure ;
+leur nom ne permet pas de confirmer leur origine ni leur dangerosité.
+
+**Ne renommer, déplacer, écraser ou supprimer aucune de ces DLL pour forcer
+le passage du préflight.** Ne pas lancer `prepare --live-test` ni
+`Install-Wmr.ps1 -Mode Install` avant une analyse de compatibilité.
+
+### Diagnostic en lecture seule
+
+Le script `runtime/Test-WmrBootstrap.ps1` indique maintenant
+`alternate_proxy_conflict=true`, `conflicting_proxy_names` et, pour chacun
+des fichiers reconnus, taille, empreinte SHA-256, statut de signature
+Authenticode et noms d'entreprise/produit **déclarés par le fichier**.
+Une signature valide ne prouve pas automatiquement une compatibilité
+avec notre MelonLoader ; un champ `CompanyName` peut être falsifié.
+
+~~~powershell
+$game = 'D:\SteamLibrary\steamapps\common\Data Center'
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\runtime\Test-WmrBootstrap.ps1 -GameDir $game
+py -3 .\compat\melonloader\live_loader_smoke.py preflight --game-dir $game
+& .\native\out\x64\Release\wmr-native.exe preflight --game-dir $game
+~~~
+
+Les deux préflights doivent refuser le chargement tant que le conflit
+persiste ; celui de Python affiche le ou les noms exacts. Le CLI natif
+n'utilise ses nouveaux champs qu'après une recompilation C++.
+
+L'installateur Host en mode `Preview` signale également le conflit, mais
+n'altère aucun fichier. Les vérifications sur les sauvegardes restent
+inchangées. Les tests ajoutés utilisent exclusivement des fichiers
+synthétiques ; **une compilation et des tests Windows de cette correction
+sont encore nécessaires.**
+
+### Prochain choix après identification
+
+Comparer l'empreinte, la signature et l'éventuel historique d'installation
+du proxy à la documentation du composant concerné. Si le propriétaire
+n'est pas déterminé ou si le composant est nécessaire, préserver l'état
+actuel et ne pas installer notre bootstrap concurrent. Une solution
+d'intégration compatible devra être étudiée séparément ; **aucun contournement
+automatique n'est activé**.
+
 ## Phase A — validation hors jeu (aucune installation)
 
 Fermer Data Center, puis depuis la racine du dépôt :
