@@ -475,7 +475,7 @@ private:
             grid.ColumnDefinitions().Append(col);
         }
         std::array<std::pair<hstring,hstring>,3> items{{
-            {s.value("melonloader_bootstrap_present",false)?L"Actif":L"Absent",L"Bootstrap Melon"},
+            {s.value("reversible_loader_ready",false)?L"Prêt":L"Incomplet",L"Bootstrap Melon"},
             {s.value("wmr_host_installed",false)?L"Installé":L"Non installé",L"WMR Host"},
             {s.value("safe_mode",false)?L"Activé":L"Inactif",L"Safe Mode"}}};
         for(int i=0;i<3;++i){
@@ -681,6 +681,7 @@ private:
     void GameConnection(){
         Title(L"Connexion à Data Center",
               L"Lien local entre Studio et WMR Host — sans injection ni modification des sauvegardes.");
+        const auto boot=wmr::Preflight(fs::path(m_game));
         const auto bridge=wmr::ReadGameBridgeStatus(fs::path(m_game));
         const bool connected=bridge.value("connected",false);
         const bool installed=bridge.value("host_installed",false);
@@ -694,6 +695,13 @@ private:
                       L"Host WMR non installé. Une installation réversible est nécessaire.",14,true));
         live.Children().Append(Text(
             L"État : "+to_hstring(bridge.value("status_reason",std::string{"UNKNOWN"})),13,true));
+        if(!boot.value("reversible_loader_ready",false)){
+            live.Children().Append(Text(
+                L"Bootstrap du jeu incomplet : "+to_hstring(
+                    boot.value("blocker",std::string{"UNKNOWN"}))+
+                L". Fermez le jeu et lancez le préflight en lecture seule "
+                L"runtime/Test-WmrBootstrap.ps1 avant toute installation.",13,true));
+        }
         if(connected){
             live.Children().Append(Text(
                 L"PID : "+to_hstring(std::to_string(bridge.value("pid",0)))+
