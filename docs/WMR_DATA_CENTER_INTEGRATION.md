@@ -49,6 +49,93 @@ Un `status.json` obsolète après un crash sera affiché comme **déconnecté**.
 Le rafraîchissement est pour l'instant manuel via la page Connexion au jeu
 ou la commande native, et non une synchronisation permanente de l'interface.
 
+## Incident du 6 décembre 2026 à 17 h 04 — MelonLoader absent
+
+Le nouvel essai du PC utilisateur confirme **352 tests Python OK**, build
+natif C++/WinUI 3 entièrement réussi et **CTest 1/1 PASS**. Cependant :
+
+- `Build-Wmr.ps1` échoue sur `REQUIRED_FILE_MISSING: MelonLoader.dll`.
+- `Install-Wmr.ps1 -Mode Preview` échoue au même contrôle.
+- **Conclusion limitée aux preuves** : le fichier
+  `D:\SteamLibrary\steamapps\common\Data Center\MelonLoader\net6\MelonLoader.dll`
+  manque à cet instant. Cela **ne prouve pas** un échec du WMR Host C# :
+  il n'a pas été compilé dans cet essai.
+
+MelonLoader était installé précédemment par l'outil expérimental
+`compat/melonloader/live_loader_smoke.py prepare --live-test`. Sa commande
+`restore` retire volontairement le loader temporaire et restaure les fichiers
+précédents, y compris les dossiers `Mods/Plugins/UserData`. Une restauration
+antérieure est **une explication possible, pas encore confirmée**.
+
+### NE PAS installer le WMR Host à ce stade
+
+Il faut **d'abord** connaître l'état de la sauvegarde réversible et de
+l'espace de compilation. Depuis la racine du dépôt, ces commandes **ne
+modifient aucun fichier du jeu** :
+
+~~~powershell
+$game = 'D:\SteamLibrary\steamapps\common\Data Center'
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\runtime\Test-WmrBootstrap.ps1 -GameDir $game
+pwsh -NoProfile -File .\runtime\Install-Wmr.ps1 -Mode Preview -GameDir $game
+& .\native\out\x64\Release\wmr-native.exe preflight --game-dir $game
+~~~
+
+**Interprétation du diagnostic :**
+
+- `REVERSIBLE_LOADER_PRESENT` : vérifier le démarrage du jeu avant
+  de construire/installer WMR Host.
+- `LOADER_ABSENT_COMPILED_CANDIDATE_PRESENT` : fichiers de build trouvés,
+  mais **provenance non encore validée** ; exécuter le préflight Python
+  historique ci-dessous, sans `--live-test`.
+- `LOADER_ABSENT_BUILD_CANDIDATE_UNCONFIRMED` : workspace absent ou
+  incomplet ; retrouver/reconstruire les binaires adaptés avant tout déploiement.
+- `INCOMPLETE_OR_CONFLICTING_LOADER_SESSION_REVIEW_MANUALLY` : **STOP**.
+  Un dossier `.waseku-live-loader-backup` peut contenir des données d'origine
+  précieuses ; **ne pas** faire de `prepare` ni de `restore` automatique
+  sans analyser son état exact.
+
+Si **et seulement si** aucune session réversible n'est en cours, aucun WMR
+Host n'est installé, les artefacts compilés sont présents et le jeu
+est fermé, vérifier leur authenticité/pinning sans changer les fichiers :
+
+~~~powershell
+py -3 .\compat\melonloader\live_loader_smoke.py preflight --game-dir $game
+~~~
+
+Un résultat `PINNED_LOADER_CANDIDATE_VERIFIED_READ_ONLY` est le prérequis
+pour envisager la préparation manuelle. **Après examen des dossiers Mods et
+UserData existants et sauvegarde des données importantes**, la seule commande
+de déploiement historique reste :
+
+~~~powershell
+# OPT-IN : déplace les dossiers de bootstrap/mods/configuration vers
+# .waseku-live-loader-backup/original avant de copier le loader compilé.
+py -3 .\compat\melonloader\live_loader_smoke.py prepare --game-dir $game --live-test
+~~~
+
+Ceci est une **installation temporaire de MelonLoader dans le jeu**,
+pas une simple vérification. Il faut ensuite lancer Data Center depuis
+Steam et confirmer son bon démarrage avant de construire Wmr.Host.
+Le bootstrap de Unity 6000.6/metadata108 exige nos binaires adaptés :
+ne pas substituer une distribution MelonLoader générique non testée.
+
+**Restauration :** ne jamais lancer directement
+`live_loader_smoke.py restore` après avoir installé WMR Host. Le runner
+d'origine supprime les dossiers temporaires `Mods/UserData` ; notre nouveau
+garde-fou refuse toute restauration si `Mods/Wmr.Host` ou
+`UserData/Wmr/host-install.json` existe. Fermer le jeu, effectuer d'abord
+`Install-Wmr.ps1 -Mode Restore -GameDir $game` (restauration vérifiée par
+hash), puis seulement envisager le restore du loader réversible.
+
+### Après un bootstrap confirmé
+
+Relancer `Build-Wmr.ps1` et `Install-Wmr.ps1 -Mode Preview`.
+Le Host ne s'installe qu'après compilation .NET6 réussie et approbation
+explicite via `-Mode Install -AcceptRisk`. Aucun fichier `.save` ou objet de
+Designer Room n'est modifié par ce préflight.
+
 ## Phase A — validation hors jeu (aucune installation)
 
 Fermer Data Center, puis depuis la racine du dépôt :
