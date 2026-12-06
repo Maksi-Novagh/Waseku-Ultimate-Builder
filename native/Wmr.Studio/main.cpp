@@ -700,11 +700,11 @@ private:
                 L"  ·  Mods C# : "+to_hstring(std::to_string(bridge.value("managed_mods",0)))+
                 L"  ·  Packs JSON : "+to_hstring(std::to_string(bridge.value("event_packs",0))),
                 15));
-            live.Children().Append(Text(
-                safeMode?L"Safe Mode WMR actif":
-                L"WMR Host en cours d'exécution. Hub "+hstring(
-                    bridge.value("hub_gui_ok",false)?L"disponible":L"non disponible"),
-                13,true));
+            const std::wstring hubLabel = safeMode
+                ? L"Safe Mode WMR actif"
+                : std::wstring{L"Hub WMR dans le jeu : "} +
+                  (bridge.value("hub_gui_ok",false) ? L"disponible" : L"indisponible");
+            live.Children().Append(Text(hstring{hubLabel},13,true));
         }
         live.Children().Append(Text(
             L"Dernière demande : "+to_hstring(
