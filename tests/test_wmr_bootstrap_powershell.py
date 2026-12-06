@@ -5,6 +5,7 @@ install the Host, or mutate real game saves. They are skipped when pwsh is
 not available (e.g. on Linux). Windows CI/local tests exercise the script.
 """
 from pathlib import Path
+import hashlib
 import json
 import shutil
 import subprocess
@@ -118,6 +119,30 @@ class WindowsBootstrapPreflightTests(unittest.TestCase):
             not payload["game_running"],
         )
         self.assertFalse(payload["reversible_loader_ready"])
+
+    def test_alternate_proxy_dlls_block_prepare_and_report_read_only_hashes(self):
+        for name in ("winhttp.dll", "winmm.dll"):
+            with self.subTest(proxy=name):
+                payload_bytes = ("fake proxy fixture: " + name).encode("utf-8")
+                touch(self.game, name, payload_bytes)
+                result, payload = self.run_preflight()
+                self.assert_success(result, payload)
+                self.assertEqual(
+                    payload["category"], "ALTERNATE_PROXY_PRESENT_REQUIRES_REVIEW"
+                )
+                self.assertTrue(payload["alternate_proxy_conflict"])
+                self.assertEqual(payload["conflicting_proxy_names"], [name])
+                self.assertFalse(payload["may_review_reversible_prepare"])
+                details = payload["conflicting_proxy_files"]
+                self.assertEqual(len(details), 1)
+                self.assertEqual(details[0]["name"], name)
+                self.assertEqual(details[0]["bytes"], len(payload_bytes))
+                self.assertEqual(
+                    details[0]["sha256"], hashlib.sha256(payload_bytes).hexdigest()
+                )
+                self.assertTrue(details[0]["signature_status"])
+                self.assertEqual(details[0]["inspection"], "READ_ONLY_HASH_OK")
+                (self.game / name).unlink()
 
     def test_existing_loader_backup_blocks_prepare_even_when_candidate_exists(self):
         touch(
