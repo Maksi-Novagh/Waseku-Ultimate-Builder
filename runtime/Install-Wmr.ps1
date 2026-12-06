@@ -32,6 +32,20 @@ try {
 $exe = Join-Path $game 'Data Center.exe'
 $melon = Join-Path $game 'MelonLoader/net6/MelonLoader.dll'
 $loaderState = Join-Path $game '.waseku-live-loader-backup/state.json'
+if ($Mode -eq 'Preview') {
+    Write-Host "[WMR] Host installer PREVIEW only; does not modify Data Center."
+    Write-Host "[WMR] Game executable present: $(Test-Path -LiteralPath $exe -PathType Leaf)"
+    Write-Host "[WMR] Reversible MelonLoader DLL present: $(Test-Path -LiteralPath $melon -PathType Leaf)"
+    Write-Host "[WMR] Reversible loader journal present: $(Test-Path -LiteralPath $loaderState -PathType Leaf)"
+    Write-Host "[WMR] Host directory already present: $(Test-Path -LiteralPath (Join-Path $game 'Mods/Wmr.Host'))"
+    Write-Host "[WMR] Host installer journal present: $(Test-Path -LiteralPath (Join-Path $game 'UserData/Wmr/host-install.json'))"
+    Write-Host "[WMR] Built Wmr.Host.dll present: $(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0/Wmr.Host.dll') -PathType Leaf)"
+    if (-not (Test-Path -LiteralPath $melon -PathType Leaf)) {
+        Write-Warning "[WMR] BLOCKED: no MelonLoader.dll in Data Center. DO NOT run Install. Diagnose with runtime/Test-WmrBootstrap.ps1 -GameDir <game>."
+    }
+    Write-Host "[WMR] Game saves and Designer Room: untouched."
+    exit 0
+}
 foreach($file in @($exe, $melon, $loaderState)) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         Fail ("REQUIRED_REVERSIBLE_LOADER_FILE_MISSING: " + [IO.Path]::GetFileName($file))
@@ -60,15 +74,6 @@ $pending = Join-Path $mods '.Wmr.Host-stage'
 $journal = Join-Path $wmrDir 'host-install.json'
 $source = Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0'
 $files = @('Wmr.Host.dll', 'Wmr.SDK.dll', 'manifest.json')
-if ($Mode -eq 'Preview') {
-    Write-Host "[WMR] Host installer PREVIEW only; does not modify Data Center."
-    Write-Host "[WMR] MelonLoader reversible session: installed."
-    Write-Host "[WMR] Host install directory already present: $(Test-Path -LiteralPath $target)"
-    Write-Host "[WMR] Installer journal already present: $(Test-Path -LiteralPath $journal)"
-    Write-Host "[WMR] Built host DLL present: $(Test-Path -LiteralPath (Join-Path $source 'Wmr.Host.dll'))"
-    Write-Host "[WMR] Designer Room and game saves: untouched."
-    exit 0
-}
 if ($Mode -eq 'Install') {
     if (-not $AcceptRisk) { Fail 'EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL' }
     foreach($path in @($wmrDir, $target, $pending, $journal)) { NoLink $path }
