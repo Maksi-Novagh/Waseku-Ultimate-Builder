@@ -1,0 +1,240 @@
+#include <wmr/Core.h>
+#include <chrono>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <string>
+#include <stdexcept>
+
+namespace fs = std::filesystem;
+using wmr::Json;
+
+namespace {
+    void Require(bool condition, const char* message) {
+        if (!condition) throw std::runtime_error(message);
+    }
+
+    template<typename Fn>
+    void ShouldFail(Fn action, const char* label) {
+        try {
+            action();
+        } catch (const wmr::Error&) {
+            return;
+        }
+        throw std::runtime_error(label);
+    }
+
+    void Write(const fs::path& path, const std::string& data) {
+        fs::create_directories(path.parent_path());
+        std::ofstream out(path, std::ios::binary);
+        Require(static_cast<bool>(out), "fixture create failed");
+        out << data;
+        Require(static_cast<bool>(out), "fixture write failed");
+    }
+
+    struct Fixture {
+        fs::path root;
+        fs::path game;
+        fs::path workshop;
+        explicit Fixture() {
+            root = fs::temp_directory_path() /
+                 ("wmr-cpp-test-" + std::to_string(
+                     std::chrono::steady_clock::now().time_since_epoch().count()));
+            game = root / "Data Center";
+            workshop = root / "steamapps/workshop/content/4170200";
+            fs::create_directories(game / "UserData");
+            fs::create_directories(game / "Mods");
+            fs::create_directories(game / "Plugins");
+            fs::create_directories(workshop);
+            Write(game / "Data Center.exe", "fixture, never executed");
+            Write(game / "MelonLoader/net6/MelonLoader.dll", "fixture, never loaded");
+        }
+        ~Fixture() {
+            std::error_code ec;
+            fs::remove_all(root, ec);
+        }
+
+        fs::path Managed(const std::string& itemId = "1001") const {
+            auto dir = workshop / itemId;
+            fs::create_directories(dir);
+            Write(dir / "wmr.mod.json", Json({
+                {"schema", "wmr.mod.v1"},
+                {"id", "example.hello"},
+                {"name", "Hello Data Center"},
+                {"version", "0.1.0"},
+                {"runtime_api", 1},
+                {"entry_assembly", "Hello.dll"},
+                {"entry_type", "Wmr.Sample.HelloMod"},
+                {"capabilities", Json::array({"logging", "events.scene"})}
+            }).dump());
+            Write(dir / "Hello.dll", "not a real DLL, no execution");
+            return dir;
+        }
+        fs::path Events(const std::string& itemId = "2001") const {
+            auto dir = workshop / itemId;
+            fs::create_directories(dir);
+            Write(dir / "wmr.mod.json", Json({
+                {"schema", "wmr.events.v1"},
+                {"id", "example.events"},
+                {"name", "No-code events"},
+                {"version", "0.1.0"},
+                {"runtime_api", 1},
+                {"entry_data", "events.json"},
+                {"capabilities", Json::array({"logging", "events.scene"})}
+            }).dump());
+            Write(dir / "events.json", Json({
+                {"schema", "wmr.events.v1"},
+                {"on_load", Json::array({"Hello!"})},
+                {"on_scene_loaded", Json::array({"Scene: {scene}"})},
+                {"on_interval", Json::array()},
+                {"interval_seconds", 60}
+            }).dump());
+            return dir;
+        }
+    };
+
+    void TestScanner() {
+        Fixture f;
+        f.Managed();
+        f.Events();
+        Write(f.workshop / "3001/LegacyMelon.dll", "not a WMR mod");
+        auto inventory = wmr::Scan(f.workshop);
+        Require(inventory.inspectedFolders == 3, "Workshop item count");
+        Require(inventory.packages.size() == 2, "WMR package count");
+        Require(inventory.rejected.empty(), "unexpected rejections");
+        Require(wmr::InventoryJson(inventory)["code_execution_enabled"] == false,
+                "discovery must never execute packages");
+        Require(inventory.sourceType == "steam-workshop-folder", "Steam source type");
+        ShouldFail([&] { wmr::Scan(f.root); }, "unrelated folder accepted");
+    }
+
+    void TestEventsValidation() {
+        Fixture f;
+        const auto folder = f.Events();
+        auto events = wmr::ReadJson(folder / "events.json");
+        wmr::ValidateEvents(events);
+        events["on_load"] = Json::array({"{eval()}"});
+        ShouldFail([&] { wmr::ValidateEvents(events); },
+                   "unsafe event placeholder accepted");
+        events["on_load"] = Json::array({"okay"});
+        events["interval_seconds"] = 1;
+        ShouldFail([&] { wmr::ValidateEvents(events); },
+                   "sub-10-second interval accepted");
+        events["interval_seconds"] = 60;
+        events["unknown_action"] = "run DLL";
+        ShouldFail([&] { wmr::ValidateEvents(events); },
+                   "unknown event action accepted");
+    }
+
+    void TestExplicitApprovals() {
+        Fixture f;
+        f.Managed();
+        f.Events();
+        auto scanned = wmr::Scan(f.workshop);
+        auto lock = wmr::PreviewApproval(scanned, {"1001", "2001"});
+        Require(lock["hash_match_required"] == true, "approval hash missing");
+        Require(lock["enabled"].size() == 2, "approval count");
+        Require(lock["enabled"][0]["kind"].is_string(), "kind missing");
+        ShouldFail([&] {
+            wmr::ApplyApproval(f.game, scanned, {"1001"}, false);
+        }, "approval without consent accepted");
+        const auto result = wmr::ApplyApproval(f.game, scanned, {"1001"}, true);
+        Require(result["no_dlls_copied"] == true, "approval copied DLL");
+        Require(!fs::exists(f.game / "Mods/Hello.dll"), "DLL unexpectedly installed");
+        const auto file = f.game / "UserData/Wmr/enabled.json";
+        Require(fs::is_regular_file(file), "no lock written");
+        Require(wmr::ReadJson(file)["enabled"].size() == 1, "lock did not match selection");
+        Write(f.workshop / "1001/Hello.dll", "updated bytes are not approved");
+        ShouldFail([&] { wmr::ApplyApproval(f.game, scanned, {"1001"}, true); },
+                   "hash change was silently approved");
+        auto rescanned = wmr::Scan(f.workshop);
+        wmr::ApplyApproval(f.game, rescanned, {"1001"}, true);
+        int backups = 0;
+        for (auto& entry : fs::directory_iterator(f.game / "UserData/Wmr"))
+            if (wmr::Utf8(entry.path().filename()).starts_with("enabled-before-")) ++backups;
+        Require(backups == 1, "missing explicit prior lock backup");
+    }
+
+    void TestSafeMode() {
+        Fixture f;
+        ShouldFail([&] { wmr::SafeMode(f.game, true, false); },
+                   "safe mode enabled without consent");
+        auto result = wmr::SafeMode(f.game, true, true);
+        Require(result["legacy_melon_mods_may_still_load"] == true,
+                "claimed to disable old Melon mods");
+        Require(wmr::Preflight(f.game)["safe_mode"] == true, "safe mode marker missing");
+        wmr::SafeMode(f.game, false, true);
+        Require(wmr::Preflight(f.game)["safe_mode"] == false, "safe marker still present");
+        Write(f.game / "UserData/Wmr/safe-mode.flag", "somebody else's marker");
+        ShouldFail([&] { wmr::SafeMode(f.game, false, true); },
+                   "unknown marker deleted");
+    }
+
+    void TestLocalDeveloperSync() {
+        Fixture f;
+        const auto source = f.Managed();
+        auto created = wmr::SyncDeveloperPackage(
+            f.game, source / "wmr.mod.json", source / "Hello.dll", "9001");
+        Require(created["approved"] == false, "dev sync silently approved code");
+        const auto root = f.game / "UserData/Wmr/DevMods";
+        Require(wmr::Scan(root).packages.size() == 1, "local package unreadable");
+        Require(!fs::exists(f.game / "Mods/Hello.dll"), "dev sync installed a Melon mod");
+        Write(source / "Hello.dll", "new version to hot reload");
+        auto changed = wmr::SyncDeveloperPackage(
+            f.game, source / "wmr.mod.json", source / "Hello.dll", "9001");
+        Require(created["sha256"] != changed["sha256"], "dev update was not replaced");
+        Write(root / "9001/user.txt", "a user-owned extra");
+        ShouldFail([&] {
+            wmr::SyncDeveloperPackage(
+                f.game, source / "wmr.mod.json", source / "Hello.dll", "9001");
+        }, "edited user directory was overwritten");
+        Require(fs::exists(root / "9001/user.txt"), "user file destroyed");
+    }
+
+    void TestLegacyAndAtlasReadOnly() {
+        Fixture f;
+        Write(f.game / "Mods/Existing.dll", "legacy mod fixture");
+        Write(f.game / "Plugins/ExistingPlugin.dll", "legacy plugin fixture");
+        auto legacy = wmr::InspectExistingLegacy(f.game);
+        Require(legacy["mods_file_count"] == 1, "Mods not found");
+        Require(legacy["plugins_file_count"] == 1, "Plugins not found");
+        Require(legacy["assemblies_executed"] == false, "legacy code execution");
+        Require(legacy["melon_metadata_verified"] == false, "false compatibility claim");
+        const auto atlas = f.root / "atlas_summary.json";
+        Write(atlas, Json({
+            {"format", "WASEKU_COORDINATE_ATLAS_V1"},
+            {"coordinate_keys_are_game_uids", false},
+            {"global_rack_mount_completeness_proven", false},
+            {"mounts_in_atlas", 1049},
+            {"native_verified_mounts", 1049},
+            {"floors_by_rounded_y", {{"1", 537}, {"6", 512}}},
+            {"ambiguous_coordinate_rows", 0},
+            {"scan_incomplete", false}
+        }).dump());
+        const auto stats = wmr::InspectAtlasSummary(atlas);
+        Require(stats["actual_scene_rack_mounts"] == 1049, "atlas mount total");
+        Require(stats["designer_room_protected"] == true, "Designer Room guard");
+        Require(stats["placement_enabled"] == false, "unsafe builder enabled");
+        auto unsafe = wmr::ReadJson(atlas);
+        unsafe["coordinate_keys_are_game_uids"] = true;
+        Write(atlas, unsafe.dump());
+        ShouldFail([&] { wmr::InspectAtlasSummary(atlas); },
+                   "false game pad UID authority accepted");
+    }
+}
+
+int main() {
+    try {
+        TestScanner();
+        TestEventsValidation();
+        TestExplicitApprovals();
+        TestSafeMode();
+        TestLocalDeveloperSync();
+        TestLegacyAndAtlasReadOnly();
+        std::cout << "WMR Native C++20: 6 regression suites PASS\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "WMR Native C++20 test FAIL: " << e.what() << '\n';
+        return 1;
+    }
+}
