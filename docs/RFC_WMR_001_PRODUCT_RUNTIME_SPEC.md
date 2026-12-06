@@ -1,6 +1,6 @@
 # RFC WMR-001 — Fonctionnement cible de Waseku Mod Runtime
 
-**État : PROPOSITION À VALIDER — 6 décembre 2026.**
+**État : architecture Launcher + Hub validée par l'utilisateur le 6 décembre 2026 ; prototype source en cours. Aucun build ni test WMR dans le jeu n'a encore confirmé cette architecture.**
 
 Ce document définit le comportement produit et l'architecture souhaitée de
 **Waseku Mod Runtime (WMR)** pour **Data Center de Waseku (Steam AppID 4170200)**.
@@ -273,7 +273,30 @@ uniquement après tests de sûreté dédiés.
 réels et coût de maintenance. L'indépendance native ne doit pas faire
 régresser les anciens Melon.
 
-## 11. Décisions restant ouvertes
+## 11. Addendum validé : Trainer et chargement à chaud
+
+L'utilisateur demande également un Trainer **intégré** à WMR et la possibilité de
+charger nos mods WMR sans redémarrer. Le code source comprend désormais un
+Launcher Tkinter, un Hub en jeu avec onglets Mes mods/Trainer/Developer,
+des mod assemblies dans des AssemblyLoadContext *collectible*, un
+callback optionnel IWmrHotReloadable.OnUnload, et un hot reload atomique
+des packs événementiels JSON approuvés. Les mods locaux peuvent être
+synchronisés dans UserData/Wmr/DevMods sans publication Steam.
+
+Le Trainer initial ne lit que les performances (FPS/frame time) et expose,
+après confirmation manuelle d'une session solo, les vitesses Unity 0,5x/1x/2x
+avec restauration sur scène/fermeture. **Aucune détection automatique
+fiable du multijoueur n'est encore intégrée.** L'argent, les racks,
+l'inventaire, la téléportation et la Designer Room ne sont pas modifiés.
+Aucun hot reload des anciens MelonPlugins n'est promis : leur phase
+d'initialisation nécessite un redémarrage.
+
+La désinstallation et le Safe Mode sont limités aux fichiers et
+mods gérés par WMR. Ces fonctionnalités restent à valider sous Windows
+et dans le jeu avant toute diffusion. Documentation :
+[WMR Trainer et Hot Reload](WMR_TRAINER_HOT_RELOAD.md).
+
+## 12. Décisions encore ouvertes
 
 1. UX d'entrée : **launcher léger + hub en jeu** (proposition) ou
    uniquement hook dans le jeu, au prix d'un second démarrage parfois
