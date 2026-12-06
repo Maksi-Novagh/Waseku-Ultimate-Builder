@@ -67,7 +67,7 @@ void StartupTrace(std::wstring const& stage) noexcept {
         const auto logfile = directory / L"startup.log";
         if (fs::is_symlink(logfile)) return;
 
-        HANDLE handle = CreateFileW(logfile.c_str(), FILE_APPEND_DATA,
+        HANDLE handle = CreateFileW(logfile.c_str(), GENERIC_WRITE,
             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
             FILE_ATTRIBUTE_NORMAL, nullptr);
         if (handle == INVALID_HANDLE_VALUE) return;
@@ -92,6 +92,8 @@ void StartupTrace(std::wstring const& stage) noexcept {
                 // Keep only small local startup logs; never grow unbounded.
                 SetFilePointer(handle, 0, nullptr, FILE_BEGIN);
                 SetEndOfFile(handle);
+            } else {
+                SetFilePointer(handle, 0, nullptr, FILE_END);
             }
             DWORD written = 0;
             WriteFile(handle, utf8.data(),
