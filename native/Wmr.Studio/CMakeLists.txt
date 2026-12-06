@@ -18,7 +18,7 @@ target_link_libraries(WmrStudio PRIVATE wmr_core WindowsApp.lib OneCoreUap.lib
 target_include_directories(WmrStudio PRIVATE "${WMR_WINAPP_DIR}/include")
 target_link_directories(WmrStudio PRIVATE "${WMR_WINAPP_DIR}/lib/${WMR_WINAPP_ARCH}")
 target_compile_definitions(WmrStudio PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_compile_options(WmrStudio PRIVATE /bigobj /EHsc)
+target_compile_options(WmrStudio PRIVATE /bigobj /EHsc /utf-8)
 set_target_properties(WmrStudio PROPERTIES OUTPUT_NAME "WMR-Studio")
 
 set(WMR_WINAPP_BIN "${WMR_WINAPP_DIR}/bin/${WMR_WINAPP_ARCH}")
