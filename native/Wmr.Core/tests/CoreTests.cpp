@@ -191,6 +191,43 @@ namespace {
         Require(fs::exists(root / "9001/user.txt"), "user file destroyed");
     }
 
+    void TestProfilesAndCrashDiagnostics() {
+        Fixture f;
+        f.Managed();
+        auto inventory = wmr::Scan(f.workshop);
+        wmr::ApplyApproval(f.game, inventory, {"1001"}, true);
+        const auto first = f.root / "friend-a.json";
+        const auto second = f.root / "friend-b.json";
+        const auto exported = wmr::ExportProfile(f.game, first);
+        Require(exported["profile_paths_redacted"] == true, "private paths not redacted");
+        const auto profile = wmr::ReadJson(first);
+        Require(profile["approved_lock"]["workshop_root"] == "REDACTED_PORTABLE_PROFILE",
+                "profile contains a private Steam path");
+        Write(f.workshop / "1001/Hello.dll", "the second user has updated the mod");
+        inventory = wmr::Scan(f.workshop);
+        wmr::ApplyApproval(f.game, inventory, {"1001"}, true);
+        wmr::ExportProfile(f.game, second);
+        const auto mismatched = wmr::CompareProfiles(first, second);
+        Require(mismatched["difference_count"] == 1, "changed hashes not detected");
+        Require(mismatched["automatic_online_compatibility_proven"] == false,
+                "profile comparison claims verified coop support");
+        const auto equal = wmr::CompareProfiles(first, first);
+        Require(equal["difference_count"] == 0, "identical profiles differ");
+
+        Write(f.game / "MelonLoader/Latest.log",
+              "[WMR] Host initialized\n[WMR] mod disabled: callback failed\n"
+              "System.Exception: synthetic failure\n");
+        const auto crash = wmr::DiagnoseStartup(f.game);
+        Require(crash["wmr_load_failure_markers"] == 1,
+                "WMR failure in logs not detected");
+        Require(crash["safe_mode_recommended_for_repeated_wmr_failures"] == true,
+                "Safe Mode hint missing");
+        Require(crash["cannot_attribute_native_crash_from_log_alone"] == true,
+                "falsely attributed a crash");
+        Require(crash["game_files_modified"] == false,
+                "diagnostic mutated game files");
+    }
+
     void TestLegacyAndAtlasReadOnly() {
         Fixture f;
         Write(f.game / "Mods/Existing.dll", "legacy mod fixture");
@@ -231,7 +268,8 @@ int main() {
         TestSafeMode();
         TestLocalDeveloperSync();
         TestLegacyAndAtlasReadOnly();
-        std::cout << "WMR Native C++20: 6 regression suites PASS\n";
+        TestProfilesAndCrashDiagnostics();
+        std::cout << "WMR Native C++20: 7 regression suites PASS\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "WMR Native C++20 test FAIL: " << e.what() << '\n';
