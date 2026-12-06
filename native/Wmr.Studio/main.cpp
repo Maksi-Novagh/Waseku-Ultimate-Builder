@@ -87,13 +87,16 @@ std::wstring SafeError(std::exception const& error) {
 
 struct StudioApp final
     : x::ApplicationT<StudioApp,x::Markup::IXamlMetadataProvider> {
+    StudioApp() {
+        // RequestedTheme must be selected before the XAML tree starts.
+        RequestedTheme(x::ApplicationTheme::Dark);
+    }
     x::Markup::IXamlType GetXamlType(
         Windows::UI::Xaml::Interop::TypeName const&){return nullptr;}
     x::Markup::IXamlType GetXamlType(hstring const&){return nullptr;}
     com_array<x::Markup::XmlnsDefinition> GetXmlnsDefinitions(){return {};}
 
     void OnLaunched(x::LaunchActivatedEventArgs const&) {
-        RequestedTheme(x::ApplicationTheme::Dark);
         LoadSettings();
         m_window=x::Window();
         m_window.Title(L"WMR Studio — Data Center");
