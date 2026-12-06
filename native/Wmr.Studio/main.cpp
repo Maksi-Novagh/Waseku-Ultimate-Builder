@@ -1,0 +1,469 @@
+// WMR Studio — C++20 / C++/WinRT / WinUI 3 (unpackaged).
+// The UI calls native Wmr.Core functions; it never runs Python scripts.
+#include <windows.h>
+#include <appmodel.h>
+#include <shellapi.h>
+#include <wmr/Core.h>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Graphics.h>
+#include <winrt/Windows.UI.h>
+#include <winrt/Windows.UI.Xaml.Interop.h>
+#include <winrt/Microsoft.UI.Windowing.h>
+#include <winrt/Microsoft.UI.Xaml.h>
+#include <winrt/Microsoft.UI.Xaml.Controls.h>
+#include <winrt/Microsoft.UI.Xaml.Markup.h>
+#include <winrt/Microsoft.UI.Xaml.Media.h>
+
+extern "C" {
+    HRESULT __stdcall MddBootstrapInitialize2(UINT32, PCWSTR,
+        PACKAGE_VERSION, UINT32) noexcept;
+    void __stdcall MddBootstrapShutdown() noexcept;
+}
+
+namespace x = winrt::Microsoft::UI::Xaml;
+namespace ctl = winrt::Microsoft::UI::Xaml::Controls;
+namespace media = winrt::Microsoft::UI::Xaml::Media;
+namespace fs = std::filesystem;
+using namespace winrt;
+
+namespace {
+media::SolidColorBrush Color(uint8_t r, uint8_t g, uint8_t b) {
+    return media::SolidColorBrush(Windows::UI::Color{255,r,g,b});
+}
+media::SolidColorBrush Foreground() { return Color(238,242,253); }
+media::SolidColorBrush Muted() { return Color(165,178,205); }
+media::SolidColorBrush Accent() { return Color(112,100,251); }
+media::SolidColorBrush Surface() { return Color(23,29,44); }
+media::SolidColorBrush Raised() { return Color(35,42,61); }
+x::Thickness Pad(double all) { return x::Thickness{all}; }
+x::Thickness Space(double a,double b,double c,double d) {
+    return x::Thickness{a,b,c,d};
+}
+ctl::TextBlock Text(hstring value, double size=14, bool subdued=false) {
+    auto t=ctl::TextBlock();
+    t.Text(value); t.FontSize(size); t.TextWrapping(x::TextWrapping::Wrap);
+    t.Foreground(subdued?Muted():Foreground()); return t;
+}
+ctl::StackPanel Stack(double gap=12) {
+    auto s=ctl::StackPanel(); s.Spacing(gap); return s;
+}
+ctl::StackPanel Row(double gap=12) {
+    auto s=Stack(gap); s.Orientation(ctl::Orientation::Horizontal); return s;
+}
+ctl::Border Card(x::UIElement const& child) {
+    auto b=ctl::Border(); b.CornerRadius(x::CornerRadius{18});
+    b.Padding(Pad(22)); b.Background(Surface());
+    b.BorderThickness(Pad(1)); b.BorderBrush(Color(47,56,77));
+    b.Child(child); return b;
+}
+ctl::Button Button(hstring title,std::function<void()> callback,bool accent=false) {
+    auto b=ctl::Button(); b.Content(box_value(title));
+    b.Padding(Space(16,10,16,10)); b.CornerRadius(x::CornerRadius{10});
+    b.Background(accent?Accent():Raised()); b.Foreground(Foreground());
+    b.Click([callback=std::move(callback)](auto&&,auto&&){callback();});
+    return b;
+}
+void StartSteam() {
+    if (reinterpret_cast<std::intptr_t>(ShellExecuteW(nullptr,L"open",
+        L"steam://rungameid/4170200",nullptr,nullptr,SW_SHOW))<=32)
+        MessageBoxW(nullptr,L"Steam indisponible.",L"WMR Studio",MB_OK|MB_ICONWARNING);
+}
+std::wstring SafeError(std::exception const& error) {
+    return std::wstring(L"Erreur WMR : ")+to_hstring(error.what()).c_str();
+}
+}
+
+struct StudioApp final
+    : x::ApplicationT<StudioApp,x::Markup::IXamlMetadataProvider> {
+    x::Markup::IXamlType GetXamlType(
+        Windows::UI::Xaml::Interop::TypeName const&){return nullptr;}
+    x::Markup::IXamlType GetXamlType(hstring const&){return nullptr;}
+    com_array<x::Markup::XmlnsDefinition> GetXmlnsDefinitions(){return {};}
+
+    void OnLaunched(x::LaunchActivatedEventArgs const&) {
+        RequestedTheme(x::ApplicationTheme::Dark);
+        m_window=x::Window();
+        m_window.Title(L"WMR Studio — Data Center");
+        m_window.AppWindow().Resize(Windows::Graphics::SizeInt32{1330,820});
+        Build();
+        Draw();
+        m_window.Activate();
+    }
+private:
+    x::Window m_window{nullptr};
+    ctl::StackPanel m_page{nullptr};
+    ctl::StackPanel m_nav{nullptr};
+    ctl::TextBlock m_footer{nullptr};
+    ctl::TextBox m_gameField{nullptr},m_sourceField{nullptr},m_atlasField{nullptr};
+    std::wstring m_game=LR"(D:\SteamLibrary\steamapps\common\Data Center)";
+    std::wstring m_source=LR"(D:\SteamLibrary\steamapps\workshop\content\4170200)";
+    std::wstring m_atlas;
+    std::optional<wmr::Inventory> m_inventory;
+    std::set<std::string> m_selected;
+    hstring m_console=L"Les derniers diagnostics apparaîtront ici.";
+    int m_tab=0;
+    static constexpr int tabs=8;
+    static constexpr wchar_t const* names[tabs]={
+        L"Vue générale",L"Mes mods",L"Workshop",L"Developer Center",
+        L"Trainer",L"Ultimate Builder",L"Paramètres",L"À propos"};
+
+    void Status(hstring value){ if(m_footer)m_footer.Text(value); }
+    void Title(hstring value,hstring caption){
+        auto heading=Stack(7);
+        heading.Children().Append(Text(value,31));
+        heading.Children().Append(Text(caption,14,true));
+        heading.Margin(Space(0,0,0,12));
+        m_page.Children().Append(heading);
+    }
+    void Build(){
+        auto root=ctl::Grid();root.Background(Color(12,17,28));
+        auto navCol=ctl::ColumnDefinition();
+        navCol.Width(x::GridLength{255,x::GridUnitType::Pixel});
+        auto bodyCol=ctl::ColumnDefinition();
+        bodyCol.Width(x::GridLength{1,x::GridUnitType::Star});
+        root.ColumnDefinitions().Append(navCol);
+        root.ColumnDefinitions().Append(bodyCol);
+        auto aside=Stack(16);aside.Padding(Space(20,30,18,24));
+        aside.Background(Color(17,23,35));
+        aside.Children().Append(Text(L"WMR  /  STUDIO",22));
+        aside.Children().Append(Text(L"DATA CENTER  ·  APPID 4170200",10,true));
+        m_nav=Stack(7);aside.Children().Append(m_nav);
+        aside.Children().Append(Text(
+            L"WORKSPACE\n\nC++20  ·  WinUI 3\n"
+            L"Designer Room protégée\nAucun mod exécuté par cette interface",12,true));
+        auto asideBorder=ctl::Border();asideBorder.Child(aside);
+        asideBorder.BorderThickness(Space(0,0,1,0));
+        asideBorder.BorderBrush(Color(43,52,71));
+        root.Children().Append(asideBorder);
+
+        auto frame=ctl::Grid();
+        for(auto height:{75.0,-1.0,45.0}){
+            auto row=ctl::RowDefinition();
+            row.Height(height<0
+                ? x::GridLength{1,x::GridUnitType::Star}
+                : x::GridLength{height,x::GridUnitType::Pixel});
+            frame.RowDefinitions().Append(row);
+        }
+        auto header=Row(18);header.Padding(Space(32,16,24,12));
+        header.VerticalAlignment(x::VerticalAlignment::Center);
+        header.Children().Append(Text(L"WMR Studio",21));
+        header.Children().Append(Text(L"PREVIEW • NATIVE WINDOWS",11,true));
+        header.Children().Append(Button(L"Lancer Data Center",[]{StartSteam();},true));
+        frame.Children().Append(header);
+        auto scroll=ctl::ScrollViewer();
+        scroll.VerticalScrollBarVisibility(ctl::ScrollBarVisibility::Auto);
+        m_page=Stack(18);m_page.Padding(Space(32,14,34,32));
+        scroll.Content(m_page);ctl::Grid::SetRow(scroll,1);
+        frame.Children().Append(scroll);
+        auto footer=ctl::Border();footer.Background(Color(18,26,40));
+        footer.Padding(Space(32,9,24,7));
+        m_footer=Text(L"Préversion native C++ · Aucune installation automatique",12,true);
+        footer.Child(m_footer);ctl::Grid::SetRow(footer,2);
+        frame.Children().Append(footer);
+        ctl::Grid::SetColumn(frame,1);root.Children().Append(frame);
+        m_window.Content(root);
+    }
+    void Navigation(){
+        m_nav.Children().Clear();
+        for(int i=0;i<tabs;++i){
+            auto idx=i;
+            auto b=Button(names[i],[this,idx]{m_tab=idx;Draw();},i==m_tab);
+            b.MinHeight(45);b.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+            b.HorizontalContentAlignment(x::HorizontalAlignment::Left);
+            m_nav.Children().Append(b);
+        }
+    }
+    void Draw(){
+        m_page.Children().Clear();Navigation();
+        try{
+            switch(m_tab){
+                case 0:Dashboard();break;
+                case 1:Mods();break;
+                case 2:Workshop();break;
+                case 3:Developer();break;
+                case 4:Trainer();break;
+                case 5:Builder();break;
+                case 6:Settings();break;
+                default:About();break;
+            }
+        }catch(std::exception const& e){
+            Status(SafeError(e));
+            m_page.Children().Append(Card(Text(SafeError(e),16)));
+        }
+    }
+    void Dashboard(){
+        Title(L"Tableau de bord",L"Votre environnement Data Center, au même endroit.");
+        const auto s=wmr::Preflight(fs::path(m_game));
+        auto grid=ctl::Grid();
+        for(int i=0;i<3;++i){
+            auto col=ctl::ColumnDefinition();
+            col.Width(x::GridLength{1,x::GridUnitType::Star});
+            grid.ColumnDefinitions().Append(col);
+        }
+        std::array<std::pair<hstring,hstring>,3> items{{
+            {s.value("melonloader_bootstrap_present",false)?L"Actif":L"Absent",L"Bootstrap Melon"},
+            {s.value("wmr_host_installed",false)?L"Installé":L"Non installé",L"WMR Host"},
+            {s.value("safe_mode",false)?L"Activé":L"Inactif",L"Safe Mode"}}};
+        for(int i=0;i<3;++i){
+            auto body=Stack(10);body.Children().Append(Text(items[i].second,13,true));
+            body.Children().Append(Text(items[i].first,26));
+            auto card=Card(body);card.Margin(Space(0,0,10,0));
+            ctl::Grid::SetColumn(card,i);grid.Children().Append(card);
+        }
+        m_page.Children().Append(grid);
+        auto intro=Stack(13);
+        intro.Children().Append(Text(L"Construisez votre environnement de modding",22));
+        intro.Children().Append(Text(
+            L"Un cœur natif pour les packages Workshop et DevMods, "
+            L"un SDK C# pour les mods avancés et un Hub dans le jeu pour le debug.",14,true));
+        auto buttons=Row();
+        buttons.Children().Append(Button(L"Explorer les mods",[this]{m_tab=1;Draw();},true));
+        buttons.Children().Append(Button(L"Developer Center",[this]{m_tab=3;Draw();}));
+        intro.Children().Append(buttons);m_page.Children().Append(Card(intro));
+        m_page.Children().Append(Card(Text(
+            L"Sécurité : aucune DLL n'est exécutée pendant l'analyse. "
+            L"Les dossiers Workshop ne prouvent pas encore un abonnement Steam valide.",14,true)));
+    }
+    void Scan(){
+        try{
+            m_inventory=wmr::Scan(fs::path(m_source));
+            m_selected.clear();
+            Status(L"Analyse native terminée : "+
+                to_hstring(std::to_string(m_inventory->packages.size()))+L" mods WMR.");
+            Draw();
+        }catch(std::exception const& e){Status(SafeError(e));}
+    }
+    void Approve(){
+        if(!m_inventory||m_selected.empty()){
+            Status(L"Sélectionnez au moins un package compatible.");return;
+        }
+        if(MessageBoxW(nullptr,
+            L"Approuver ces packages ?\n\nUne DLL C# dispose des droits de votre utilisateur. "
+            L"La sélection remplacera le verrou actif pour cette source.\n\nContinuer ?",
+            L"Approbation explicite WMR",
+            MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return;
+        try{
+            const std::vector<std::string> ids(m_selected.begin(),m_selected.end());
+            auto status=wmr::ApplyApproval(fs::path(m_game),*m_inventory,ids,true);
+            Status(L"Approbation enregistrée : "+
+                to_hstring(std::to_string(status.at("approved_mods").get<int>()))+L" mods.");
+        }catch(std::exception const& e){Status(SafeError(e));}
+    }
+    void Mods(){
+        Title(L"Mes mods",L"Sélection, validation et approbation sans déplacer les DLL.");
+        auto tools=Row();
+        tools.Children().Append(Button(L"Scanner les packages",[this]{Scan();},true));
+        tools.Children().Append(Button(L"Approuver la sélection",[this]{Approve();}));
+        m_page.Children().Append(tools);
+        if(!m_inventory){
+            m_page.Children().Append(Card(Text(
+                L"Lancez un scan pour afficher les packages WMR locaux ou Workshop.",14,true)));
+            return;
+        }
+        if(m_inventory->packages.empty())
+            m_page.Children().Append(Card(Text(
+                L"Aucun package au format WMR. Les anciens mods Melon ne sont pas supprimés.",14,true)));
+        for(auto const& package:m_inventory->packages){
+            auto row=Row(15);
+            auto toggle=ctl::CheckBox();
+            const auto id=package.itemId;
+            toggle.IsChecked(m_selected.contains(id));
+            toggle.Checked([this,id](auto&&,auto&&){m_selected.insert(id);});
+            toggle.Unchecked([this,id](auto&&,auto&&){m_selected.erase(id);});
+            row.Children().Append(toggle);
+            auto info=Stack(6);
+            info.Children().Append(Text(to_hstring(package.name),18));
+            info.Children().Append(Text(
+                to_hstring(package.id+" · "+package.version+" · "+package.kind),12,true));
+            info.Children().Append(Text(
+                to_hstring("Item "+package.itemId+" · SHA256 "+package.sha256.substr(0,12)),11,true));
+            row.Children().Append(info);
+            m_page.Children().Append(Card(row));
+        }
+    }
+    void Workshop(){
+        Title(L"Workshop",L"Packages téléchargés par Steam, sans glisser-déposer manuel.");
+        auto body=Stack(14);
+        body.Children().Append(Text(L"Intégration Workshop",22));
+        body.Children().Append(Text(
+            L"La découverte des dossiers est native C++. "
+            L"La vérification des abonnements via ISteamUGC reste prévue.",14,true));
+        body.Children().Append(Text(L"Source active : "+hstring(m_source),12,true));
+        body.Children().Append(Button(L"Scanner maintenant",[this]{Scan();m_tab=1;Draw();},true));
+        m_page.Children().Append(Card(body));
+        m_page.Children().Append(Card(Text(
+            L"MelonLoader : les mods et plugins existants gardent leur phase de chargement initiale. "
+            L"WMR ne rechargera pas leurs DLL à chaud.",14,true)));
+    }
+    void Developer(){
+        Title(L"Developer Center",L"Logs locaux, compatibilité et diagnostics du runtime.");
+        auto row=Row();
+        row.Children().Append(Button(L"Inventorier Mods / Plugins",[this]{
+            try{
+                const auto stats=wmr::InspectExistingLegacy(fs::path(m_game));
+                m_console=L"Mods (fichiers DLL) : "+
+                    to_hstring(std::to_string(stats.at("mods_file_count").get<int>()))+
+                    L"\nPlugins (fichiers DLL) : "+
+                    to_hstring(std::to_string(stats.at("plugins_file_count").get<int>()))+
+                    L"\nClassification PE Melon : pas encore portée en C++.";
+                Draw();Status(L"Inventaire natif terminé. Aucune DLL exécutée.");
+            }catch(std::exception const& e){Status(SafeError(e));}
+        },true));
+        row.Children().Append(Button(L"Lire Latest.log",[this]{
+            try{
+                auto path=fs::path(m_game)/"MelonLoader/Latest.log";
+                if(!fs::is_regular_file(path)||wmr::IsUnsafePath(path))
+                    throw wmr::Error("MELON_LOG_MISSING_OR_UNSAFE");
+                std::ifstream input(path,std::ios::binary);
+                auto size=fs::file_size(path);
+                if(size>24000)input.seekg(static_cast<std::streamoff>(size-24000));
+                std::string contents{std::istreambuf_iterator<char>{input},
+                                     std::istreambuf_iterator<char>{}};
+                if(contents.size()>10000)contents.erase(0,contents.size()-10000);
+                m_console=to_hstring(contents);Draw();
+                Status(L"Log lu localement, sans aucun téléversement.");
+            }catch(std::exception const& e){Status(SafeError(e));}
+        }));
+        m_page.Children().Append(row);
+        auto viewer=Stack(10);
+        viewer.Children().Append(Text(L"Console de diagnostic",20));
+        auto editor=ctl::TextBox();editor.IsReadOnly(true);editor.AcceptsReturn(true);
+        editor.TextWrapping(x::TextWrapping::Wrap);editor.Text(m_console);
+        editor.MinHeight(350);viewer.Children().Append(editor);
+        m_page.Children().Append(Card(viewer));
+    }
+    void Trainer(){
+        Title(L"Trainer",L"Contrôles en jeu dédiés aux tests locaux.");
+        auto body=Stack(12);
+        body.Children().Append(Text(L"WMR Trainer",22));
+        body.Children().Append(Text(
+            L"Dans le Hub en jeu : FPS, temps par image et réglage réversible "
+            L"de Time.timeScale (0,5×, 1×, 2×).",14,true));
+        body.Children().Append(Text(
+            L"Attention : la détection solo/coop n'est pas encore vérifiée. "
+            L"Ne pas utiliser les contrôles de vitesse en multijoueur.",13,true));
+        body.Children().Append(Button(L"Jouer à Data Center",[]{StartSteam();},true));
+        m_page.Children().Append(Card(body));
+        m_page.Children().Append(Card(Text(
+            L"Aucune modification d'argent, de sauvegardes, de racks ou de Designer Room.",13,true)));
+    }
+    void Builder(){
+        Title(L"Ultimate Builder",L"Planification et inspection géométrique en lecture seule.");
+        auto body=Stack(10);body.Children().Append(Text(L"Atlas Data Center",22));
+        if(m_atlas.empty())
+            body.Children().Append(Text(
+                L"Configurez le chemin de votre atlas_summary.json dans Paramètres.",14,true));
+        else{
+            try{
+                const auto stats=wmr::InspectAtlasSummary(fs::path(m_atlas));
+                body.Children().Append(Text(
+                    to_hstring(std::to_string(stats.at("actual_scene_rack_mounts").get<int>()))+
+                    L" emplacements observés",29));
+                for(const auto& item:stats.at("floors_by_rounded_y").items())
+                    body.Children().Append(Text(
+                        L"Étage Y≈"+to_hstring(item.key())+L" : "+
+                        to_hstring(item.value().dump())+L" positions",15,true));
+            }catch(std::exception const& e){body.Children().Append(Text(SafeError(e),13,true));}
+        }
+        body.Children().Append(Text(
+            L"UID natifs et occupation non vérifiés. Placement automatique désactivé.",13,true));
+        body.Children().Append(Button(L"Configurer l'Atlas",[this]{m_tab=6;Draw();}));
+        m_page.Children().Append(Card(body));
+        m_page.Children().Append(Card(Text(
+            L"DESIGNER ROOM PROTÉGÉE — aucun placement, rapprochement automatique "
+            L"ou modification dans cette pièce.",14,true)));
+    }
+    void Settings(){
+        Title(L"Paramètres",L"Chemins du jeu et actions de sécurité.");
+        auto paths=Stack(11);
+        paths.Children().Append(Text(L"Dossier de Data Center.exe",13,true));
+        m_gameField=ctl::TextBox();m_gameField.Text(m_game);paths.Children().Append(m_gameField);
+        paths.Children().Append(Text(L"Workshop 4170200 ou UserData/Wmr/DevMods",13,true));
+        m_sourceField=ctl::TextBox();m_sourceField.Text(m_source);paths.Children().Append(m_sourceField);
+        paths.Children().Append(Text(L"Atlas summary JSON (optionnel)",13,true));
+        m_atlasField=ctl::TextBox();m_atlasField.Text(m_atlas);paths.Children().Append(m_atlasField);
+        paths.Children().Append(Button(L"Appliquer les chemins",[this]{
+            const auto game=m_gameField.Text();
+            const auto source=m_sourceField.Text();
+            const auto atlas=m_atlasField.Text();
+            try{
+                wmr::ValidateGame(fs::path(game.c_str()));
+                wmr::ValidatePackageRoot(fs::path(source.c_str()));
+                m_game=game.c_str();m_source=source.c_str();m_atlas=atlas.c_str();
+                m_inventory.reset();m_selected.clear();
+                Status(L"Chemins mis à jour pour cette session WMR Studio.");
+            }catch(std::exception const& e){Status(SafeError(e));}
+        },true));
+        m_page.Children().Append(Card(paths));
+        auto safe=Stack(12);safe.Children().Append(Text(L"Safe Mode WMR",20));
+        safe.Children().Append(Text(
+            L"Bloque les mods WMR au prochain démarrage. "
+            L"Les anciennes DLL Melon restent indépendantes.",13,true));
+        auto actions=Row();
+        actions.Children().Append(Button(L"Activer",[this]{ChangeSafe(true);}));
+        actions.Children().Append(Button(L"Désactiver",[this]{ChangeSafe(false);}));
+        safe.Children().Append(actions);m_page.Children().Append(Card(safe));
+    }
+    void ChangeSafe(bool enabled){
+        if(MessageBoxW(nullptr,
+            enabled?L"Activer le Safe Mode WMR au prochain démarrage ?":
+                    L"Désactiver le Safe Mode WMR ?",
+            L"WMR Safe Mode",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
+        try{
+            wmr::SafeMode(fs::path(m_game),enabled,true);
+            Status(enabled?L"Safe Mode activé. Redémarrage nécessaire.":
+                           L"Safe Mode désactivé. Redémarrage nécessaire.");
+        }catch(std::exception const& e){Status(SafeError(e));}
+    }
+    void About(){
+        Title(L"À propos",L"WMR Studio — projet communautaire non officiel.");
+        auto body=Stack(12);
+        body.Children().Append(Text(L"Native first. Stable by design.",25));
+        body.Children().Append(Text(
+            L"C++20 et WinUI 3 pour le gestionnaire Windows. "
+            L"WMR Host reste en C# sur notre bootstrap MelonLoader vérifié.",14,true));
+        body.Children().Append(Text(
+            L"Cette préversion n'authentifie pas encore les abonnements Steam, "
+            L"ne porte pas le parseur NRBF historique ni la classification PE Melon en C++.",13,true));
+        body.Children().Append(Button(L"GitHub",[]{
+            ShellExecuteW(nullptr,L"open",
+                L"https://github.com/Maksi-Novagh/Waseku-Ultimate-Builder",
+                nullptr,nullptr,SW_SHOWNORMAL);
+        },true));
+        m_page.Children().Append(Card(body));
+    }
+};
+
+int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
+    try{
+        winrt::init_apartment(winrt::apartment_type::single_threaded);
+        PACKAGE_VERSION minVersion{};
+        // Windows App SDK stable 2.x; a normal runtime install is required.
+        auto hr=MddBootstrapInitialize2(0x00020000,L"",minVersion,0x0010);
+        if(FAILED(hr)){
+            MessageBoxW(nullptr,L"Windows App SDK 2.x est requis.",
+                L"WMR Studio",MB_OK|MB_ICONERROR);
+            return static_cast<int>(hr);
+        }
+        x::Application::Start([](auto&&){winrt::make<StudioApp>();});
+        MddBootstrapShutdown();
+        return 0;
+    }catch(winrt::hresult_error const& e){
+        MessageBoxW(nullptr,e.message().c_str(),L"WMR Studio",MB_OK|MB_ICONERROR);
+        return static_cast<int>(e.code());
+    }catch(...){
+        MessageBoxW(nullptr,L"Erreur de démarrage WinUI 3.",
+            L"WMR Studio",MB_OK|MB_ICONERROR);
+        return 2;
+    }
+}
