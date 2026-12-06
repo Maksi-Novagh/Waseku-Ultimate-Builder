@@ -6,6 +6,7 @@
 #include <wmr/Core.h>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -117,11 +118,15 @@ private:
     std::optional<wmr::Inventory> m_inventory;
     std::set<std::string> m_selected;
     hstring m_console=L"Les derniers diagnostics apparaîtront ici.";
+    hstring m_profileResult=L"Exportez puis comparez deux profils WMR de manière privée.";
+    std::wstring m_peerProfile;
+    ctl::TextBox m_peerField{nullptr};
     int m_tab=0;
-    static constexpr int tabs=8;
+    static constexpr int tabs=9;
     static constexpr wchar_t const* names[tabs]={
-        L"Vue générale",L"Mes mods",L"Workshop",L"Developer Center",
-        L"Trainer",L"Ultimate Builder",L"Paramètres",L"À propos"};
+        L"Vue générale",L"Mes mods",L"Workshop",L"Profils & Coop",
+        L"Developer Center",L"Trainer",L"Ultimate Builder",
+        L"Paramètres",L"À propos"};
 
     fs::path SettingsFile() const {
         wchar_t folder[16384] = {};
@@ -242,10 +247,11 @@ private:
                 case 0:Dashboard();break;
                 case 1:Mods();break;
                 case 2:Workshop();break;
-                case 3:Developer();break;
-                case 4:Trainer();break;
-                case 5:Builder();break;
-                case 6:Settings();break;
+                case 3:Profiles();break;
+                case 4:Developer();break;
+                case 5:Trainer();break;
+                case 6:Builder();break;
+                case 7:Settings();break;
                 default:About();break;
             }
         }catch(std::exception const& e){
@@ -280,7 +286,7 @@ private:
             L"un SDK C# pour les mods avancés et un Hub dans le jeu pour le debug.",14,true));
         auto buttons=Row();
         buttons.Children().Append(Button(L"Explorer les mods",[this]{m_tab=1;Draw();},true));
-        buttons.Children().Append(Button(L"Developer Center",[this]{m_tab=3;Draw();}));
+        buttons.Children().Append(Button(L"Developer Center",[this]{m_tab=4;Draw();}));
         intro.Children().Append(buttons);m_page.Children().Append(Card(intro));
         m_page.Children().Append(Card(Text(
             L"Sécurité : aucune DLL n'est exécutée pendant l'analyse. "
@@ -358,6 +364,69 @@ private:
             L"MelonLoader : les mods et plugins existants gardent leur phase de chargement initiale. "
             L"WMR ne rechargera pas leurs DLL à chaud.",14,true)));
     }
+    void Profiles(){
+        Title(L"Profils & Coop",L"Comparer les ensembles de mods sans toucher au multijoueur.");
+        auto profile=Stack(11);
+        profile.Children().Append(Text(L"Votre profil WMR",22));
+        profile.Children().Append(Text(
+            L"Exporte le verrou d'approbation actuel en supprimant le chemin Windows "
+            L"privé. Le fichier contient les ID de mods, leurs versions et empreintes.",13,true));
+        profile.Children().Append(Button(L"Exporter mon profil",[this]{
+            try{
+                const auto folder=SettingsFile().parent_path()/"profiles";
+                fs::create_directories(folder);
+                const auto stamp=std::to_wstring(
+                    std::chrono::steady_clock::now().time_since_epoch().count());
+                const auto file=folder/(L"wmr-profile-"+stamp+L".json");
+                const auto result=wmr::ExportProfile(fs::path(m_game),file);
+                m_profileResult=L"Profil créé : "+hstring(file.wstring())+
+                    L"\nMods : "+to_hstring(std::to_string(result.at("mod_count").get<int>()))+
+                    L"\nLes chemins privés ont été masqués.";
+                Status(L"Profil WMR exporté localement.");
+                Draw();
+            }catch(std::exception const& e){Status(SafeError(e));}
+        },true));
+        m_page.Children().Append(Card(profile));
+
+        auto coop=Stack(11);
+        coop.Children().Append(Text(L"Comparer avec un autre joueur",22));
+        coop.Children().Append(Text(
+            L"Chemin d'un autre profil WMR exporté en JSON. "
+            L"Cette comparaison ne garantit pas la compatibilité des vieux mods Melon "
+            L"ni des comportements multijoueurs.",13,true));
+        m_peerField=ctl::TextBox();
+        m_peerField.Text(m_peerProfile);
+        m_peerField.PlaceholderText(L"C:\\Users\\...\\wmr-profile-....json");
+        coop.Children().Append(m_peerField);
+        coop.Children().Append(Button(L"Comparer les versions",[this]{
+            m_peerProfile=m_peerField.Text().c_str();
+            try{
+                const auto folder=SettingsFile().parent_path()/"profiles";
+                fs::create_directories(folder);
+                const auto stamp=std::to_wstring(
+                    std::chrono::steady_clock::now().time_since_epoch().count());
+                const auto mine=folder/(L"temp-compare-"+stamp+L".json");
+                wmr::ExportProfile(fs::path(m_game),mine);
+                wmr::Json report;
+                try {
+                    report=wmr::CompareProfiles(mine,fs::path(m_peerProfile));
+                }catch(...){
+                    std::error_code ec;fs::remove(mine,ec);throw;
+                }
+                std::error_code ec;fs::remove(mine,ec);
+                m_profileResult=L"Différences : "+
+                    to_hstring(std::to_string(report.at("difference_count").get<int>()))+
+                    L"\n"+to_hstring(report.at("differences").dump(2));
+                Status(L"Comparaison hors ligne terminée, sans modifier le jeu.");
+                Draw();
+            }catch(std::exception const& e){Status(SafeError(e));}
+        }));
+        auto log=ctl::TextBox();log.IsReadOnly(true);log.AcceptsReturn(true);
+        log.MinHeight(120);log.MaxHeight(270);
+        log.TextWrapping(x::TextWrapping::Wrap);log.Text(m_profileResult);
+        coop.Children().Append(log);
+        m_page.Children().Append(Card(coop));
+    }
     void Developer(){
         Title(L"Developer Center",L"Logs locaux, compatibilité et diagnostics du runtime.");
         auto row=Row();
@@ -372,6 +441,13 @@ private:
                 Draw();Status(L"Inventaire natif terminé. Aucune DLL exécutée.");
             }catch(std::exception const& e){Status(SafeError(e));}
         },true));
+        row.Children().Append(Button(L"Diagnostic de démarrage",[this]{
+            try{
+                const auto report=wmr::DiagnoseStartup(fs::path(m_game));
+                m_console=to_hstring(report.dump(2));Draw();
+                Status(L"Diagnostic WMR lu en local, sans attribuer automatiquement un crash.");
+            }catch(std::exception const& e){Status(SafeError(e));}
+        }));
         row.Children().Append(Button(L"Lire Latest.log",[this]{
             try{
                 auto path=fs::path(m_game)/"MelonLoader/Latest.log";
@@ -430,7 +506,7 @@ private:
         }
         body.Children().Append(Text(
             L"UID natifs et occupation non vérifiés. Placement automatique désactivé.",13,true));
-        body.Children().Append(Button(L"Configurer l'Atlas",[this]{m_tab=6;Draw();}));
+        body.Children().Append(Button(L"Configurer l'Atlas",[this]{m_tab=7;Draw();}));
         m_page.Children().Append(Card(body));
         m_page.Children().Append(Card(Text(
             L"DESIGNER ROOM PROTÉGÉE — aucun placement, rapprochement automatique "
