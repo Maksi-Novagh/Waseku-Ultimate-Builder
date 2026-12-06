@@ -55,6 +55,14 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertIn("only_wmr_packages_blocked", src)
         self.assertIn("legacy_melon_mods_may_still_load", src)
 
+    def test_dev_sync_compares_typed_sha256_strings(self):
+        src = read("Wmr.Core/src/DevSync.cpp")
+        self.assertIn('state.at("manifest_sha256").get<std::string>()', src)
+        self.assertIn('state.at("payload_sha256").get<std::string>()', src)
+        self.assertIn('!state.at("manifest_sha256").is_string()', src)
+        self.assertIn('!state.at("payload_sha256").is_string()', src)
+        self.assertNotIn('HashFile(folder / "wmr.mod.json", 16384) != state.at("manifest_sha256")', src)
+
     def test_dev_sync_refuses_unowned_or_changed_folders(self):
         src = read("Wmr.Core/src/DevSync.cpp")
         for marker in ("DEV_MOD_NOT_OWNED_BY_WMR", "DEV_MOD_FILES_CHANGED",
