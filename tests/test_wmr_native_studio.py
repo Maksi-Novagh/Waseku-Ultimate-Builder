@@ -108,7 +108,7 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         doc = (ROOT / "docs/WMR_NATIVE_STUDIO.md").read_text(encoding="utf-8")
         self.assertIn("À migrer", doc)
         self.assertIn("NRBF", doc)
-        self.assertIn("melonnative", doc.lower().replace("melonloader", "melonnative"))
+        self.assertIn("compat/melonloader/*.py", doc)
         self.assertIn("Ne supprime pas les programmes Python", doc)
 
 
