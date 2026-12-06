@@ -32,16 +32,33 @@ et les objets Unity IL2CPP. Nous **ne remplaçons pas un hôte C# fonctionnel pa
 simplement pour changer de langage**. En revanche, la nouvelle application Windows et le
 cœur de gestion des packages ne dépendent plus de Python.
 
+### Compléments de la première itération
+
+Le code comporte maintenant **neuf pages** (nouvelle page `Profils & Coop`). Le moteur C++ implémente aussi `ExportProfile`, `CompareProfiles` et `DiagnoseStartup` : export local avec `workshop_root` masqué, comparaison versions/empreintes et compteurs prudents d'erreurs WMR. Ces fonctionnalités ne vérifient ni les vieux mods Melon ni l'état réel du multijoueur.
+
+CLI supplémentaire (après compilation) :
+
+```powershell
+$cli = '.\\native\\out\\x64\\Release\\wmr-native.exe'
+$game = 'D:\\SteamLibrary\\steamapps\\common\\Data Center'
+& $cli profile-export --game-dir $game --out '.\\output\\mon-profil-wmr.json'
+& $cli profile-compare --left '.\\output\\mon-profil-wmr.json' --right '.\\output\\profil-ami.json'
+& $cli crash-check --game-dir $game
+```
+
+L'export de profil **ne se réimporte pas comme verrou d'approbation**. Il sert aux comparaisons uniquement. La comparaison de profils ne garantit pas la compatibilité coop.
+
 ## UI WinUI 3
 
 L'interface native est construite en C++/WinRT avec des contrôles WinUI 3, une
-palette sombre inspirée de Fluent, des cartes d'état, une barre latérale et huit pages.
+palette sombre inspirée de Fluent, des cartes d'état, une barre latérale et neuf pages.
 
 | Page | État actuel |
 | --- | --- |
 | Vue générale | Préflight Data Center / MelonLoader / WMR Host / Safe Mode |
 | Mes mods | Scan local, affichage WMR, sélection et approbation des empreintes |
 | Workshop | Découverte hors ligne, sans preuve d'abonnement Steamworks |
+| Profils & Coop | Export masquant le chemin privé, comparaison hors ligne versions/hashes |
 | Developer Center | Inventaire DLL dans Mods/Plugins et lecture locale de Latest.log |
 | Trainer | Accès et explications du Trainer situé dans le Hub en jeu |
 | Ultimate Builder | Résumé natif de l'atlas (1049 positions) en lecture seule |
@@ -100,7 +117,7 @@ Commande de lancement prévue :
 & .\native\out\x64\Wmr.Studio\Release\WMR-Studio.exe
 ```
 
-Le build et les tests **ne copient rien dans le jeu**. N'utilise pas
+Le build et les tests **ne copient rien dans le jeu**. Le nouveau code C++/WinUI n'a pas encore été compilé sur le PC : si un problème apparaît, envoyer la première erreur du build. N'utilise pas
 `Install-Wmr.ps1 -Mode Install` uniquement pour tester WinUI.
 
 ## Commandes C++ équivalentes aux anciens outils WMR Python
