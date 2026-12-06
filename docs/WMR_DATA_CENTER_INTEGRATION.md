@@ -136,6 +136,42 @@ Le Host ne s'installe qu'après compilation .NET6 réussie et approbation
 explicite via `-Mode Install -AcceptRisk`. Aucun fichier `.save` ou objet de
 Designer Room n'est modifié par ce préflight.
 
+## Correctifs du préflight du 6 décembre 2026 à 17 h 29
+
+Après le premier diagnostic, la suite Python a exécuté **362 tests avec
+1 erreur de test**, pas un échec démontré du Host WMR. Ce test cherchait
+l'ancienne boucle de validation des fichiers de l'installateur, remplacée
+par une liste `$required` dépendant de `Install` ou `Restore`.
+
+Le second problème était réel : PowerShell possède une variable automatique
+`$Host`, **en lecture seule et insensible à la casse**. L'affectation
+`$host = OneFile ...` du nouveau diagnostic a provoqué une exception,
+masquée sous `BOOTSTRAP_PREFLIGHT_READ_ERROR`. La variable a été renommée
+`$wmrHostDllPresent` ; le message d'erreur renvoie désormais une phase, un
+type d'exception et un numéro de ligne, sans publier le chemin privé.
+
+Nous avons ajouté six tests d'intégration PowerShell sur des dossiers fictifs,
+dans `tests/test_wmr_bootstrap_powershell.py` ; ils vérifient que le diagnostic
+ne modifie aucun fichier. Ils s'exécutent avec `pwsh` sur Windows et sont
+ignorés si PowerShell n'est pas installé. **Le prochain passage Windows doit
+encore valider ces correctifs.**
+
+Relancer ces vérifications non destructives :
+
+~~~powershell
+$game = 'D:\SteamLibrary\steamapps\common\Data Center'
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\runtime\Test-WmrBootstrap.ps1 -GameDir $game
+pwsh -NoProfile -File .\runtime\Install-Wmr.ps1 -Mode Preview -GameDir $game
+~~~
+
+Si le diagnostic rapporte un candidat compilé et aucun conflit, la
+**prochaine action est uniquement** la vérification de provenance (lecture
+seule) : `py -3 .\compat\melonloader\live_loader_smoke.py preflight
+--game-dir $game`. Ne pas lancer `prepare --live-test` ni
+`Install-Wmr.ps1 -Mode Install` avant la vérification complète du bootstrap.
+
 ## Phase A — validation hors jeu (aucune installation)
 
 Fermer Data Center, puis depuis la racine du dépôt :
