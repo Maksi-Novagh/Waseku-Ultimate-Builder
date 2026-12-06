@@ -52,7 +52,10 @@ namespace {
 Json ExportProfile(const fs::path& game, const fs::path& destination) {
     const auto root = ValidateGame(game);
     const auto lockfile = root / "UserData/Wmr/enabled.json";
-    const auto lock = CheckedLock(ReadJson(lockfile, 65536));
+    auto lock = CheckedLock(ReadJson(lockfile, 65536));
+    // Portable sharing must never disclose absolute Steam/Windows paths.
+    // Profiles are snapshots for comparison, not executable approval files.
+    lock["workshop_root"] = "REDACTED_PORTABLE_PROFILE";
     if (IsUnsafePath(destination) || fs::exists(destination))
         throw Error("PROFILE_OUTPUT_ALREADY_EXISTS_OR_UNSAFE");
     if (IsUnsafePath(destination.parent_path()))
@@ -75,7 +78,8 @@ Json ExportProfile(const fs::path& game, const fs::path& destination) {
         {"mod_count", lock.at("enabled").size()},
         {"game_save_modified", false},
         {"new_mod_code_executed", false},
-        {"profile_may_contain_private_paths", true}
+        {"profile_paths_redacted", true},
+        {"profile_contains_mod_ids_and_hashes", true}
     };
 }
 
