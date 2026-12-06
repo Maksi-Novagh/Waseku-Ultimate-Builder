@@ -101,6 +101,11 @@ namespace Wmr.Host
         /// </summary>
         private void RefreshApprovedMods()
         {
+            if (_wmrSafeMode)
+            {
+                DebugLine("SAFE MODE: hot loading disabled until next normal start.");
+                return;
+            }
             LockFile config;
             string root;
             try
