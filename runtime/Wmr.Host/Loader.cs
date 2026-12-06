@@ -276,6 +276,7 @@ namespace Wmr.Host
 
         public override void OnSceneWasLoaded(int buildIndex, string sceneName)
         {
+            TrainerOnSceneLoaded(); // reset local-only speed on every transition
             RunEventScene(sceneName ?? "");
             foreach (var item in _running)
             {
