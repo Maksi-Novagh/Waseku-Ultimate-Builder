@@ -276,6 +276,65 @@ pwsh -NoProfile -File .\\native\\Build-Native.ps1 -Mode Studio
 En cas de succès, tester directement l'exécutable WinUI créé,
 sans installer le WMR Host dans Data Center.
 
+## Quatrième essai Windows — compilation WinUI réussie, visibilité à diagnostiquer
+
+Journal utilisateur du 6 décembre 2026 à 16 h 26 : **340 tests Python réussis**,
+build `-Mode Studio` entièrement réussi (`wmr_core.lib`, `wmr-native.exe`,
+`wmr-native-tests.exe`, `WMR-Studio.exe`), et **CTest 1/1 PASS**.
+`winapp restore` confirme le Runtime Windows App SDK 2.7 installé.
+Les deux lancements de `WMR-Studio.exe` sont suivis immédiatement d'un
+nouveau prompt PowerShell, sans erreur affichée.
+
+**Attention : PowerShell ne patiente généralement pas lors du lancement d'un
+exécutable graphique Windows.** L'apparition immédiate du prompt ne suffit
+donc pas à affirmer que le programme a planté, ni qu'une fenêtre a été ouverte.
+Il faut inspecter le processus et sa fenêtre (voir Microsoft PowerShell
+`Start-Process` et le billet *Managing Processes in PowerShell*).
+
+Changements en source :
+- trace de démarrage locale `%LOCALAPPDATA%\\WMR\\Studio\\startup.log`
+  avec PID, heure, initialisation COM, résultat de bootstrap SDK sous forme
+  HRESULT, construction et activation de la fenêtre ;
+- erreur WinRT explicite à l'initialisation, avec le code HRESULT ;
+- `AppWindow.Resize` devient une étape esthétique non bloquante ;
+- nouveau diagnostic Windows PowerShell, `native/Diagnose-Studio.ps1`,
+  qui vérifie les instances WMR existantes, `MainWindowHandle`, le code
+  de sortie du processus et quelques événements Application correspondant
+  à WMR (pas de suppression automatique de processus).
+
+**Nouveau build de diagnostic (non validé sous MSVC au moment du commit) :**
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\\native\\Build-Native.ps1 -Mode Studio
+pwsh -NoProfile -File .\\native\\Diagnose-Studio.ps1
+```
+
+Le script ne lance pas une nouvelle instance si WMR Studio fonctionne
+déjà. Il laisse une instance fonctionnelle ouverte. Pour inspecter les
+instances actuelles sans en lancer :
+
+```powershell
+pwsh -NoProfile -File .\\native\\Diagnose-Studio.ps1 -NoLaunch
+```
+
+Interprétation :
+- **RUNNING** et `MainWindowHandle` non nul : la fenêtre existe ;
+  vérifier Alt+Tab, la barre des tâches et les autres écrans.
+- **RUNNING** avec fenêtre nulle : consulter la dernière étape dans
+  `startup.log` ; WinUI peut être initialisé sans avoir encore activé
+  de fenêtre.
+- **EXITED** : le code `0x...` et le dernier jalon du log permettent de
+  rechercher un démarrage interrompu.
+- **Aucun `startup.log`** : un problème peut survenir avant l'entrée de
+  `wWinMain` (par exemple une dépendance native), ou une ancienne version
+  du binaire peut encore être utilisée.
+
+Les journaux contiennent des données de diagnostic local seulement ; si tu
+transmets un événement Windows, contrôle les chemins éventuels qu'il contient.
+Ne pas installer le WMR Host dans Data Center uniquement pour tester WinUI.
+
 ## Prochaine validation
 
 1. Tests CTest `wmr-native-tests` et compilation CMake MSVC.
