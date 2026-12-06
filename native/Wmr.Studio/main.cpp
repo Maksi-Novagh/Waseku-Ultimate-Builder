@@ -327,11 +327,11 @@ private:
     std::wstring m_peerProfile;
     ctl::TextBox m_peerField{nullptr};
     int m_tab=0;
-    static constexpr int tabs=9;
+    static constexpr int tabs=10;
     static constexpr wchar_t const* names[tabs]={
         L"Vue générale",L"Mes mods",L"Workshop",L"Profils & Coop",
         L"Developer Center",L"Trainer",L"Ultimate Builder",
-        L"Paramètres",L"À propos"};
+        L"Paramètres",L"À propos",L"Connexion au jeu"};
 
     fs::path SettingsFile() const {
         wchar_t folder[16384] = {};
@@ -457,6 +457,7 @@ private:
                 case 5:Trainer();break;
                 case 6:Builder();break;
                 case 7:Settings();break;
+                case 9:GameConnection();break;
                 default:About();break;
             }
         }catch(std::exception const& e){
@@ -492,6 +493,7 @@ private:
         auto buttons=Row();
         buttons.Children().Append(Button(L"Explorer les mods",[this]{m_tab=1;Draw();},true));
         buttons.Children().Append(Button(L"Developer Center",[this]{m_tab=4;Draw();}));
+        buttons.Children().Append(Button(L"Connexion Data Center",[this]{m_tab=9;Draw();}));
         intro.Children().Append(buttons);m_page.Children().Append(Card(intro));
         m_page.Children().Append(Card(Text(
             L"Sécurité : aucune DLL n'est exécutée pendant l'analyse. "
@@ -675,6 +677,92 @@ private:
         editor.TextWrapping(x::TextWrapping::Wrap);editor.Text(m_console);
         editor.MinHeight(350);viewer.Children().Append(editor);
         m_page.Children().Append(Card(viewer));
+    }
+    void GameConnection(){
+        Title(L"Connexion à Data Center",
+              L"Lien local entre Studio et WMR Host — sans injection ni modification des sauvegardes.");
+        const auto bridge=wmr::ReadGameBridgeStatus(fs::path(m_game));
+        const bool connected=bridge.value("connected",false);
+        const bool installed=bridge.value("host_installed",false);
+        const bool safeMode=bridge.value("safe_mode",false);
+
+        auto live=Stack(11);
+        live.Children().Append(Text(
+            connected?L"Data Center connecté":L"Data Center non connecté",25));
+        live.Children().Append(Text(
+            installed?L"Host WMR présent dans Mods/Wmr.Host":
+                      L"Host WMR non installé. Une installation réversible est nécessaire.",14,true));
+        live.Children().Append(Text(
+            L"État : "+to_hstring(bridge.value("status_reason",std::string{"UNKNOWN"})),13,true));
+        if(connected){
+            live.Children().Append(Text(
+                L"PID : "+to_hstring(std::to_string(bridge.value("pid",0)))+
+                L"  ·  Mods C# : "+to_hstring(std::to_string(bridge.value("managed_mods",0)))+
+                L"  ·  Packs JSON : "+to_hstring(std::to_string(bridge.value("event_packs",0))),
+                15));
+            live.Children().Append(Text(
+                safeMode?L"Safe Mode WMR actif":
+                L"WMR Host en cours d'exécution. Hub "+hstring(
+                    bridge.value("hub_gui_ok",false)?L"disponible":L"non disponible"),
+                13,true));
+        }
+        live.Children().Append(Text(
+            L"Dernière demande : "+to_hstring(
+                bridge.value("last_request_result",std::string{"NONE"})),12,true));
+
+        auto row=Row();
+        row.Children().Append(Button(L"Actualiser l'état",[this]{
+            Draw();
+            Status(L"État de Data Center et du Host WMR relu.");
+        },true));
+        row.Children().Append(Button(L"Charger / recharger les mods approuvés",[this]{
+            if(MessageBoxW(nullptr,
+                L"Demander au WMR Host de relire la liste des mods déjà approuvés ?\n"
+                L"Cette opération peut exécuter des DLL C# autorisées par SHA-256.\n"
+                L"Elle ne crée PAS de nouvelle autorisation.\n\nContinuer ?",
+                L"WMR — rechargement dans Data Center",
+                MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return;
+            try {
+                const auto result=wmr::RequestGameApprovedRefresh(
+                    fs::path(m_game),true);
+                Status(L"Demande transmise à Data Center : "+
+                    to_hstring(result.at("request_id").get<std::string>()));
+                Draw();
+            } catch(std::exception const& e){
+                Status(SafeError(e));
+            }
+        }));
+        live.Children().Append(row);
+        m_page.Children().Append(Card(live));
+
+        auto installation=Stack(11);
+        installation.Children().Append(Text(L"Première intégration du jeu",20));
+        installation.Children().Append(Text(
+            L"Le Host s'installe une seule fois dans Mods/Wmr.Host via "
+            L"notre installateur réversible. Le jeu doit être fermé. "
+            L"Une validation de démarrage avec zéro mod approuvé est obligatoire.",
+            14,true));
+        installation.Children().Append(Text(
+            L"Depuis le dossier du dépôt :\n"
+            L"1. pwsh -File .\\runtime\\Build-Wmr.ps1 -GameDir \"$game\"\n"
+            L"2. pwsh -File .\\runtime\\Install-Wmr.ps1 -Mode Preview -GameDir \"$game\"\n"
+            L"3. pwsh -File .\\runtime\\Install-Wmr.ps1 -Mode Install -GameDir \"$game\" -AcceptRisk\n"
+            L"où $game désigne le chemin complet du jeu. "
+            L"Ne pas lancer ces commandes en coop ni pendant une partie.",13,true));
+        installation.Children().Append(Button(L"Lancer Data Center via Steam",[]{
+            StartSteam();
+        }));
+        installation.Children().Append(Text(
+            L"Pour retirer le Host : fermer le jeu puis utiliser "
+            L"Install-Wmr.ps1 -Mode Restore -GameDir \"$game\". "
+            L"Les anciens mods Melon restent indépendants.",
+            12,true));
+        m_page.Children().Append(Card(installation));
+
+        m_page.Children().Append(Card(Text(
+            L"Protocole local v1 : uniquement état et commande de rechargement "
+            L"des mods préalablement approuvés. Pas d'accès au Trainer, "
+            L"à l'économie, au réseau SAN ou aux sauvegardes.",13,true)));
     }
     void Trainer(){
         Title(L"Trainer",L"Contrôles en jeu dédiés aux tests locaux.");
