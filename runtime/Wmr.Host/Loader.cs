@@ -104,6 +104,7 @@ namespace Wmr.Host
             public Context Context { get; set; }
             public ModAssemblyContext AssemblyContext { get; set; }
             public string ApprovedSha256 { get; set; }
+            public string ApprovalFingerprint { get; set; }
             public bool Enabled { get; set; } = true;
             public int SlowTicks { get; set; }
         }
@@ -260,7 +261,8 @@ namespace Wmr.Host
                 mod.OnLoad(context);
                 _running.Add(new RunningMod {
                     Mod = mod, Context = context, AssemblyContext = loadContext,
-                    ApprovedSha256 = approved.Sha256.ToUpperInvariant()
+                    ApprovedSha256 = approved.Sha256.ToUpperInvariant(),
+                    ApprovalFingerprint = ApprovalKey(approved)
                 });
             }
             catch
