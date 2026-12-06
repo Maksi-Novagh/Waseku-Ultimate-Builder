@@ -76,7 +76,15 @@
 - [x] Implement reversible, opt-in **prelaunch** staging for legacy Workshop plugins/mods with managed subfolder manifests and hash-bound restoration; currently no Steam subscription verification
 - [x] Implement `wmr.events.v1` two-JSON-file event format that requires no C# compiler, and WMR host callbacks for load/scene/throttled interval
 - [x] Add source-only clickable in-game IMGUI debugger with event/error ring buffer and `IWmrContext.Debug(label,value)`
+- [x] Add source-only WMR Launcher with Tkinter GUI, preflight, local package approvals, safe-mode marker and Steam URI launch
+- [x] Add one-time preview-first WMR Host installer and hash-protected restore, with explicit risk consent; **not yet installed in game**
+- [x] Add Hub My Mods / Trainer / Developer prototype, manual hot reload of approved JSON and collectible managed C# DLL contexts with optional OnUnload
+- [x] Add local WMR DevMods sync (no Workshop upload) and explicit hash-bound reapproval workflow
+- [x] Add trainer v0.1: FPS and local reversible Time.timeScale for manually confirmed solo/offline sessions only (**not verified multiplayer-safe**)
 - [ ] Verify WMR SDK/host/IMGUI/legacy inspector compilation and Python regression tests on the user's Windows machine
+- [ ] Verify Data Center WMR loader, trainer and hot reload in a backed-up single-player test; game API multiplayer detection pending
+- [ ] Provide mix of Workshop plus DevMods profiles, developer auto-reapproval policies and Steamworks subscription verification
+- [ ] Add further trainer game actions only when native APIs and co-op authority are verified ([source and instructions](WMR_TRAINER_HOT_RELOAD.md))
 - [ ] Load one approved WMR sample mod in a rollback-safe Data Center test
 - [ ] Integrate Steamworks ISteamUGC subscriber/installed state, callbacks and hash-bound update workflow
 - [ ] Add one-time WMR installer, in-game mod browser and enable/disable UI
