@@ -83,7 +83,7 @@ try {
     $backupConflict = (ExistsDir $backup) -or $statePresent
     $canReviewPrepare = (-not $backupConflict) -and (-not $host) -and
         (-not $hostJournal) -and (-not $gameRunning) -and
-        $workspaceLayout
+        (-not $melon) -and (-not $proxy) -and $workspaceLayout
     $category = if ($loaderReady) {
         'REVERSIBLE_LOADER_PRESENT'
     } elseif ($backupConflict -and -not $loaderReady) {
