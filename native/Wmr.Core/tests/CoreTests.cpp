@@ -183,6 +183,20 @@ namespace {
         auto changed = wmr::SyncDeveloperPackage(
             f.game, source / "wmr.mod.json", source / "Hello.dll", "9001");
         Require(created["sha256"] != changed["sha256"], "dev update was not replaced");
+        // Malformed ownership journals must be refused without overwriting files.
+        // This is a regression for the MSVC C7692 JSON-vs-string comparison.
+        const auto stateFile = root / "9001/wmr.devstate.json";
+        const auto originalState = wmr::ReadJson(stateFile);
+        auto invalidState = originalState;
+        invalidState["manifest_sha256"] = 42;
+        Write(stateFile, invalidState.dump());
+        ShouldFail([&] {
+            wmr::SyncDeveloperPackage(
+                f.game, source / "wmr.mod.json", source / "Hello.dll", "9001");
+        }, "non-string manifest hash was accepted");
+        Require(wmr::ReadJson(stateFile)["manifest_sha256"] == 42,
+                "corrupt state was overwritten instead of refused");
+        Write(stateFile, originalState.dump());
         Write(root / "9001/user.txt", "a user-owned extra");
         ShouldFail([&] {
             wmr::SyncDeveloperPackage(
