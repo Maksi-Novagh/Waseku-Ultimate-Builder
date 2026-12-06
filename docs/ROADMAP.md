@@ -66,15 +66,18 @@
 
 - [x] Architecture de migration native : [WMR Studio et matrice de parité Python](WMR_NATIVE_STUDIO.md)
 - [x] Code C++20 initial pour scan Workshop/DevMods, manifests stricts, validation JSON, hashes SHA-256, approbation explicite, Safe Mode et synchronisation des mods de développement
-- [x] CLI `wmr-native.exe` et sept suites C++ hors ligne : **CMake/MSVC 2026 compilés, CTest 1/1 PASS sur Windows** (6 décembre)
-- [x] WinUI 3 C++/WinRT : interface sombre à **9 pages** (Dashboard, Mods, Workshop, Profils & Coop, Developer, Trainer, Builder, Paramètres, À propos)
+- [x] CLI `wmr-native.exe` et huit suites C++ hors ligne : **CMake/MSVC 2026 compilés, CTest 1/1 PASS sur Windows** (6 décembre)
+- [x] WinUI 3 C++/WinRT : interface sombre à **10 pages** (Dashboard, Mods, Workshop, Profils & Coop, Developer, Trainer, Builder, Paramètres, À propos)
 - [x] Source de comparateur de profils WMR hors ligne avec chemins privés masqués et diagnostic prudent des erreurs WMR dans les logs
 - [x] Lecteur natif **en lecture seule** du résumé d'atlas réel 1049 RackMounts, sans valider ni UID ni occupation ni placement
 - [x] Préparer le build Visual Studio 2026, WinApp CLI, Windows App SDK 2.7 et CTest ; aucune exécution/installation dans le jeu
-- [x] **Build Windows confirmé** : 343 tests Python, CMake cœur + `wmr-native.exe` + WinUI 3 `WMR-Studio.exe` PASS, CTest 1/1 PASS ; SDK Windows App Runtime 2.7 et création/activation de fenêtre vérifiés (6 décembre)
+- [x] **Build Windows confirmé** : 352 tests Python, CMake cœur + `wmr-native.exe` + WinUI 3 `WMR-Studio.exe` PASS, CTest 1/1 PASS ; SDK Windows App Runtime 2.7 et création/activation de fenêtre vérifiés (6 décembre)
 - [x] Amélioration du code : instance unique par exécutable et restauration de fenêtre sur relancement (**non encore validée sous Windows**)
 - [x] Intégration source WMR Studio↔Data Center : heartbeat JSON local 1 Hz, vérification du PID et chemin de Data Center.exe, onglet `Connexion au jeu`, demande explicite de hot reload des mods déjà approuvés
 - [x] Tests source/synthétiques du pont et d'absence de confiance dans un heartbeat expiré ; [procédure réversible de premier démarrage](WMR_DATA_CENTER_INTEGRATION.md)
+- [x] Diagnostic source : MelonLoader absent du jeu lors du build WMR Host (6 décembre) ; nouveau préflight PowerShell en lecture seule, check de provenance historique sans installation et Preview non destructif
+- [x] Protection de restauration : l'ancien outil MelonLoader refuse d'effacer un Host WMR installé ; Restore du Host possible indépendamment de la présence du loader, avec journal et SHA-256 vérifiés
+- [ ] **Déterminer pourquoi MelonLoader a disparu** (restauration temporaire ou état interrompu), vérifier les binaires compilés, redéployer uniquement après préflight et consentement
 - [ ] **Construire puis valider le pont en jeu avec zéro mod approuvé**, vérifier le Hub IMGUI, l'état en ligne et la fermeture normale ; compiler aussi l'UI WinUI à dix onglets
 - [ ] Vérifier l'apparence réelle, les dix pages WinUI, le scan Workshop et l'atlas read-only ; comparer les résultats aux outils Python
 - [ ] Migrer l'inspection PE MelonMod/MelonPlugin et le staging hérité avec journaux de restauration vérifiés
