@@ -11,6 +11,17 @@ namespace Wmr.SDK
         void OnUpdate();
     }
 
+    /// <summary>
+    /// Optional lifecycle contract for C# mods that support hot swapping.
+    /// WMR will refuse to hot-replace a managed mod that does not implement
+    /// this interface. Mods must unregister events, release their resources
+    /// and stop their background work in OnUnload.
+    /// </summary>
+    public interface IWmrHotReloadable
+    {
+        void OnUnload();
+    }
+
     public interface IWmrContext
     {
         string ModId { get; }
