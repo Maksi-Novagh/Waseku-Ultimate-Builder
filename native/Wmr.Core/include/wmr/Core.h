@@ -1,0 +1,63 @@
+#pragma once
+#include <filesystem>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include <nlohmann/json.hpp>
+
+namespace wmr {
+    namespace fs = std::filesystem;
+    using Json = nlohmann::json;
+
+    inline constexpr const char* AppId = "4170200";
+    inline constexpr const char* ManagedSchema = "wmr.mod.v1";
+    inline constexpr const char* EventsSchema = "wmr.events.v1";
+    inline constexpr const char* LockSchema = "wmr.enabled.v1";
+
+    struct Error final : std::runtime_error {
+        explicit Error(const std::string& code) : std::runtime_error(code) {}
+    };
+
+    struct Package {
+        std::string itemId;
+        std::string id;
+        std::string name;
+        std::string version;
+        std::string kind;
+        std::string entry;
+        std::string entryType;
+        std::string sha256;
+        std::vector<std::string> capabilities;
+    };
+
+    struct Inventory {
+        fs::path root;
+        std::string sourceType;
+        std::vector<Package> packages;
+        Json rejected = Json::array();
+        int inspectedFolders = 0;
+    };
+
+    // Paths are native fs::path. JSON surfaces always use UTF-8.
+    std::string Utf8(const fs::path& path);
+    fs::path PathFromUtf8(const std::string& value);
+    Json ReadJson(const fs::path& file, std::uintmax_t maxBytes = 65536);
+    std::string HashFile(const fs::path& file, std::uintmax_t maxBytes = 20 * 1024 * 1024);
+    bool IsUnsafePath(const fs::path& path);
+    fs::path ValidateGame(const fs::path& game);
+    fs::path ValidatePackageRoot(const fs::path& root);
+    void ValidateEvents(const Json& value);
+    Package ValidatePackage(const fs::path& folder);
+    Inventory Scan(const fs::path& root);
+    Json InventoryJson(const Inventory& inventory);
+    Json Preflight(const fs::path& game, const std::optional<fs::path>& workshop = std::nullopt);
+    Json PreviewApproval(const Inventory& inventory, const std::vector<std::string>& selected);
+    Json ApplyApproval(const fs::path& game, const Inventory& inventory,
+                       const std::vector<std::string>& selected, bool explicitConsent);
+    Json SafeMode(const fs::path& game, bool enabled, bool explicitConsent);
+    Json InspectExistingLegacy(const fs::path& game);
+    Json InspectAtlasSummary(const fs::path& path);
+    Json SyncDeveloperPackage(const fs::path& game, const fs::path& manifest,
+                              const fs::path& payload, const std::string& itemId);
+}
