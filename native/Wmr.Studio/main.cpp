@@ -158,8 +158,10 @@ hstring SafeError(std::exception const& error) {
 struct StudioApp
     : x::ApplicationT<StudioApp,x::Markup::IXamlMetadataProvider> {
     StudioApp() {
+        StartupTrace(L"StudioApp.constructor.enter");
         // RequestedTheme must be selected before the XAML tree starts.
         RequestedTheme(x::ApplicationTheme::Dark);
+        StartupTrace(L"StudioApp.constructor.theme-ready");
     }
     x::Markup::IXamlType GetXamlType(
         Windows::UI::Xaml::Interop::TypeName const&){return nullptr;}
@@ -167,13 +169,48 @@ struct StudioApp
     com_array<x::Markup::XmlnsDefinition> GetXmlnsDefinitions(){return {};}
 
     void OnLaunched(x::LaunchActivatedEventArgs const&) {
-        LoadSettings();
-        m_window=x::Window();
-        m_window.Title(L"WMR Studio — Data Center");
-        m_window.AppWindow().Resize(Windows::Graphics::SizeInt32{1330,820});
-        Build();
-        Draw();
-        m_window.Activate();
+        StartupTrace(L"StudioApp.OnLaunched.enter");
+        try {
+            LoadSettings();
+            StartupTrace(L"StudioApp.settings-read");
+            m_window=x::Window();
+            StartupTrace(L"StudioApp.window-created");
+            m_window.Title(L"WMR Studio — Data Center");
+            // Window sizing is cosmetic. Unsupported window resize must
+            // never suppress the main UI.
+            try {
+                m_window.AppWindow().Resize(
+                    Windows::Graphics::SizeInt32{1330,820});
+                StartupTrace(L"StudioApp.window-resized");
+            } catch (winrt::hresult_error const& ex) {
+                StartupTrace(L"StudioApp.resize-skipped." + HresultText(ex.code()));
+            }
+            Build();
+            StartupTrace(L"StudioApp.shell-built");
+            Draw();
+            StartupTrace(L"StudioApp.dashboard-rendered");
+            m_window.Activate();
+            StartupTrace(L"StudioApp.window-activated");
+        } catch (winrt::hresult_error const& ex) {
+            const auto code = HresultText(ex.code());
+            StartupTrace(L"StudioApp.OnLaunched.WinRT-failure." + code);
+            const auto message =
+                L"WinUI 3 n'a pas pu ouvrir WMR Studio.\nHRESULT : " + code +
+                L"\nConsultez %LOCALAPPDATA%\\WMR\\Studio\\startup.log";
+            MessageBoxW(nullptr, message.c_str(),
+                L"WMR Studio — erreur de démarrage", MB_OK | MB_ICONERROR);
+            throw;
+        } catch (std::exception const&) {
+            StartupTrace(L"StudioApp.OnLaunched.Cpp-exception");
+            MessageBoxW(nullptr,
+                L"Erreur C++ avant l'ouverture de WMR Studio.\n"
+                L"Consultez %LOCALAPPDATA%\\WMR\\Studio\\startup.log",
+                L"WMR Studio — erreur de démarrage", MB_OK | MB_ICONERROR);
+            throw;
+        } catch (...) {
+            StartupTrace(L"StudioApp.OnLaunched.unknown-exception");
+            throw;
+        }
     }
 private:
     x::Window m_window{nullptr};
@@ -649,25 +686,53 @@ private:
 };
 
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
+    StartupTrace(L"wWinMain.enter");
+    bool bootstrapInitialized = false;
     try{
         winrt::init_apartment(winrt::apartment_type::single_threaded);
+        StartupTrace(L"wWinMain.COM-initialized");
         PACKAGE_VERSION minVersion{};
-        // Windows App SDK stable 2.x; a normal runtime install is required.
+        // Windows App SDK 2.x: minor ignored for release 2+. Preflight
+        // does not modify the game and only requests the installed runtime.
         auto hr=MddBootstrapInitialize2(0x00020000,L"",minVersion,0x0010);
+        StartupTrace(L"wWinMain.bootstrap." + HresultText(hr));
         if(FAILED(hr)){
-            MessageBoxW(nullptr,L"Windows App SDK 2.x est requis.",
+            MessageBoxW(nullptr,
+                (L"Windows App SDK 2.x indisponible : " + HresultText(hr) +
+                 L"\nVoir %LOCALAPPDATA%\\WMR\\Studio\\startup.log").c_str(),
                 L"WMR Studio",MB_OK|MB_ICONERROR);
             return static_cast<int>(hr);
         }
-        x::Application::Start([](auto&&){winrt::make<StudioApp>();});
+        bootstrapInitialized = true;
+        StartupTrace(L"wWinMain.Application.Start.enter");
+        x::Application::Start([](auto&&){
+            StartupTrace(L"wWinMain.application-factory.enter");
+            winrt::make<StudioApp>();
+            StartupTrace(L"wWinMain.application-factory.return");
+        });
+        StartupTrace(L"wWinMain.Application.Start.return");
         MddBootstrapShutdown();
+        StartupTrace(L"wWinMain.exit.normal");
         return 0;
     }catch(winrt::hresult_error const& e){
-        MessageBoxW(nullptr,e.message().c_str(),L"WMR Studio",MB_OK|MB_ICONERROR);
-        return static_cast<int>(e.code());
-    }catch(...){
-        MessageBoxW(nullptr,L"Erreur de démarrage WinUI 3.",
+        StartupTrace(L"wWinMain.WinRT-exception." + HresultText(e.code()));
+        MessageBoxW(nullptr,
+            (L"Erreur WinUI 3 : " + HresultText(e.code()) +
+             L"\nVoir %LOCALAPPDATA%\\WMR\\Studio\\startup.log").c_str(),
             L"WMR Studio",MB_OK|MB_ICONERROR);
+        if (bootstrapInitialized) MddBootstrapShutdown();
+        return static_cast<int>(e.code());
+    }catch(std::exception const&){
+        StartupTrace(L"wWinMain.Cpp-exception");
+        MessageBoxW(nullptr,L"Erreur native WMR Studio, voir startup.log.",
+            L"WMR Studio",MB_OK|MB_ICONERROR);
+        if (bootstrapInitialized) MddBootstrapShutdown();
+        return 2;
+    }catch(...){
+        StartupTrace(L"wWinMain.unknown-exception");
+        MessageBoxW(nullptr,L"Erreur de démarrage WinUI 3, voir startup.log.",
+            L"WMR Studio",MB_OK|MB_ICONERROR);
+        if (bootstrapInitialized) MddBootstrapShutdown();
         return 2;
     }
 }
