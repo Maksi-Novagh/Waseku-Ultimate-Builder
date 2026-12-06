@@ -102,6 +102,8 @@ namespace Wmr.Host
         {
             public IWmrMod Mod { get; set; }
             public Context Context { get; set; }
+            public ModAssemblyContext AssemblyContext { get; set; }
+            public string ApprovedSha256 { get; set; }
             public bool Enabled { get; set; } = true;
             public int SlowTicks { get; set; }
         }
@@ -243,15 +245,29 @@ namespace Wmr.Host
             // In-process .NET mods are full-trust; API capability labels
             // are NOT an operating-system security sandbox.
             // This executes ONLY after explicit hash-bound user approval.
-            using var image = new MemoryStream(bytes, writable: false);
-            var assembly = AssemblyLoadContext.Default.LoadFromStream(image);
-            var type = assembly.GetType(approved.EntryType, throwOnError: true);
-            if (!typeof(IWmrMod).IsAssignableFrom(type) || type.IsAbstract)
-                throw new InvalidDataException("MOD_DOES_NOT_IMPLEMENT_SDK");
-            var mod = (IWmrMod)Activator.CreateInstance(type);
-            var context = new Context(approved.ModId, approved.Capabilities, DebugLine);
-            mod.OnLoad(context);
-            _running.Add(new RunningMod { Mod = mod, Context = context });
+            // Collectible assembly context is required for WMR C# hot reload.
+            // Legacy MelonMods/Plugins are *never* loaded through this path.
+            var loadContext = new ModAssemblyContext(approved.ModId);
+            try
+            {
+                using var image = new MemoryStream(bytes, writable: false);
+                var assembly = loadContext.LoadFromStream(image);
+                var type = assembly.GetType(approved.EntryType, throwOnError: true);
+                if (!typeof(IWmrMod).IsAssignableFrom(type) || type.IsAbstract)
+                    throw new InvalidDataException("MOD_DOES_NOT_IMPLEMENT_SDK");
+                var mod = (IWmrMod)Activator.CreateInstance(type);
+                var context = new Context(approved.ModId, approved.Capabilities, DebugLine);
+                mod.OnLoad(context);
+                _running.Add(new RunningMod {
+                    Mod = mod, Context = context, AssemblyContext = loadContext,
+                    ApprovedSha256 = approved.Sha256.ToUpperInvariant()
+                });
+            }
+            catch
+            {
+                loadContext.Unload();
+                throw;
+            }
             MelonLogger.Msg("[WMR] Loaded approved Workshop mod: " + approved.ModId);
             DebugLine("Loaded C# mod: " + approved.ModId);
         }
