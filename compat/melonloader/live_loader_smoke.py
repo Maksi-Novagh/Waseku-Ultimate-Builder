@@ -42,6 +42,13 @@ def assert_game_not_running() -> None:
         raise SmokeError("GAME_IS_RUNNING_CLOSE_IT_FIRST")
 
 
+def conflicting_proxy_names(game: Path) -> tuple[str, ...]:
+    """Report known incompatible proxy names without opening or changing them."""
+    names = ("winhttp.dll", "winmm.dll")
+    return tuple(name for name in names
+                 if (game / name).exists() or (game / name).is_symlink())
+
+
 def verify_game(game: Path) -> None:
     binary, metadata, exe = smoke.select_game_inputs(game)
     if exe.casefold() != "data center.exe":
@@ -49,7 +56,7 @@ def verify_game(game: Path) -> None:
     if not (game / exe).is_file() or (game / exe).is_symlink():
         raise SmokeError("GAME_EXECUTABLE_INVALID")
     # Reject known alternate proxy triggers for this clean v0.7.3 smoke.
-    if any((game / name).exists() for name in ("winhttp.dll", "winmm.dll")):
+    if conflicting_proxy_names(game):
         raise SmokeError("OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW")
     if not binary.is_file() or not metadata.is_file():
         raise SmokeError("GAME_FILES_MISSING")
@@ -368,7 +375,16 @@ def main() -> int:
             emit("PASS", category="PREVIOUS_GAME_LOADER_FILES_RESTORED")
         return 0
     except (SmokeError, smoke.SmokeRefusal) as exc:
-        emit("FAIL", reason=str(exc))
+        details = {}
+        if args.mode == "preflight":
+            details = {"game_files_changed": False, "game_saves_changed": False}
+            if str(exc) == "OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW":
+                details["conflicting_proxy_names"] = list(
+                    conflicting_proxy_names(args.game_dir))
+                details["next_action"] = (
+                    "Inspect these DLLs read-only; do not rename, delete "
+                    "or bypass the proxy protection.")
+        emit("FAIL", reason=str(exc), **details)
         return 1
     except (OSError, ValueError):
         emit("FAIL", reason="UNEXPECTED_FILESYSTEM_OR_INPUT_ERROR")
