@@ -205,6 +205,62 @@ namespace {
         Require(fs::exists(root / "9001/user.txt"), "user file destroyed");
     }
 
+    void TestGameBridgeRejectsMissingStaleAndUnverifiedProcess() {
+        Fixture f;
+        const auto initial = wmr::ReadGameBridgeStatus(f.game);
+        Require(initial["connected"] == false, "missing WMR Host was called online");
+        Require(initial["status_present"] == false, "missing heartbeat reported as present");
+        ShouldFail([&] {
+            wmr::RequestGameApprovedRefresh(f.game, false);
+        }, "Studio refresh unexpectedly accepted without consent");
+        ShouldFail([&] {
+            wmr::RequestGameApprovedRefresh(f.game, true);
+        }, "Studio refresh unexpectedly accepted with no live Host");
+
+        Write(f.game / "Mods/Wmr.Host/Wmr.Host.dll", "fixture, not executable");
+        const auto bridge = f.game / "UserData/Wmr/Bridge/status.json";
+        Write(bridge, Json({
+            {"schema","wmr.bridge.status.v1"},
+            {"game_app_id","4170200"},
+            {"host_version","0.2.0"},
+            {"pid",1},
+            {"utc_ms",1},
+            {"status","RUNNING"},
+            {"safe_mode",false},
+            {"managed_mods",0},
+            {"event_packs",0},
+            {"hub_gui_ok",true},
+            {"last_request_id",""},
+            {"last_request_result","NONE"}
+        }).dump());
+
+        auto stale = wmr::ReadGameBridgeStatus(f.game);
+        Require(stale["host_installed"] == true, "host folder undetected");
+        Require(stale["status_present"] == true, "heartbeat file undetected");
+        Require(stale["connected"] == false, "stale heartbeat trusted");
+        Require(stale["status_reason"] == "STALE_HEARTBEAT", "stale reason missing");
+        auto fresh = wmr::ReadJson(bridge);
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        fresh["utc_ms"] = now;
+        Write(bridge, fresh.dump());
+        auto fake = wmr::ReadGameBridgeStatus(f.game);
+        Require(fake["heartbeat_recent"] == true, "fresh fixture incorrectly stale");
+        Require(fake["connected"] == false, "unverified process falsely trusted");
+        Require(fake["game_process_verified"] == false,
+                "fixture PID unexpectedly matched Data Center executable");
+        ShouldFail([&] {
+            wmr::RequestGameApprovedRefresh(f.game, true);
+        }, "queued a hot reload without verified running game process");
+        Require(!fs::exists(bridge.parent_path() / "command.json"),
+                "unverified process generated executable bridge command");
+        fresh["game_app_id"] = "9999";
+        Write(bridge, fresh.dump());
+        ShouldFail([&] {
+            wmr::ReadGameBridgeStatus(f.game);
+        }, "wrong Steam AppID was trusted");
+    }
+
     void TestProfilesAndCrashDiagnostics() {
         Fixture f;
         f.Managed();
@@ -283,7 +339,8 @@ int main() {
         TestLocalDeveloperSync();
         TestLegacyAndAtlasReadOnly();
         TestProfilesAndCrashDiagnostics();
-        std::cout << "WMR Native C++20: 7 regression suites PASS\n";
+        TestGameBridgeRejectsMissingStaleAndUnverifiedProcess();
+        std::cout << "WMR Native C++20: 8 regression suites PASS\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "WMR Native C++20 test FAIL: " << e.what() << '\n';
