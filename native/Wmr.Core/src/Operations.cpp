@@ -61,11 +61,40 @@ Json Preflight(const fs::path& source, const std::optional<fs::path>& workshop) 
     const auto safemode = game / "UserData/Wmr/safe-mode.flag";
     const bool hostOk = detail::IsRegular(installed);
     const bool melonOk = detail::IsRegular(melon);
+    const auto proxy = game / "version.dll";
+    const auto loaderState = game / ".waseku-live-loader-backup/state.json";
+    const auto loaderBackup = game / ".waseku-live-loader-backup";
+    const bool proxyPresent = detail::IsRegular(proxy);
+    const bool backupPresent = fs::is_directory(loaderBackup) && !IsUnsafePath(loaderBackup);
+    bool stateVerified = false;
+    std::string statePhase = "absent";
+    if (detail::IsRegular(loaderState) && fs::file_size(loaderState) <= 65536) {
+        try {
+            auto state = ReadJson(loaderState, 65536);
+            if (state.value("schema", -1) == 1 &&
+                state.value("phase", "") == "installed") {
+                stateVerified = true;
+                statePhase = "installed";
+            } else {
+                statePhase = "unexpected";
+            }
+        } catch (const std::exception&) {
+            statePhase = "invalid";
+        }
+    } else if (fs::exists(loaderState)) {
+        statePhase = "unsafe";
+    }
+    const bool reversibleLoaderReady = melonOk && proxyPresent &&
+                                       backupPresent && stateVerified;
     Json data = {
         {"category", "WMR_NATIVE_DATA_CENTER_PREFLIGHT"},
         {"game_app_id", AppId},
         {"game_executable_found", true},
         {"melonloader_bootstrap_present", melonOk},
+        {"melonloader_native_proxy_present", proxyPresent},
+        {"reversible_loader_backup_present", backupPresent},
+        {"reversible_loader_state_phase", statePhase},
+        {"reversible_loader_ready", reversibleLoaderReady},
         {"wmr_host_installed", hostOk},
         {"safe_mode", detail::IsRegular(safemode)},
         {"approved_lock_present", detail::IsRegular(lock)},
@@ -75,7 +104,12 @@ Json Preflight(const fs::path& source, const std::optional<fs::path>& workshop) 
         {"rejected_wmr_packages", 0},
         {"legacy_plugins_may_remain_active", true},
         {"game_save_changed", false},
-        {"launcher_can_boot_wmr", hostOk && melonOk && !fs::exists(safemode)},
+        {"launcher_can_boot_wmr", hostOk && reversibleLoaderReady && !fs::exists(safemode)},
+        {"blocker", !melonOk ? "MELONLOADER_DLL_MISSING" :
+                    !proxyPresent ? "NATIVE_PROXY_DLL_MISSING" :
+                    !stateVerified ? "REVERSIBLE_LOADER_STATE_UNVERIFIED" :
+                    !hostOk ? "WMR_HOST_NOT_INSTALLED" :
+                    fs::exists(safemode) ? "WMR_SAFE_MODE" : "NONE"},
         {"note", "Native preflight inspects local files. Steam subscriptions are not verified."}
     };
     if (workshop && fs::is_directory(*workshop)) {
