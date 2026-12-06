@@ -72,7 +72,7 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertNotIn("GameAssembly.dll", src)
         self.assertNotIn(".save", src)
 
-    def test_fluid_winui_interface_has_all_nine_pages(self):
+    def test_fluid_winui_interface_has_ten_pages(self):
         src = read("Wmr.Studio/main.cpp")
         for marker in ("Windows App SDK", "WinUI 3", "Vue générale", "Mes mods",
                        "Workshop", "Developer Center", "Trainer", "Ultimate Builder",
@@ -82,6 +82,8 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertIn("wmr::ApplyApproval", src)
         self.assertIn("wmr::InspectAtlasSummary", src)
         self.assertIn("wmr::SafeMode", src)
+        self.assertIn('L"Connexion au jeu"', src)
+        self.assertIn("static constexpr int tabs=10;", src)
         self.assertIn("SaveSettings()", src)
         self.assertNotIn("subprocess", src)
         self.assertNotIn("CreateProcessW(", src)
@@ -191,7 +193,7 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         tests = read("Wmr.Core/tests/CoreTests.cpp")
         self.assertIn("Wmr.Core/src/Profiles.cpp", cmake)
         self.assertIn("TestProfilesAndCrashDiagnostics()", tests)
-        self.assertIn("7 regression suites PASS", tests)
+        self.assertIn("8 regression suites PASS", tests)
         self.assertNotIn("GameAssembly.dll", read("Wmr.Core/src/Profiles.cpp"))
         self.assertNotIn("InstantiateRack(", read("Wmr.Core/src/Profiles.cpp"))
 
