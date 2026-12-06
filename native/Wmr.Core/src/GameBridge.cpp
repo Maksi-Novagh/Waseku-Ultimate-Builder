@@ -195,7 +195,7 @@ Json RequestGameApprovedRefresh(const fs::path& source, bool explicitConsent) {
         {"request_id", requestId},
         {"action", "refresh_approved_mods"}
     };
-    detail::AtomicWrite(commandFile, command.dump() + "\n");
+    detail::AtomicWriteNew(commandFile, command.dump() + "\n");
     return {
         {"category", "WMR_GAME_BRIDGE_REQUEST"},
         {"request_id", requestId},
