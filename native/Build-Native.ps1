@@ -34,12 +34,13 @@ if ($Mode -eq 'Studio') {
         if ($LASTEXITCODE -ne 0) { Fail 'WINAPP_RESTORE_FAILED' }
     } finally { Pop-Location }
 }
+$withGui = if ($Mode -eq 'Studio') { 'ON' } else { 'OFF' }
 $cmakeFlags = @(
     '-S', $root, '-B', $out,
     '-G', 'Visual Studio 18 2026',
     '-A', $Arch,
     '-DWMR_BUILD_TESTS=ON',
-    "-DWMR_BUILD_GUI=$($(if ($Mode -eq 'Studio') {'ON'} else {'OFF'}))"
+    "-DWMR_BUILD_GUI=$withGui"
 )
 Write-Host "[WMR NATIVE] Configuring C++20 core and $Mode on $Arch"
 & cmake @cmakeFlags
