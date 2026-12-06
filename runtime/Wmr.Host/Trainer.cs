@@ -16,7 +16,7 @@ namespace Wmr.Host
 
         private void TrainerSetSpeed(float speed)
         {
-            if (!_trainerSoloConfirmed || speed < 0.25f || speed > 2f)
+            if (_wmrSafeMode || !_trainerSoloConfirmed || speed < 0.25f || speed > 2f)
                 return;
             try
             {
