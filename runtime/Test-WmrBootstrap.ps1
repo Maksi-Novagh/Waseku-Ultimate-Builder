@@ -26,11 +26,13 @@ function OneFile([string]$base, [string]$relative) {
 }
 
 try {
+    $phase = 'RESOLVE_GAME'
     $game = (Resolve-Path -LiteralPath $GameDir -ErrorAction Stop).ProviderPath
     if (-not (ExistsDir $game) -or (IsReparse $game) -or
         -not (OneFile $game 'Data Center.exe')) {
         throw 'INVALID_DATA_CENTER_GAME_DIRECTORY'
     }
+    $phase = 'READ_LOADER_STATE'
     $backup = Join-Path $game '.waseku-live-loader-backup'
     $stateFile = Join-Path $backup 'state.json'
     $statePresent = ExistsLeaf $stateFile
@@ -56,28 +58,33 @@ try {
         }
     }
 
+    $phase = 'INSPECT_GAME_FILES'
     $melon = OneFile $game 'MelonLoader/net6/MelonLoader.dll'
     $interop = OneFile $game 'MelonLoader/net6/Il2CppInterop.Runtime.dll'
     $corlib = OneFile $game 'MelonLoader/Il2CppAssemblies/Il2Cppmscorlib.dll'
     $unity = OneFile $game 'MelonLoader/Il2CppAssemblies/UnityEngine.CoreModule.dll'
     $imgui = OneFile $game 'MelonLoader/Il2CppAssemblies/UnityEngine.IMGUIModule.dll'
     $proxy = OneFile $game 'version.dll'
-    $host = OneFile $game 'Mods/Wmr.Host/Wmr.Host.dll'
+    # $Host is a built-in read-only PowerShell variable (case-insensitive).
+    # Never use $host as a local filename-check variable.
+    $wmrHostDllPresent = OneFile $game 'Mods/Wmr.Host/Wmr.Host.dll'
     $hostJournal = OneFile $game 'UserData/Wmr/host-install.json'
     $gameRunning = @(Get-Process -Name 'Data Center' -ErrorAction SilentlyContinue).Count -gt 0
 
+    $phase = 'INSPECT_BUILD_WORKSPACE'
     $workspacePresent = ExistsDir $Workspace
     $stageMelon = ($workspacePresent -and (OneFile $Workspace 'stage/MelonLoader/net6/MelonLoader.dll'))
     $candidateNative = ($workspacePresent -and (OneFile $Workspace 'native-candidate/version.dll'))
     $candidateManifest = ($workspacePresent -and (OneFile $Workspace 'native-candidate/waseku-native-manifest.json'))
     $candidateCpp2il = ($workspacePresent -and (OneFile $Workspace 'stage/MelonLoader/Dependencies/Il2CppAssemblyGenerator/Cpp2IL/Cpp2IL.exe'))
 
+    $phase = 'CLASSIFY_STATE'
     $loaderReady = $melon -and $interop -and $corlib -and $unity -and
         $imgui -and $proxy -and $stateValid -and $statePhase -eq 'installed'
     $workspaceLayout = $stageMelon -and $candidateNative -and
         $candidateManifest -and $candidateCpp2il
     $backupConflict = (ExistsDir $backup) -or $statePresent
-    $canReviewPrepare = ((-not $backupConflict) -and (-not $host) -and (-not $hostJournal) -and (-not $gameRunning) -and (-not $melon) -and (-not $proxy) -and $workspaceLayout)
+    $canReviewPrepare = ((-not $backupConflict) -and (-not $wmrHostDllPresent) -and (-not $hostJournal) -and (-not $gameRunning) -and (-not $melon) -and (-not $proxy) -and $workspaceLayout)
     $category = if ($loaderReady) {
         'REVERSIBLE_LOADER_PRESENT'
     } elseif ($backupConflict -and -not $loaderReady) {
@@ -98,6 +105,7 @@ try {
     } else {
         'Review workspace build provenance and original loader state before any installation'
     }
+    $phase = 'BUILD_RESULT'
     $result = [ordered]@{
         schema='wmr.bootstrap.preflight.v1'
         category=$category
@@ -114,7 +122,7 @@ try {
         loader_state_phase=$statePhase
         loader_state_valid=$stateValid
         reversible_loader_ready=$loaderReady
-        wmr_host_present=$host
+        wmr_host_present=$wmrHostDllPresent
         wmr_host_install_journal_present=$hostJournal
         workspace_present=$workspacePresent
         workspace_staged_melonloader_dll_present=$stageMelon
@@ -127,6 +135,7 @@ try {
         game_files_changed=$false
         next_action=$nextAction
     }
+    $phase = 'SERIALIZE_RESULT'
     $result | ConvertTo-Json -Depth 6
 } catch {
     $errorName = if ($_.Exception.Message -eq 'INVALID_DATA_CENTER_GAME_DIRECTORY') {
@@ -134,7 +143,19 @@ try {
     } else {
         'BOOTSTRAP_PREFLIGHT_READ_ERROR'
     }
-    @{schema='wmr.bootstrap.preflight.v1'; category='ERROR'; reason=$errorName;
-      game_files_changed=$false} | ConvertTo-Json -Compress
+    # Do not echo arbitrary exception messages: they may contain private paths.
+    # Record the stable phase, .NET exception type, and source line instead.
+    $exceptionType = $_.Exception.GetType().Name
+    $errorLine = [int]$_.InvocationInfo.ScriptLineNumber
+    @{
+        schema='wmr.bootstrap.preflight.v1'
+        category='ERROR'
+        reason=$errorName
+        error_phase=$phase
+        exception_type=$exceptionType
+        script_line=$errorLine
+        game_files_changed=$false
+        data_center_saves_read_or_written=$false
+    } | ConvertTo-Json -Compress
     exit 2
 }
