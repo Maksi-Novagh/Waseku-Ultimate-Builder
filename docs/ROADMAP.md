@@ -62,6 +62,23 @@
 - [ ] Client catalog and complete SR index (permission/sourcing check before publishing)
 - [ ] Versioned screenshots and citation conventions
 
+## Phase 6 — WMR Studio C++20 / WinUI 3 (6 décembre 2026)
+
+- [x] Architecture de migration native : [WMR Studio et matrice de parité Python](WMR_NATIVE_STUDIO.md)
+- [x] Code C++20 initial pour scan Workshop/DevMods, manifests stricts, validation JSON, hashes SHA-256, approbation explicite, Safe Mode et synchronisation des mods de développement
+- [x] CLI `wmr-native.exe` et sept suites de tests C++ hors ligne avec CMake/CTest (code créé, non encore exécuté sur Windows)
+- [x] WinUI 3 C++/WinRT : interface sombre à **9 pages** (Dashboard, Mods, Workshop, Profils & Coop, Developer, Trainer, Builder, Paramètres, À propos)
+- [x] Source de comparateur de profils WMR hors ligne avec chemins privés masqués et diagnostic prudent des erreurs WMR dans les logs
+- [x] Lecteur natif **en lecture seule** du résumé d'atlas réel 1049 RackMounts, sans valider ni UID ni occupation ni placement
+- [x] Préparer le build Visual Studio 2026, WinApp CLI, Windows App SDK 2.7 et CTest ; aucune exécution/installation dans le jeu
+- [ ] **URGENT : compiler d'abord le cœur puis WinUI sur Windows, corriger les erreurs et vérifier les sept tests CTest** ; comparer les résultats aux outils Python
+- [ ] Migrer l'inspection PE MelonMod/MelonPlugin et le staging hérité avec journaux de restauration vérifiés
+- [ ] Migrer le protocole AtlasProbe, la lecture NRBF, les planificateurs SAN/réseau/racks et les scripts de compatibilité metadata108, en vérifiant la parité de données et de sécurité
+- [ ] Connecter la vraie API ISteamUGC ; ne jamais déduire un abonnement de la présence d'un dossier
+- [ ] Implémenter l'éditeur visuel, le profiler détaillé par mod, l'explorateur Unity live, un publisher Workshop et les visualisations avancées de topologie
+- [ ] Faire valider chaque action de Trainer avec vraie détection hors ligne et contrôles d'autorité multijoueur
+- [ ] Déployer et tester le WMR Host uniquement après build, sauvegarde et restauration réversibles ; ne pas toucher à la Designer Room
+
 ## Phase 5 — WMR, a Data Center-only Workshop mod runtime
 
 **Pending design approval:** [RFC WMR-001 — target WMR product and runtime behavior](RFC_WMR_001_PRODUCT_RUNTIME_SPEC.md) (French). It proposes an optional early-launch preflight, a unified in-game manager, legacy Melon adapters, managed/data-only WMR SDK, Workshop sync, profiling and recovery. No new runtime behavior is claimed until Windows and game validation.
@@ -81,7 +98,7 @@
 - [x] Add Hub My Mods / Trainer / Developer prototype, manual hot reload of approved JSON and collectible managed C# DLL contexts with optional OnUnload
 - [x] Add local WMR DevMods sync (no Workshop upload) and explicit hash-bound reapproval workflow
 - [x] Add trainer v0.1: FPS and local reversible Time.timeScale for manually confirmed solo/offline sessions only (**not verified multiplayer-safe**)
-- [ ] Verify WMR SDK/host/IMGUI/legacy inspector compilation and Python regression tests on the user's Windows machine
+- [x] WMR SDK, Host, LegacyInspector et HelloMod compilés sous Windows, **325 tests Python passés** (journal fourni par utilisateur le 6 décembre ; code WMR natif C++ distinct non vérifié)
 - [ ] Verify Data Center WMR loader, trainer and hot reload in a backed-up single-player test; game API multiplayer detection pending
 - [ ] Provide mix of Workshop plus DevMods profiles, developer auto-reapproval policies and Steamworks subscription verification
 - [ ] Add further trainer game actions only when native APIs and co-op authority are verified ([source and instructions](WMR_TRAINER_HOT_RELOAD.md))
