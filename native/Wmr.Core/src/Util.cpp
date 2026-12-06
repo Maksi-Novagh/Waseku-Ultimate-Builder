@@ -125,6 +125,40 @@ namespace wmr::detail {
         return stream.str();
     }
 
+    void AtomicWriteNew(const fs::path& target, const std::string& bytes) {
+        if (IsUnsafePath(target) || IsUnsafePath(target.parent_path()) ||
+            fs::exists(target))
+            throw Error("OUTPUT_ALREADY_EXISTS_OR_UNSAFE");
+        fs::create_directories(target.parent_path());
+        const auto temporary = target.parent_path() /
+            ("." + Utf8(target.filename()) + "." + UniqueTag() + ".tmp");
+        try {
+            {
+                std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+                if (!out) throw Error("TEMP_OUTPUT_UNWRITABLE");
+                out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+                out.flush();
+                if (!out) throw Error("TEMP_OUTPUT_WRITE_FAILED");
+            }
+#ifdef _WIN32
+            // Without MOVEFILE_REPLACE_EXISTING, a second Studio process
+            // cannot overwrite another in-flight command.
+            if (!MoveFileExW(temporary.c_str(), target.c_str(),
+                             MOVEFILE_WRITE_THROUGH))
+                throw Error("ATOMIC_CREATE_NEW_FAILED");
+#else
+            // POSIX rename can overwrite; hard-link creation is atomic and
+            // fails when the destination already exists.
+            fs::create_hard_link(temporary, target);
+            fs::remove(temporary);
+#endif
+        } catch (...) {
+            std::error_code ec;
+            fs::remove(temporary, ec);
+            throw;
+        }
+    }
+
     void AtomicWrite(const fs::path& target, const std::string& bytes) {
         if (IsUnsafePath(target) || IsUnsafePath(target.parent_path()))
             throw Error("UNSAFE_OUTPUT_TARGET");
