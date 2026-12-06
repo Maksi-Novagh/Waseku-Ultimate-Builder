@@ -282,6 +282,21 @@ class WmrHostHotReloadTests(unittest.TestCase):
         self.assertIn('"Wmr", "DevMods"', host)
         self.assertIn("UNSAFE_LOCAL_DEV_PACKAGE_ROOT", host)
 
+    def test_runtime_installer_defaults_to_preview_and_restores_only_owned_files(self):
+        install = (ROOT / "runtime/Install-Wmr.ps1").read_text(encoding="utf-8")
+        self.assertIn("[string]$Mode = 'Preview'", install)
+        self.assertIn("[switch]$AcceptRisk", install)
+        self.assertIn("EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL", install)
+        self.assertIn(".waseku-live-loader-backup/state.json", install)
+        self.assertIn("host-install.json", install)
+        self.assertIn("WMR_HOST_FILE_CHANGED_REFUSE_DELETION", install)
+        self.assertIn("Get-FileHash", install)
+        self.assertIn("Wmr.SDK.dll", install)
+        self.assertIn("manifest.json", install)
+        self.assertIn("Data Center.exe", install)
+        self.assertNotIn("GameAssembly.dll", install)
+        self.assertNotIn("global-metadata.dat", install)
+
     def test_safemode_disables_both_wmr_loading_and_trainer(self):
         host = (ROOT / "runtime/Wmr.Host/Loader.cs").read_text(encoding="utf-8")
         reload = (ROOT / "runtime/Wmr.Host/ManagedHotReload.cs").read_text()
