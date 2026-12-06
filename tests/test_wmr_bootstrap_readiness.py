@@ -1,0 +1,93 @@
+"""Read-only WMR bootstrap preflight and loader restoration guardrails.
+
+Synthetic/source tests; actual Windows loader provenance must be checked
+with live_loader_smoke.py preflight, not assumed from file existence.
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(rel: str) -> str:
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
+class BootstrapReadinessGuards(unittest.TestCase):
+    def test_powershell_diagnostic_read_only_and_reports_both_states(self):
+        src = read("runtime/Test-WmrBootstrap.ps1")
+        for marker in (
+            "wmr.bootstrap.preflight.v1",
+            "game_loader_dll_present",
+            "game_loader_proxy_present",
+            "loader_state_phase",
+            "loader_state_valid",
+            "reversible_loader_ready",
+            "workspace_staged_melonloader_dll_present",
+            "workspace_native_proxy_present",
+            "candidate_files_present_unverified",
+            "may_review_reversible_prepare",
+            "wmr_host_install_journal_present",
+            "INCOMPLETE_OR_CONFLICTING_LOADER_SESSION_REVIEW_MANUALLY",
+            "game_files_changed=$false",
+            "data_center_saves_read_or_written=$false",
+        ):
+            self.assertIn(marker, src)
+        for forbidden in (
+            "Remove-Item", "Copy-Item", "Move-Item",
+            "New-Item", "Set-Content", "Start-Process", "Invoke-Expression",
+        ):
+            self.assertNotIn(forbidden, src)
+
+    def test_host_installer_preview_read_only_without_loader(self):
+        src = read("runtime/Install-Wmr.ps1")
+        preview_at = src.index("if ($Mode -eq 'Preview') {")
+        required_loader_at = src.index("foreach($file in @($exe, $melon, $loaderState)) {")
+        self.assertLess(preview_at, required_loader_at)
+        self.assertIn("BLOCKED: no MelonLoader.dll", src)
+        self.assertIn("runtime/Test-WmrBootstrap.ps1", src)
+        self.assertIn("EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL", src)
+
+    def test_host_build_explains_missing_reversible_loader(self):
+        src = read("runtime/Build-Wmr.ps1")
+        self.assertIn("MELONLOADER_NOT_DEPLOYED_IN_DATA_CENTER", src)
+        self.assertIn("runtime\\Test-WmrBootstrap.ps1", src)
+        self.assertIn('if (-not (Test-Path -LiteralPath $loaderDll -PathType Leaf))', src)
+
+    def test_original_smoke_has_strict_read_only_provenance_preflight(self):
+        src = read("compat/melonloader/live_loader_smoke.py")
+        self.assertIn('choices=("preflight", "prepare", "report", "restore", "debug")', src)
+        self.assertIn('if args.mode == "preflight":', src)
+        self.assertIn("verify_candidate(workspace)", src)
+        self.assertIn("PINNED_LOADER_CANDIDATE_VERIFIED_READ_ONLY", src)
+        self.assertIn("WMR_HOST_PRESENT_USE_HOST_RESTORE_FIRST", src)
+        self.assertIn("def restore_payload(game: Path) -> None:\n    refuse_live_wmr_host(game)", src)
+        self.assertIn("def prepare_payload(game: Path, stage: Path, native: Path) -> None:", src)
+        self.assertIn('BACKUP_ALREADY_PRESENT_REVIEW_BEFORE_RETRY', src)
+
+    def test_native_cli_reports_presence_but_no_artifact_provenance(self):
+        src = read("native/Wmr.Core/src/Operations.cpp")
+        for marker in (
+            '"melonloader_native_proxy_present"',
+            '"reversible_loader_backup_present"',
+            '"reversible_loader_state_phase"',
+            '"reversible_loader_ready"',
+            '"MELONLOADER_DLL_MISSING"',
+            '"NATIVE_PROXY_DLL_MISSING"',
+            '"REVERSIBLE_LOADER_STATE_UNVERIFIED"',
+        ):
+            self.assertIn(marker, src)
+        tests = read("native/Wmr.Core/tests/CoreTests.cpp")
+        self.assertIn('initial["blocker"] == "NATIVE_PROXY_DLL_MISSING"', tests)
+        self.assertIn('loader["reversible_loader_ready"] == true', tests)
+
+    def test_integration_docs_start_with_bootstrap_recovery_preflight(self):
+        docs = read("docs/WMR_DATA_CENTER_INTEGRATION.md")
+        self.assertIn("Test-WmrBootstrap.ps1", docs)
+        self.assertIn("live_loader_smoke.py preflight", docs)
+        self.assertIn("NE PAS", docs)
+        self.assertIn("Install-Wmr.ps1 -Mode Restore", docs)
+
+
+if __name__ == "__main__":
+    unittest.main()
