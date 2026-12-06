@@ -1,6 +1,10 @@
 // WMR Studio — C++20 / C++/WinRT / WinUI 3 (unpackaged).
 // The UI calls native Wmr.Core functions; it never runs Python scripts.
 #include <windows.h>
+// winmm's GetCurrentTime macro conflicts with WinRT animation interfaces.
+#ifdef GetCurrentTime
+#undef GetCurrentTime
+#endif
 #include <appmodel.h>
 #include <shellapi.h>
 #include <wmr/Core.h>
@@ -24,6 +28,9 @@
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Xaml.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
+// Required for the C++/WinRT definitions of ButtonBase::Click and
+// ToggleButton::IsChecked/Checked/Unchecked (otherwise MSVC C3779).
+#include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Microsoft.UI.Xaml.Markup.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
 
@@ -81,8 +88,10 @@ void StartSteam() {
         L"steam://rungameid/4170200",nullptr,nullptr,SW_SHOW))<=32)
         MessageBoxW(nullptr,L"Steam indisponible.",L"WMR Studio",MB_OK|MB_ICONWARNING);
 }
-std::wstring SafeError(std::exception const& error) {
-    return std::wstring(L"Erreur WMR : ")+to_hstring(error.what()).c_str();
+hstring SafeError(std::exception const& error) {
+    std::wstring message = L"Erreur WMR : ";
+    message += to_hstring(error.what()).c_str();
+    return hstring{message};
 }
 }
 
