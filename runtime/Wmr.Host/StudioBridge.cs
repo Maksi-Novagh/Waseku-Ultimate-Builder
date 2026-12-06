@@ -24,7 +24,7 @@ namespace Wmr.Host
 
         private string _bridgeDirectory;
         private long _bridgeNextTick;
-        private bool _bridgeFailed;
+        private int _bridgeErrors;
         private bool _bridgeInitialized;
         private string _bridgeLastRequestId = "";
         private string _bridgeLastRequestResult = "NONE";
@@ -177,8 +177,9 @@ namespace Wmr.Host
             var now = Environment.TickCount64;
             if (now < _bridgeNextTick) return;
             _bridgeNextTick = now + BridgeIntervalMs;
-            if (_bridgeFailed) return;
-
+            // Retry bounded I/O every second. Studio can have status.json
+            // open during our atomic replacement; a transient sharing error
+            // must NOT permanently disconnect the Host.
             try
             {
                 BridgeEnsureInitialized();
@@ -194,12 +195,15 @@ namespace Wmr.Host
                         ex.GetType().Name);
                 }
                 BridgeWriteStatus("RUNNING");
+                _bridgeErrors = 0;
             }
             catch (Exception ex)
             {
-                _bridgeFailed = true;
-                MelonLogger.Warning("[WMR] Studio bridge disabled: " +
-                    ex.GetType().Name);
+                if (_bridgeErrors < 20) _bridgeErrors++;
+                if (_bridgeErrors == 1 || _bridgeErrors == 5 ||
+                    _bridgeErrors == 20)
+                    MelonLogger.Warning("[WMR] Studio bridge I/O retry " +
+                        _bridgeErrors + ": " + ex.GetType().Name);
             }
         }
 
