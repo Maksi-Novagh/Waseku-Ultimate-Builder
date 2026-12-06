@@ -39,6 +39,25 @@ def fixture(base: Path, existing: bool = True):
 
 
 class LiveSmokeTests(unittest.TestCase):
+    def test_preflight_names_and_rejects_alternate_proxy_dlls(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d), existing=False)
+            (game / "Data Center.exe").write_bytes(b"synthetic executable")
+            with patch.object(smoke.smoke, "select_game_inputs",
+                              return_value=(game / "Data Center.exe",
+                                            game / "Data Center.exe",
+                                            "Data Center.exe")):
+                for name in ("winhttp.dll", "winmm.dll"):
+                    with self.subTest(proxy=name):
+                        (game / name).write_bytes(b"existing third party DLL; not executable")
+                        self.assertEqual(smoke.conflicting_proxy_names(game), (name,))
+                        with self.assertRaisesRegex(
+                            smoke.SmokeError, "OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW"
+                        ):
+                            smoke.verify_game(game)
+                        (game / name).unlink()
+                self.assertEqual(smoke.conflicting_proxy_names(game), ())
+
     def test_roundtrip_existing_game_loader(self):
         with tempfile.TemporaryDirectory() as d:
             game, stage, native = fixture(Path(d))
