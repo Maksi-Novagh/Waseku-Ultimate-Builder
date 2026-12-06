@@ -129,7 +129,17 @@ namespace Wmr.Host
             // it is rejected without loading code. This bridge does not accept
             // trainer/gameplay commands or arbitrary file paths.
             var raw = File.ReadAllText(commandFile, Encoding.UTF8);
-            var parsed = JsonSerializer.Deserialize<BridgeCommand>(raw);
+            BridgeCommand parsed;
+            try
+            {
+                parsed = JsonSerializer.Deserialize<BridgeCommand>(raw);
+            }
+            catch (JsonException)
+            {
+                _bridgeLastRequestResult = "INVALID_JSON";
+                File.Delete(commandFile);
+                return;
+            }
             if (parsed == null ||
                 parsed.Schema != BridgeCommandSchema ||
                 parsed.AppId != AppId ||
