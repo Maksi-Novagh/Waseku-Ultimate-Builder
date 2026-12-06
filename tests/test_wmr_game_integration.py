@@ -99,6 +99,7 @@ class WmrGameBridgeContracts(unittest.TestCase):
         self.assertIn("void GameConnection()", ui)
         self.assertIn("wmr::ReadGameBridgeStatus", ui)
         self.assertIn("wmr::RequestGameApprovedRefresh", ui)
+        self.assertIn("reloadButton.IsEnabled(connected && !safeMode)", ui)
         self.assertIn("MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2", ui)
         self.assertIn("Mods C#", ui)
         self.assertIn("Packs JSON", ui)
