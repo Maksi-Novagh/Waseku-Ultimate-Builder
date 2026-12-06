@@ -66,12 +66,14 @@
 
 - [x] Architecture de migration native : [WMR Studio et matrice de parité Python](WMR_NATIVE_STUDIO.md)
 - [x] Code C++20 initial pour scan Workshop/DevMods, manifests stricts, validation JSON, hashes SHA-256, approbation explicite, Safe Mode et synchronisation des mods de développement
-- [x] CLI `wmr-native.exe` et sept suites de tests C++ hors ligne avec CMake/CTest (code créé, non encore exécuté sur Windows)
+- [x] CLI `wmr-native.exe` et sept suites C++ hors ligne : **CMake/MSVC 2026 compilés, CTest 1/1 PASS sur Windows** (6 décembre)
 - [x] WinUI 3 C++/WinRT : interface sombre à **9 pages** (Dashboard, Mods, Workshop, Profils & Coop, Developer, Trainer, Builder, Paramètres, À propos)
 - [x] Source de comparateur de profils WMR hors ligne avec chemins privés masqués et diagnostic prudent des erreurs WMR dans les logs
 - [x] Lecteur natif **en lecture seule** du résumé d'atlas réel 1049 RackMounts, sans valider ni UID ni occupation ni placement
 - [x] Préparer le build Visual Studio 2026, WinApp CLI, Windows App SDK 2.7 et CTest ; aucune exécution/installation dans le jeu
-- [ ] **URGENT : compiler d'abord le cœur puis WinUI sur Windows, corriger les erreurs et vérifier les sept tests CTest** ; comparer les résultats aux outils Python
+- [x] **Build Windows confirmé** : 342 tests Python, CMake cœur + `wmr-native.exe` + WinUI 3 `WMR-Studio.exe` PASS, CTest 1/1 PASS ; SDK Windows App Runtime 2.7 et création/activation de fenêtre vérifiés (6 décembre)
+- [x] Amélioration du code : instance unique par exécutable et restauration de fenêtre sur relancement (**non encore validée sous Windows**)
+- [ ] Vérifier l'apparence réelle, les neuf pages WinUI, le scan Workshop et l'atlas read-only ; comparer les résultats aux outils Python
 - [ ] Migrer l'inspection PE MelonMod/MelonPlugin et le staging hérité avec journaux de restauration vérifiés
 - [ ] Migrer le protocole AtlasProbe, la lecture NRBF, les planificateurs SAN/réseau/racks et les scripts de compatibilité metadata108, en vérifiant la parité de données et de sécurité
 - [ ] Connecter la vraie API ISteamUGC ; ne jamais déduire un abonnement de la présence d'un dossier
