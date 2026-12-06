@@ -104,6 +104,38 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertRegex(src, r"struct\s+StudioApp\s*:\s*x::ApplicationT<StudioApp,")
         self.assertNotRegex(src, r"struct\s+StudioApp\s+final\b")
 
+    def test_winui_startup_tracing_tracks_each_window_stage(self):
+        src = read("Wmr.Studio/main.cpp")
+        for marker in (
+            "void StartupTrace(std::wstring const& stage) noexcept",
+            'L"startup.log"',
+            'L"wWinMain.enter"',
+            'L"wWinMain.COM-initialized"',
+            'L"wWinMain.Application.Start.enter"',
+            'L"StudioApp.OnLaunched.enter"',
+            'L"StudioApp.window-created"',
+            'L"StudioApp.shell-built"',
+            'L"StudioApp.dashboard-rendered"',
+            'L"StudioApp.window-activated"',
+            'L"StudioApp.OnLaunched.WinRT-failure."',
+        ):
+            self.assertIn(marker, src)
+        self.assertIn("OutputDebugStringW", src)
+        self.assertIn("GetCurrentProcessId()", src)
+        self.assertIn("MddBootstrapInitialize2(", src)
+
+    def test_winui_diagnostic_script_checks_gui_process_before_declaring_crash(self):
+        ps = read("Diagnose-Studio.ps1")
+        self.assertIn("Get-Process -Name 'WMR-Studio'", ps)
+        self.assertIn("Start-Process -FilePath $exe", ps)
+        self.assertIn("$process.MainWindowHandle", ps)
+        self.assertIn("$process.HasExited", ps)
+        self.assertIn("$process.ExitCode", ps)
+        self.assertIn("Get-WinEvent", ps)
+        self.assertIn("WMR\\Studio\\startup.log", ps)
+        self.assertNotIn("Stop-Process", ps)
+        self.assertNotIn("Install-Wmr.ps1 -Mode Install", ps)
+
     def test_native_builder_refuses_game_mutations(self):
         src = read("Wmr.Core/src/Operations.cpp")
         self.assertIn("designer_room_protected", src)
