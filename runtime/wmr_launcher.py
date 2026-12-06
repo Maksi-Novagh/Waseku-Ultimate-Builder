@@ -166,7 +166,7 @@ def show_gui(game: Path, workshop: Path) -> None:
             var.set(selected)
 
     for label, variable in (("Data Center installation", game_var),
-                             ("Steam Workshop content / 4170200", workshop_var)):
+                             ("Workshop 4170200 OR Data Center/UserData/Wmr/DevMods", workshop_var)):
         ttk.Label(form, text=label).pack(anchor="w", pady=(12, 0))
         group = ttk.Frame(form)
         group.pack(fill="x")
@@ -249,12 +249,14 @@ def show_gui(game: Path, workshop: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="WMR Data Center launcher")
-    parser.add_argument("command", nargs="?", choices=("gui", "preflight", "safe-on", "safe-off"),
+    parser.add_argument("command", nargs="?", choices=("gui", "preflight", "approve", "safe-on", "safe-off"),
                         default="gui")
     parser.add_argument("--game-dir", type=Path,
                         default=Path(r"D:\SteamLibrary\steamapps\common\Data Center"))
     parser.add_argument("--workshop-root", type=Path,
                         default=Path(r"D:\SteamLibrary\steamapps\workshop\content\4170200"))
+    parser.add_argument("--items", nargs="*", default=[])
+    parser.add_argument("--accept-code-risk", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.command == "gui":
@@ -262,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "preflight":
             result = preflight(args.game_dir, args.workshop_root)
+        elif args.command == "approve":
+            result = apply_approval(args.game_dir, args.workshop_root,
+                                    args.items, args.accept_code_risk)
         else:
             result = set_safe_mode(args.game_dir, args.command == "safe-on")
         print(json.dumps(result, indent=2, ensure_ascii=False))
