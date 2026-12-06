@@ -17,8 +17,12 @@ FetchContent_Declare(nlohmann_json
 FetchContent_MakeAvailable(nlohmann_json)
 
 add_library(wmr_core STATIC
-    Wmr.Core/src/Core.cpp
-    Wmr.Core/include/wmr/Core.h)
+    Wmr.Core/src/Util.cpp
+    Wmr.Core/src/Packages.cpp
+    Wmr.Core/src/Operations.cpp
+    Wmr.Core/src/DevSync.cpp
+    Wmr.Core/include/wmr/Core.h
+    Wmr.Core/src/Internal.h)
 target_include_directories(wmr_core PUBLIC Wmr.Core/include)
 target_link_libraries(wmr_core PUBLIC nlohmann_json::nlohmann_json)
 if(WIN32)
