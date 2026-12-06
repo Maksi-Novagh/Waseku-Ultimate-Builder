@@ -157,6 +157,19 @@ namespace {
 
     void TestSafeMode() {
         Fixture f;
+        const auto initial = wmr::Preflight(f.game);
+        Require(initial["reversible_loader_ready"] == false,
+                "missing native proxy/state incorrectly marked ready");
+        Require(initial["blocker"] == "NATIVE_PROXY_DLL_MISSING",
+                "missing native proxy not reported");
+        Write(f.game / "version.dll", "fixture only");
+        Write(f.game / ".waseku-live-loader-backup/state.json",
+              Json({{"schema", 1}, {"phase", "installed"}}).dump());
+        const auto loader = wmr::Preflight(f.game);
+        Require(loader["reversible_loader_ready"] == true,
+                "reversible fixture state was not recognized");
+        Require(loader["blocker"] == "WMR_HOST_NOT_INSTALLED",
+                "Host absence should remain independent of loader presence");
         ShouldFail([&] { wmr::SafeMode(f.game, true, false); },
                    "safe mode enabled without consent");
         auto result = wmr::SafeMode(f.game, true, true);
