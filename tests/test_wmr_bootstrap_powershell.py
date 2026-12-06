@@ -111,7 +111,12 @@ class WindowsBootstrapPreflightTests(unittest.TestCase):
             payload["category"], "LOADER_ABSENT_COMPILED_CANDIDATE_PRESENT"
         )
         self.assertTrue(payload["candidate_files_present_unverified"])
-        self.assertTrue(payload["may_review_reversible_prepare"])
+        # The real Data Center process may already be running during tests.
+        # The smoke preflight intentionally blocks prepare in that case.
+        self.assertEqual(
+            payload["may_review_reversible_prepare"],
+            not payload["game_running"],
+        )
         self.assertFalse(payload["reversible_loader_ready"])
 
     def test_existing_loader_backup_blocks_prepare_even_when_candidate_exists(self):
