@@ -13,6 +13,12 @@ function Fail([string]$reason) {
 
 try { $root = (Resolve-Path -LiteralPath $GameDir -ErrorAction Stop).ProviderPath }
 catch { Fail "GAME_DIR_NOT_FOUND" }
+$loaderDll = Join-Path $root 'MelonLoader/net6/MelonLoader.dll'
+if (-not (Test-Path -LiteralPath $loaderDll -PathType Leaf)) {
+    Write-Warning "[WMR BUILD] The game loader is missing. This is expected after a reversible MelonLoader smoke restore, but it can also mean a partial installation."
+    Write-Host "[WMR BUILD] Read-only diagnosis: pwsh -NoProfile -File .\runtime\Test-WmrBootstrap.ps1 -GameDir <game>"
+    Fail "MELONLOADER_NOT_DEPLOYED_IN_DATA_CENTER"
+}
 foreach ($path in @(
     (Join-Path $root 'Data Center.exe'),
     (Join-Path $root 'MelonLoader/net6/MelonLoader.dll'),
