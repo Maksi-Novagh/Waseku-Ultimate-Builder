@@ -62,6 +62,28 @@ class BootstrapReadinessGuards(unittest.TestCase):
         self.assertIn("runtime/Test-WmrBootstrap.ps1", src)
         self.assertIn("EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL", src)
 
+    def test_conflicting_proxy_guard_is_consistent_across_tools(self):
+        diagnostic = read("runtime/Test-WmrBootstrap.ps1")
+        smoke = read("compat/melonloader/live_loader_smoke.py")
+        installer = read("runtime/Install-Wmr.ps1")
+        native = read("native/Wmr.Core/src/Operations.cpp")
+        for name in ("winhttp.dll", "winmm.dll"):
+            for src in (diagnostic, smoke, installer, native):
+                self.assertIn(name, src)
+        self.assertIn("ALTERNATE_PROXY_PRESENT_REQUIRES_REVIEW", diagnostic)
+        self.assertIn("alternate_proxy_conflict=$alternateProxyConflict", diagnostic)
+        self.assertIn("conflicting_proxy_files=$alternateProxies", diagnostic)
+        self.assertIn("Get-FileHash -LiteralPath $path -Algorithm SHA256", diagnostic)
+        self.assertIn("Get-AuthenticodeSignature -LiteralPath $path", diagnostic)
+        self.assertIn("(-not $alternateProxyConflict)", diagnostic)
+        self.assertIn("OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW", installer)
+        self.assertIn('if ($Mode -eq \'Install\') {', installer)
+        self.assertIn("OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW", smoke)
+        self.assertIn('"conflicting_proxy_names"', smoke)
+        self.assertIn('{"alternate_proxy_conflict", alternateProxyConflict}', native)
+        self.assertIn('{"conflicting_proxy_names", alternateProxyNames}', native)
+        self.assertIn("!alternateProxyConflict;", native)
+
     def test_hash_protected_host_restore_allowed_after_loader_removed(self):
         src = read("runtime/Install-Wmr.ps1")
         self.assertIn("$required = if ($Mode -eq 'Restore') { @($exe) }", src)
