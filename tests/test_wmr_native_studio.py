@@ -96,6 +96,32 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertNotIn("Install-Wmr.ps1 -Mode Install", script)
         self.assertNotIn("GameAssembly.dll", script)
 
+    def test_native_profiles_are_private_and_not_coop_proof(self):
+        profiles = read("Wmr.Core/src/Profiles.cpp")
+        cli = read("Wmr.Cli/main.cpp")
+        ui = read("Wmr.Studio/main.cpp")
+        self.assertIn('"REDACTED_PORTABLE_PROFILE"', profiles)
+        self.assertIn('"profile_paths_redacted", true', profiles)
+        self.assertIn('"automatic_online_compatibility_proven", false', profiles)
+        self.assertIn('"actual_melon_mods_compared", false', profiles)
+        self.assertIn('"cannot_attribute_native_crash_from_log_alone", true', profiles)
+        self.assertIn('if (command == "profile-export")', cli)
+        self.assertIn('if (command == "profile-compare")', cli)
+        self.assertIn('if (command == "crash-check")', cli)
+        self.assertIn('L"Profils & Coop"', ui)
+        self.assertIn('m_peerProfile', ui)
+        self.assertIn('wmr::ExportProfile', ui)
+        self.assertIn('wmr::DiagnoseStartup', ui)
+
+    def test_cpp_core_includes_profile_suite_and_no_game_write(self):
+        cmake = read("CMakeLists.txt")
+        tests = read("Wmr.Core/tests/CoreTests.cpp")
+        self.assertIn("Wmr.Core/src/Profiles.cpp", cmake)
+        self.assertIn("TestProfilesAndCrashDiagnostics()", tests)
+        self.assertIn("7 regression suites PASS", tests)
+        self.assertNotIn("GameAssembly.dll", read("Wmr.Core/src/Profiles.cpp"))
+        self.assertNotIn("InstantiateRack(", read("Wmr.Core/src/Profiles.cpp"))
+
     def test_native_cpp_test_suites_cover_all_safety_workflows(self):
         src = read("Wmr.Core/tests/CoreTests.cpp")
         for marker in ("TestScanner()", "TestEventsValidation()",
