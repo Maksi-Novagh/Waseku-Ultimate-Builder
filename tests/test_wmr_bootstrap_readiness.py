@@ -39,11 +39,25 @@ class BootstrapReadinessGuards(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, src)
 
+    def test_bootstrap_diagnostic_avoids_powershell_reserved_host_variable(self):
+        src = read("runtime/Test-WmrBootstrap.ps1")
+        self.assertIn("$wmrHostDllPresent = OneFile", src)
+        self.assertIn("wmr_host_present=$wmrHostDllPresent", src)
+        self.assertNotRegex(src, r"(?im)^\s*\$host\s*=")
+        self.assertIn("error_phase=$phase", src)
+        self.assertIn("exception_type=$exceptionType", src)
+        self.assertIn("script_line=$errorLine", src)
+        # Never echo exception text, which could contain private paths.
+        self.assertNotIn("exception_message=$_.Exception.Message", src)
+
     def test_host_installer_preview_read_only_without_loader(self):
         src = read("runtime/Install-Wmr.ps1")
         preview_at = src.index("if ($Mode -eq 'Preview') {")
-        required_loader_at = src.index("foreach($file in @($exe, $melon, $loaderState)) {")
+        # Install/Restore now share a mode-dependent $required list.
+        required_loader_at = src.index("foreach($file in $required) {")
         self.assertLess(preview_at, required_loader_at)
+        self.assertIn("exit 0", src[preview_at:required_loader_at])
+        self.assertIn("$required = if ($Mode -eq 'Restore') { @($exe) }", src)
         self.assertIn("BLOCKED: no MelonLoader.dll", src)
         self.assertIn("runtime/Test-WmrBootstrap.ps1", src)
         self.assertIn("EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL", src)
