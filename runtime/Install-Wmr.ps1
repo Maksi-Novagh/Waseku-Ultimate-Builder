@@ -32,11 +32,22 @@ try {
 $exe = Join-Path $game 'Data Center.exe'
 $melon = Join-Path $game 'MelonLoader/net6/MelonLoader.dll'
 $loaderState = Join-Path $game '.waseku-live-loader-backup/state.json'
+$alternateProxyNames = @(
+    foreach ($candidate in @('winhttp.dll', 'winmm.dll')) {
+        $entry = Get-Item -LiteralPath (Join-Path $game $candidate) -Force -ErrorAction SilentlyContinue
+        if ($null -ne $entry) { $candidate }
+    }
+)
 if ($Mode -eq 'Preview') {
     Write-Host "[WMR] Host installer PREVIEW only; does not modify Data Center."
     Write-Host "[WMR] Game executable present: $(Test-Path -LiteralPath $exe -PathType Leaf)"
     Write-Host "[WMR] Reversible MelonLoader DLL present: $(Test-Path -LiteralPath $melon -PathType Leaf)"
     Write-Host "[WMR] Reversible loader journal present: $(Test-Path -LiteralPath $loaderState -PathType Leaf)"
+    Write-Host "[WMR] Alternate proxy conflict: $($alternateProxyNames.Count -gt 0)"
+    Write-Host "[WMR] Alternate proxy names: $($alternateProxyNames -join ', ')"
+    if ($alternateProxyNames.Count -gt 0) {
+        Write-Warning "[WMR] BLOCKED: winhttp.dll/winmm.dll present. Inspect their origin, do not rename, delete, or bypass preflight."
+    }
     Write-Host "[WMR] Host directory already present: $(Test-Path -LiteralPath (Join-Path $game 'Mods/Wmr.Host'))"
     Write-Host "[WMR] Host installer journal present: $(Test-Path -LiteralPath (Join-Path $game 'UserData/Wmr/host-install.json'))"
     Write-Host "[WMR] Built Wmr.Host.dll present: $(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0/Wmr.Host.dll') -PathType Leaf)"
@@ -57,6 +68,9 @@ foreach($file in $required) {
     NoLink $file
 }
 if ($Mode -eq 'Install') {
+    if ($alternateProxyNames.Count -gt 0) {
+        Fail 'OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW'
+    }
     try { $state = Get-Content -LiteralPath $loaderState -Raw | ConvertFrom-Json }
     catch { Fail 'INVALID_EXISTING_LOADER_STATE' }
     if ($state.schema -ne 1 -or $state.phase -ne 'installed') {
