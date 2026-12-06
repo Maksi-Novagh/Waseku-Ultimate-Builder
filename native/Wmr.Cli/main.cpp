@@ -65,7 +65,19 @@ namespace {
             return wmr::InspectAtlasSummary(wmr::PathFromUtf8(
                 Option(args, "--summary", true)));
         }
+        if (command == "profile-compare") {
+            return wmr::CompareProfiles(
+                wmr::PathFromUtf8(Option(args, "--left", true)),
+                wmr::PathFromUtf8(Option(args, "--right", true)));
+        }
         const auto game = wmr::PathFromUtf8(Option(args, "--game-dir", true));
+        if (command == "profile-export") {
+            return wmr::ExportProfile(
+                game, wmr::PathFromUtf8(Option(args, "--out", true)));
+        }
+        if (command == "crash-check") {
+            return wmr::DiagnoseStartup(game);
+        }
         if (command == "preflight") {
             const auto root = Option(args, "--root");
             return wmr::Preflight(game, root.empty()
