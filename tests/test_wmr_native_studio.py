@@ -136,6 +136,21 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertNotIn("Stop-Process", ps)
         self.assertNotIn("Install-Wmr.ps1 -Mode Install", ps)
 
+    def test_winui_single_instance_reactivates_only_same_executable_window(self):
+        src = read("Wmr.Studio/main.cpp")
+        self.assertIn("class SingleStudioInstance final", src)
+        self.assertIn("SingleStudioInstance singleInstance;", src)
+        self.assertIn("singleInstance.AlreadyRunning()", src)
+        self.assertIn("RaiseExistingStudioWindow()", src)
+        self.assertIn("QueryFullProcessImageNameW", src)
+        self.assertIn("GetWindowThreadProcessId", src)
+        self.assertIn("_wcsicmp(path, state->imagePath.c_str()) == 0", src)
+        self.assertIn("ShowWindowAsync(lookup.handle, SW_RESTORE)", src)
+        self.assertIn("SetForegroundWindow(lookup.handle)", src)
+        self.assertIn("FlashWindowEx(&flash)", src)
+        self.assertIn("wWinMain.second-instance-detected", src)
+        self.assertNotIn("TerminateProcess(", src)
+
     def test_native_builder_refuses_game_mutations(self):
         src = read("Wmr.Core/src/Operations.cpp")
         self.assertIn("designer_room_protected", src)
