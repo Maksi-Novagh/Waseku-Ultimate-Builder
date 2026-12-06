@@ -64,6 +64,9 @@
 
 ## Phase 5 — WMR, a Data Center-only Workshop mod runtime
 
+**Pending design approval:** [RFC WMR-001 — target WMR product and runtime behavior](RFC_WMR_001_PRODUCT_RUNTIME_SPEC.md) (French). It proposes an optional early-launch preflight, a unified in-game manager, legacy Melon adapters, managed/data-only WMR SDK, Workshop sync, profiling and recovery. No new runtime behavior is claimed until Windows and game validation.
+
+
 - [x] Verify Data Center has an existing Steam Workshop (AppID 4170200), with existing MelonLoader-based mods and WorkshopModSync
 - [x] Add an original WMR v1 .NET 6 SDK with mod lifecycle methods and no required Unity types
 - [x] Add **source-only** WMR managed host for explicit SHA256-approved mods; direct reads from Workshop folder, no per-mod DLL copy
