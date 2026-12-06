@@ -67,23 +67,17 @@ try {
     $gameRunning = @(Get-Process -Name 'Data Center' -ErrorAction SilentlyContinue).Count -gt 0
 
     $workspacePresent = ExistsDir $Workspace
-    $stageMelon = $workspacePresent -and
-        (OneFile $Workspace 'stage/MelonLoader/net6/MelonLoader.dll')
-    $candidateNative = $workspacePresent -and
-        (OneFile $Workspace 'native-candidate/version.dll')
-    $candidateManifest = $workspacePresent -and
-        (OneFile $Workspace 'native-candidate/waseku-native-manifest.json')
-    $candidateCpp2il = $workspacePresent -and
-        (OneFile $Workspace 'stage/MelonLoader/Dependencies/Il2CppAssemblyGenerator/Cpp2IL/Cpp2IL.exe')
+    $stageMelon = ($workspacePresent -and (OneFile $Workspace 'stage/MelonLoader/net6/MelonLoader.dll'))
+    $candidateNative = ($workspacePresent -and (OneFile $Workspace 'native-candidate/version.dll'))
+    $candidateManifest = ($workspacePresent -and (OneFile $Workspace 'native-candidate/waseku-native-manifest.json'))
+    $candidateCpp2il = ($workspacePresent -and (OneFile $Workspace 'stage/MelonLoader/Dependencies/Il2CppAssemblyGenerator/Cpp2IL/Cpp2IL.exe'))
 
     $loaderReady = $melon -and $interop -and $corlib -and $unity -and
         $imgui -and $proxy -and $stateValid -and $statePhase -eq 'installed'
     $workspaceLayout = $stageMelon -and $candidateNative -and
         $candidateManifest -and $candidateCpp2il
     $backupConflict = (ExistsDir $backup) -or $statePresent
-    $canReviewPrepare = (-not $backupConflict) -and (-not $host) -and
-        (-not $hostJournal) -and (-not $gameRunning) -and
-        (-not $melon) -and (-not $proxy) -and $workspaceLayout
+    $canReviewPrepare = ((-not $backupConflict) -and (-not $host) -and (-not $hostJournal) -and (-not $gameRunning) -and (-not $melon) -and (-not $proxy) -and $workspaceLayout)
     $category = if ($loaderReady) {
         'REVERSIBLE_LOADER_PRESENT'
     } elseif ($backupConflict -and -not $loaderReady) {
