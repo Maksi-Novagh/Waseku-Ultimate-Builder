@@ -53,3 +53,14 @@ Thumbs.db
 /reference_mounts_537.csv
 /observed_racks_v8.csv
 /compute_racks.csv
+
+# Native WMR Studio / WinApp CLI SDK cache (Windows-only local artifacts)
+/native/out/
+/native/Wmr.Studio/.winapp/
+/native/Wmr.Studio/.winapp-tools/
+/native/Wmr.Studio/devcert.pfx
+/native/Wmr.Studio/*.msix
+*.obj
+*.pch
+*.ilk
+*.tlog
