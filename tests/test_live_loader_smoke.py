@@ -73,6 +73,56 @@ class LiveSmokeTests(unittest.TestCase):
                 smoke.prepare_payload(game, stage, native)
             smoke.restore_payload(game)
 
+    def test_prepare_refuses_to_move_existing_wmr_host(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d))
+            host = game / "Mods/Wmr.Host"
+            host.mkdir()
+            (host / "Wmr.Host.dll").write_bytes(b"existing approved Host")
+            with self.assertRaisesRegex(smoke.SmokeError, "WMR_HOST_PRESENT"):
+                smoke.prepare_payload(game, stage, native)
+            self.assertEqual((host / "Wmr.Host.dll").read_bytes(),
+                             b"existing approved Host")
+            self.assertFalse((game / smoke.BACKUP_NAME).exists())
+
+    def test_smoke_restore_refuses_to_delete_installed_wmr_host(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d))
+            smoke.prepare_payload(game, stage, native)
+            host = game / "Mods/Wmr.Host"
+            host.mkdir()
+            (host / "Wmr.Host.dll").write_bytes(b"do not delete")
+            journal = game / "UserData/Wmr/host-install.json"
+            journal.parent.mkdir()
+            journal.write_text('{"schema":"wmr.host-stage.v1"}')
+            with self.assertRaisesRegex(smoke.SmokeError, "WMR_HOST_PRESENT"):
+                smoke.restore_payload(game)
+            self.assertEqual((host / "Wmr.Host.dll").read_bytes(),
+                             b"do not delete")
+            self.assertTrue(journal.exists())
+            self.assertTrue((game / smoke.BACKUP_NAME).exists())
+            # Test fixture cleanup only: real users must use the WMR Host
+            # installer's hash-checked Restore, not remove folders by hand.
+            (host / "Wmr.Host.dll").unlink()
+            host.rmdir()
+            journal.unlink()
+            journal.parent.rmdir()
+            smoke.restore_payload(game)
+
+    def test_smoke_restore_refuses_orphaned_host_journal(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, stage, native = fixture(Path(d))
+            smoke.prepare_payload(game, stage, native)
+            journal = game / "UserData/Wmr/host-install.json"
+            journal.parent.mkdir()
+            journal.write_text('{"schema":"wmr.host-stage.v1"}')
+            with self.assertRaisesRegex(smoke.SmokeError, "WMR_HOST_PRESENT"):
+                smoke.restore_payload(game)
+            self.assertTrue(journal.exists())
+            journal.unlink()
+            journal.parent.rmdir()
+            smoke.restore_payload(game)
+
     def test_partial_prepare_restores_originals(self):
         with tempfile.TemporaryDirectory() as d:
             game, stage, native = fixture(Path(d))
