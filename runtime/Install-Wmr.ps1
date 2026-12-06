@@ -1,0 +1,153 @@
+<# Install a built WMR host ONCE into an existing reversible MelonLoader
+   Data Center session. Preview by default, explicit risk opt-in for install.
+   Never change a save or executable and never overwrite another mod.
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('Preview', 'Install', 'Restore')]
+    [string]$Mode = 'Preview',
+    [Parameter(Mandatory=$true)][string]$GameDir,
+    [switch]$AcceptRisk
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+function Fail([string]$code) {
+    Write-Error "[WMR INSTALL] $code" -ErrorAction Continue
+    exit 2
+}
+function Hash([string]$path) {
+    return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+function NoLink([string]$path) {
+    if (Test-Path -LiteralPath $path) {
+        $item = Get-Item -LiteralPath $path -Force
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            Fail "SYMLINK_OR_REPARSE_POINT_REFUSED"
+        }
+    }
+}
+try {
+    $game = (Resolve-Path -LiteralPath $GameDir -ErrorAction Stop).ProviderPath
+} catch { Fail 'GAME_DIRECTORY_MISSING' }
+$exe = Join-Path $game 'Data Center.exe'
+$melon = Join-Path $game 'MelonLoader/net6/MelonLoader.dll'
+$loaderState = Join-Path $game '.waseku-live-loader-backup/state.json'
+foreach($file in @($exe, $melon, $loaderState)) {
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        Fail ("REQUIRED_REVERSIBLE_LOADER_FILE_MISSING: " + [IO.Path]::GetFileName($file))
+    }
+    NoLink $file
+}
+try { $state = Get-Content -LiteralPath $loaderState -Raw | ConvertFrom-Json }
+catch { Fail 'INVALID_EXISTING_LOADER_STATE' }
+if ($state.schema -ne 1 -or $state.phase -ne 'installed') {
+    Fail 'REVERSIBLE_LOADER_SESSION_NOT_ACTIVE'
+}
+if (Get-Process -Name 'Data Center' -ErrorAction SilentlyContinue) {
+    Fail 'DATA_CENTER_MUST_BE_CLOSED_FOR_HOST_INSTALL_OR_RESTORE'
+}
+$mods = Join-Path $game 'Mods'
+$userdata = Join-Path $game 'UserData'
+foreach($directory in @($mods, $userdata)) {
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+        Fail 'MODS_OR_USERDATA_MISSING'
+    }
+    NoLink $directory
+}
+$wmrDir = Join-Path $userdata 'Wmr'
+$target = Join-Path $mods 'Wmr.Host'
+$pending = Join-Path $mods '.Wmr.Host-stage'
+$journal = Join-Path $wmrDir 'host-install.json'
+$source = Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0'
+$files = @('Wmr.Host.dll', 'Wmr.SDK.dll', 'manifest.json')
+if ($Mode -eq 'Preview') {
+    Write-Host "[WMR] Host installer PREVIEW only; does not modify Data Center."
+    Write-Host "[WMR] MelonLoader reversible session: installed."
+    Write-Host "[WMR] Host install directory already present: $(Test-Path -LiteralPath $target)"
+    Write-Host "[WMR] Installer journal already present: $(Test-Path -LiteralPath $journal)"
+    Write-Host "[WMR] Built host DLL present: $(Test-Path -LiteralPath (Join-Path $source 'Wmr.Host.dll'))"
+    Write-Host "[WMR] Designer Room and game saves: untouched."
+    exit 0
+}
+if ($Mode -eq 'Install') {
+    if (-not $AcceptRisk) { Fail 'EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL' }
+    foreach($path in @($wmrDir, $target, $pending, $journal)) { NoLink $path }
+    if ((Test-Path -LiteralPath $target) -or
+        (Test-Path -LiteralPath $pending) -or
+        (Test-Path -LiteralPath $journal)) {
+        Fail 'WMR_HOST_ALREADY_PRESENT_OR_INCOMPLETE_STAGE'
+    }
+    foreach($name in @('Wmr.Host.dll', 'Wmr.SDK.dll')) {
+        $file = Join-Path $source $name
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+            Fail ("BUILD_FIRST_MISSING: " + $name)
+        }
+        NoLink $file
+    }
+    New-Item -ItemType Directory -Path $wmrDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $pending | Out-Null
+    foreach($name in @('Wmr.Host.dll', 'Wmr.SDK.dll')) {
+        Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $pending $name)
+    }
+    '{"name":"Waseku Mod Runtime Host","source":"WMR"}' |
+        Set-Content -LiteralPath (Join-Path $pending 'manifest.json') -Encoding utf8
+    $hashes = @()
+    foreach($name in $files) {
+        $hashes += @{ name=$name; sha256=Hash (Join-Path $pending $name) }
+    }
+    $journalData = @{
+        schema='wmr.host-stage.v1'
+        phase='prepared'
+        files=$hashes
+    }
+    $tempJournal = Join-Path $wmrDir '.host-install.tmp'
+    $journalData | ConvertTo-Json -Depth 6 |
+        Set-Content -LiteralPath $tempJournal -Encoding utf8
+    Move-Item -LiteralPath $tempJournal -Destination $journal
+    Move-Item -LiteralPath $pending -Destination $target
+    $journalData.phase = 'installed'
+    $journalData | ConvertTo-Json -Depth 6 |
+        Set-Content -LiteralPath $tempJournal -Encoding utf8
+    Move-Item -LiteralPath $tempJournal -Destination $journal -Force
+    Write-Host "[WMR] Installed into $target with rollback journal."
+    Write-Host "[NEXT] Launch Data Center; validate WMR GUI with zero approved mods."
+    Write-Host "[NOTE] This does not install any Workshop mods or change saves."
+    exit 0
+}
+# Restore only our own exactly hashed managed files.
+if ($Mode -eq 'Restore') {
+    if (-not (Test-Path -LiteralPath $journal -PathType Leaf)) {
+        Fail 'WMR_HOST_INSTALL_JOURNAL_NOT_FOUND'
+    }
+    NoLink $journal
+    try { $journalData = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json }
+    catch { Fail 'INVALID_WMR_HOST_JOURNAL' }
+    if ($journalData.schema -ne 'wmr.host-stage.v1' -or
+        $journalData.phase -notin @('prepared','installed') -or
+        @($journalData.files).Count -ne 3) {
+        Fail 'UNTRUSTED_WMR_HOST_JOURNAL'
+    }
+    $folder = $target
+    if (-not (Test-Path -LiteralPath $folder)) { $folder = $pending }
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
+        Fail 'WMR_HOST_DIRECTORY_MISSING'
+    }
+    NoLink $folder
+    $present = @(Get-ChildItem -LiteralPath $folder -Force)
+    if ($present.Count -ne 3) { Fail 'WMR_HOST_FOLDER_CHANGED_REFUSE_DELETION' }
+    foreach($entry in $journalData.files) {
+        if ($entry.name -notin $files) { Fail 'UNKNOWN_WMR_HOST_FILE_IN_JOURNAL' }
+        $file = Join-Path $folder $entry.name
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+            Fail 'WMR_HOST_FILE_MISSING'
+        }
+        NoLink $file
+        if ((Hash $file) -ne $entry.sha256) {
+            Fail 'WMR_HOST_FILE_CHANGED_REFUSE_DELETION'
+        }
+    }
+    Remove-Item -LiteralPath $folder -Recurse -Force
+    Remove-Item -LiteralPath $journal
+    Write-Host "[WMR] Host removed; all pre-existing Mods, Plugins and saves untouched."
+    exit 0
+}
