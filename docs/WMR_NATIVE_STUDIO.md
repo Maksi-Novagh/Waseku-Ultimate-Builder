@@ -193,6 +193,30 @@ précises. Supprimer ces outils maintenant risquerait de détruire une fonctionn
   les types PE MelonMod/MelonPlugin. Le classificateur C# existant reste disponible.
 - Les modules de gestion n'ont pas besoin de droits administrateur.
 
+## Correctif du premier build Windows — MSVC C7692 (6 décembre 2026)
+
+Le premier essai utilisateur a confirmé `winapp restore` (Windows App SDK 2.7.0)
+et la configuration CMake sous VS 2026. La compilation a ensuite échoué dans
+`Wmr.Core/src/DevSync.cpp` aux lignes 43/44, avec l'erreur `C7692`.
+Le code comparait une empreinte de type `std::string` et directement
+un objet `nlohmann::json`. Les deux comparaisons extraient désormais
+explicitement la chaîne avec `get<std::string>()` et contrôlent son type.
+Le test C++ de journal de possession corrompu et le test source Python ont
+été ajoutés. **La compilation après ce correctif n'est pas encore confirmée**.
+
+Commande de validation ciblée depuis la racine du dépôt :
+
+```powershell
+git pull origin main
+pwsh -NoProfile -File .\\native\\Build-Native.ps1 -Mode Core
+pwsh -NoProfile -File .\\native\\Build-Native.ps1 -Mode Studio
+```
+
+Si le compilateur révèle une erreur WinUI supplémentaire (masquée jusque-là
+par l'échec du cœur natif), transmettre la **première erreur** et le
+dernier récapitulatif du journal. Ne pas lancer l'installateur du Host pour
+corriger une erreur du Studio : il s'agit de composants différents.
+
 ## Prochaine validation
 
 1. Tests CTest `wmr-native-tests` et compilation CMake MSVC.
