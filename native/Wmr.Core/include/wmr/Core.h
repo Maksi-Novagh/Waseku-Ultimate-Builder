@@ -60,4 +60,8 @@ namespace wmr {
     Json InspectAtlasSummary(const fs::path& path);
     Json SyncDeveloperPackage(const fs::path& game, const fs::path& manifest,
                               const fs::path& payload, const std::string& itemId);
+    // Read-only profile/coop analysis and explicit local snapshot export.
+    Json ExportProfile(const fs::path& game, const fs::path& output);
+    Json CompareProfiles(const fs::path& left, const fs::path& right);
+    Json DiagnoseStartup(const fs::path& game);
 }
