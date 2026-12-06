@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cwctype>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -102,6 +103,101 @@ void StartupTrace(std::wstring const& stage) noexcept {
         CloseHandle(handle);
     } catch (...) {
         // Diagnostic logging must never prevent WMR Studio from starting.
+    }
+}
+// A second Start/Run action must reactivate the existing window, rather
+// than create a second Studio with competing settings and diagnostics.
+// Mutex is scoped to the current Windows session AND executable path;
+// different developer builds can run independently.
+std::wstring OwnExecutablePath() {
+    wchar_t path[32768]{};
+    const DWORD chars = GetModuleFileNameW(
+        nullptr, path, static_cast<DWORD>(std::size(path)));
+    if (chars == 0 || chars >= std::size(path))
+        return {};
+    return std::wstring(path, chars);
+}
+class SingleStudioInstance final {
+public:
+    SingleStudioInstance() noexcept {
+        try {
+            const auto path = OwnExecutablePath();
+            std::uint64_t hash = 14695981039346656037ull;
+            for (wchar_t ch : path) {
+                hash ^= static_cast<std::uint64_t>(std::towlower(ch));
+                hash *= 1099511628211ull;
+            }
+            const auto name = L"Local\\WMR-Studio-" + std::to_wstring(hash);
+            m_mutex = CreateMutexW(nullptr, FALSE, name.c_str());
+            m_alreadyRunning =
+                (m_mutex != nullptr && GetLastError() == ERROR_ALREADY_EXISTS);
+        } catch (...) {
+            // Single-instance convenience must not prevent normal startup.
+        }
+    }
+    ~SingleStudioInstance() {
+        if (m_mutex) CloseHandle(m_mutex);
+    }
+    SingleStudioInstance(SingleStudioInstance const&) = delete;
+    SingleStudioInstance& operator=(SingleStudioInstance const&) = delete;
+    bool AlreadyRunning() const noexcept { return m_alreadyRunning; }
+private:
+    HANDLE m_mutex = nullptr;
+    bool m_alreadyRunning = false;
+};
+
+// Only activate a top-level window belonging to exactly this executable.
+// Never raise another application's window based solely on its title.
+bool RaiseExistingStudioWindow() noexcept {
+    try {
+        struct Lookup {
+            std::wstring imagePath;
+            HWND handle = nullptr;
+        } lookup{OwnExecutablePath(), nullptr};
+        if (lookup.imagePath.empty()) return false;
+        EnumWindows([](HWND hwnd, LPARAM parameter) -> BOOL {
+            auto* state = reinterpret_cast<Lookup*>(parameter);
+            if (GetWindow(hwnd, GW_OWNER) != nullptr) return TRUE;
+            DWORD processId = 0;
+            GetWindowThreadProcessId(hwnd, &processId);
+            if (processId == 0 || processId == GetCurrentProcessId())
+                return TRUE;
+            HANDLE process = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+            if (!process) return TRUE;
+            wchar_t path[32768]{};
+            DWORD length = static_cast<DWORD>(std::size(path));
+            const BOOL matched = QueryFullProcessImageNameW(
+                process, 0, path, &length) &&
+                _wcsicmp(path, state->imagePath.c_str()) == 0;
+            CloseHandle(process);
+            if (!matched) return TRUE;
+            // WinUI 3 can briefly report an empty MainWindowTitle. Accept a
+            // visible top-level window from the same executable as fallback.
+            wchar_t title[256]{};
+            GetWindowTextW(hwnd, title, static_cast<int>(std::size(title)));
+            if (wcsstr(title, L"WMR Studio") == nullptr &&
+                !IsWindowVisible(hwnd))
+                return TRUE;
+            state->handle = hwnd;
+            return FALSE;
+        }, reinterpret_cast<LPARAM>(&lookup));
+
+        if (!lookup.handle) return false;
+        if (IsIconic(lookup.handle))
+            ShowWindowAsync(lookup.handle, SW_RESTORE);
+        else
+            ShowWindowAsync(lookup.handle, SW_SHOW);
+        if (!SetForegroundWindow(lookup.handle)) {
+            // Foreground activation is OS-controlled; flash the taskbar
+            // rather than bypass user foreground-lock preferences.
+            FLASHWINFO flash{sizeof(FLASHWINFO), lookup.handle,
+                             FLASHW_TRAY | FLASHW_TIMERNOFG, 2, 0};
+            FlashWindowEx(&flash);
+        }
+        return true;
+    } catch (...) {
+        return false;
     }
 }
 std::wstring HresultText(HRESULT hr) {
@@ -689,6 +785,24 @@ private:
 
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
     StartupTrace(L"wWinMain.enter");
+    SingleStudioInstance singleInstance;
+    if (singleInstance.AlreadyRunning()) {
+        StartupTrace(L"wWinMain.second-instance-detected");
+        bool found = false;
+        for (int attempt = 0; attempt < 15 && !found; ++attempt) {
+            found = RaiseExistingStudioWindow();
+            if (!found) Sleep(100);
+        }
+        StartupTrace(found ? L"wWinMain.existing-window-activated" :
+                             L"wWinMain.existing-window-not-found");
+        if (!found) {
+            MessageBoxW(nullptr,
+                L"Une autre instance de WMR Studio fonctionne deja.\n"
+                L"Consultez la barre des taches, Alt+Tab ou le diagnostic WMR.",
+                L"WMR Studio", MB_OK | MB_ICONINFORMATION);
+        }
+        return 0;
+    }
     bool bootstrapInitialized = false;
     try{
         winrt::init_apartment(winrt::apartment_type::single_threaded);
