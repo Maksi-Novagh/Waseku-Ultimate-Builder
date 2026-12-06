@@ -71,9 +71,12 @@
 - [x] Source de comparateur de profils WMR hors ligne avec chemins privés masqués et diagnostic prudent des erreurs WMR dans les logs
 - [x] Lecteur natif **en lecture seule** du résumé d'atlas réel 1049 RackMounts, sans valider ni UID ni occupation ni placement
 - [x] Préparer le build Visual Studio 2026, WinApp CLI, Windows App SDK 2.7 et CTest ; aucune exécution/installation dans le jeu
-- [x] **Build Windows confirmé** : 342 tests Python, CMake cœur + `wmr-native.exe` + WinUI 3 `WMR-Studio.exe` PASS, CTest 1/1 PASS ; SDK Windows App Runtime 2.7 et création/activation de fenêtre vérifiés (6 décembre)
+- [x] **Build Windows confirmé** : 343 tests Python, CMake cœur + `wmr-native.exe` + WinUI 3 `WMR-Studio.exe` PASS, CTest 1/1 PASS ; SDK Windows App Runtime 2.7 et création/activation de fenêtre vérifiés (6 décembre)
 - [x] Amélioration du code : instance unique par exécutable et restauration de fenêtre sur relancement (**non encore validée sous Windows**)
-- [ ] Vérifier l'apparence réelle, les neuf pages WinUI, le scan Workshop et l'atlas read-only ; comparer les résultats aux outils Python
+- [x] Intégration source WMR Studio↔Data Center : heartbeat JSON local 1 Hz, vérification du PID et chemin de Data Center.exe, onglet `Connexion au jeu`, demande explicite de hot reload des mods déjà approuvés
+- [x] Tests source/synthétiques du pont et d'absence de confiance dans un heartbeat expiré ; [procédure réversible de premier démarrage](WMR_DATA_CENTER_INTEGRATION.md)
+- [ ] **Construire puis valider le pont en jeu avec zéro mod approuvé**, vérifier le Hub IMGUI, l'état en ligne et la fermeture normale ; compiler aussi l'UI WinUI à dix onglets
+- [ ] Vérifier l'apparence réelle, les dix pages WinUI, le scan Workshop et l'atlas read-only ; comparer les résultats aux outils Python
 - [ ] Migrer l'inspection PE MelonMod/MelonPlugin et le staging hérité avec journaux de restauration vérifiés
 - [ ] Migrer le protocole AtlasProbe, la lecture NRBF, les planificateurs SAN/réseau/racks et les scripts de compatibilité metadata108, en vérifiant la parité de données et de sécurité
 - [ ] Connecter la vraie API ISteamUGC ; ne jamais déduire un abonnement de la présence d'un dossier
