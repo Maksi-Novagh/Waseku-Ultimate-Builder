@@ -52,12 +52,17 @@ def validate_root(path: Path) -> Path:
     if path.is_symlink() or not path.is_dir():
         raise WmrError("UNSAFE_OR_MISSING_WORKSHOP_ROOT")
     root = path.resolve(strict=True)
-    if not (root.name == APP_ID and root.parent.name == "content"
-            and root.parent.parent.name == "workshop"
-            and root.parent.parent.parent.name == "steamapps"):
-        raise WmrError("NOT_DATA_CENTER_WORKSHOP_ROOT")
-    if any(p.is_symlink() for p in (root, root.parent, root.parent.parent)):
-        raise WmrError("SYMLINK_IN_WORKSHOP_ROOT")
+    steam = (root.name == APP_ID and root.parent.name == "content"
+             and root.parent.parent.name == "workshop"
+             and root.parent.parent.parent.name == "steamapps")
+    dev = (root.name == "DevMods" and root.parent.name == "Wmr"
+           and root.parent.parent.name == "UserData"
+           and (root.parent.parent.parent / "Data Center.exe").is_file())
+    if not (steam or dev):
+        raise WmrError("NOT_DATA_CENTER_WORKSHOP_ROOT_OR_DEV_FOLDER")
+    checked = (root, root.parent, root.parent.parent, root.parent.parent.parent)
+    if any(p.is_symlink() for p in checked):
+        raise WmrError("SYMLINK_IN_PACKAGE_ROOT")
     return root
 
 
@@ -152,10 +157,11 @@ def discover(path: Path) -> dict:
     return {
         "schema": "wmr.discovery.v1", "game_app_id": APP_ID,
         "workshop_root": str(root),
+        "source_type": "local-dev" if root.name == "DevMods" else "steam-workshop-folder",
         "downloaded_item_folders_checked": count,
         "wmr_packages": candidates, "rejected_wmr_packages": rejected,
         "steam_subscription_verified": False, "code_execution_enabled": False,
-        "note": "Downloaded item folders do not prove active subscription; no package loaded.",
+        "note": "Steam folders do not prove subscription. Local DevMods are never Steam subscriptions. No package loaded.",
     }
 
 
