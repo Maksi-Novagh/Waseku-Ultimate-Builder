@@ -1,0 +1,188 @@
+# WMR Studio — migration C++20 + WinUI 3
+
+**6 décembre 2026 · première implémentation native, pas encore validée sous Windows.**
+
+## État de départ vérifié
+
+Le 6 décembre, l'utilisateur a confirmé **325 tests Python OK**, ainsi que des builds Windows
+réussis de Wmr.SDK, Wmr.Host, Wmr.LegacyInspector et HelloMod (.NET 6, avec avertissements
+normaux de fin de support de net6.0). L'installation MelonLoader réversible fonctionne;
+le préflight a montré **wmr_host_installed=false**, aucun mod approuvé et aucune sauvegarde
+modifiée. Ces succès concernent l'ancien code, **pas encore le nouvel exécutable C++**.
+
+## Architecture native adoptée
+
+```text
+WMR-Studio.exe                   C++/WinRT, WinUI 3, Windows App SDK 2.7
+  |
+  +-- wmr_core.lib              C++20, validation, manifests, approbation
+  |     +-- Win32 BCrypt SHA-256
+  |     +-- nlohmann/json 3.12.0 (archive et hash épinglés)
+  |     +-- Workshop et DevMods, Safe Mode, lecture atlas
+  |
+  +-- wmr-native.exe            CLI C++20, sans Python
+  |
+  +-- Wmr.Host.dll              C#/.NET 6 existant, Unity IL2CPP
+        +-- MelonLoader 0.7.3 adapté (bootstrap vérifié)
+        +-- Mods Melon hérités / WMR Managed / WMR Events
+```
+
+Le runtime dans le jeu reste en C# : il communique avec notre bootstrap MelonLoader
+et les objets Unity IL2CPP. Nous **ne remplaçons pas un hôte C# fonctionnel par du C++
+simplement pour changer de langage**. En revanche, la nouvelle application Windows et le
+cœur de gestion des packages ne dépendent plus de Python.
+
+## UI WinUI 3
+
+L'interface native est construite en C++/WinRT avec des contrôles WinUI 3, une
+palette sombre inspirée de Fluent, des cartes d'état, une barre latérale et huit pages.
+
+| Page | État actuel |
+| --- | --- |
+| Vue générale | Préflight Data Center / MelonLoader / WMR Host / Safe Mode |
+| Mes mods | Scan local, affichage WMR, sélection et approbation des empreintes |
+| Workshop | Découverte hors ligne, sans preuve d'abonnement Steamworks |
+| Developer Center | Inventaire DLL dans Mods/Plugins et lecture locale de Latest.log |
+| Trainer | Accès et explications du Trainer situé dans le Hub en jeu |
+| Ultimate Builder | Résumé natif de l'atlas (1049 positions) en lecture seule |
+| Paramètres | Chemins du jeu, Workshop ou DevMods, Atlas et Safe Mode explicite |
+| À propos | Version, sécurité et limitations |
+
+**Pas encore implémentés dans cette première fenêtre :** navigateur ISteamUGC connecté,
+éditeur visuel Blueprint, éditeur complet de mods, profiler temps CPU par mod, publishers
+Workshop, crash recovery, profils multi-sauvegardes, coop compatibility checker, API
+Explorer dynamique, graph 3D de câblage, explorateur Unity live, véritables actions
+Trainer game-state. Ces éléments resteront dans la roadmap, pas présentés comme terminés.
+
+## Prérequis Windows
+
+- Windows 11 / VS 2026 avec les charges de travail **Desktop development with C++**
+  et **WinUI application development**.
+- CMake récent avec générateur **Visual Studio 18 2026** (MSVC C++20).
+- [Windows App SDK 2.7 stable](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/downloads)
+  en tant que runtime Windows pour l'application unpackaged.
+- Microsoft WinApp CLI, le restaurateur officiel des headers/bibliothèques WinUI.
+- Accès réseau la première fois, pour les paquets WinApp SDK et
+  **nlohmann/json v3.12.0** téléchargé avec SHA-256 vérifié.
+- Aucun GitHub Actions runner payant : tout est construit sur ton PC.
+
+Installation de WinApp CLI si nécessaire :
+
+```powershell
+winget install --id Microsoft.WinAppCLI --exact --source winget
+```
+
+## Premier build — aucune installation dans Data Center
+
+Depuis la racine du dépôt, après avoir fermé Data Center :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -q
+
+# 1. Construire et tester le cœur C++ sans WinUI
+pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
+
+# 2. Restaurer les composants Microsoft et compiler WinUI 3
+pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Studio
+```
+
+Si le build fonctionne, les deux programmes sont produits par CMake sous :
+
+```text
+native/out/x64/Release/wmr-native.exe
+native/out/x64/Wmr.Studio/Release/WMR-Studio.exe
+```
+
+Commande de lancement prévue :
+
+```powershell
+& .\native\out\x64\Wmr.Studio\Release\WMR-Studio.exe
+```
+
+Le build et les tests **ne copient rien dans le jeu**. N'utilise pas
+`Install-Wmr.ps1 -Mode Install` uniquement pour tester WinUI.
+
+## Commandes C++ équivalentes aux anciens outils WMR Python
+
+```powershell
+$game = 'D:\SteamLibrary\steamapps\common\Data Center'
+$workshop = 'D:\SteamLibrary\steamapps\workshop\content\4170200'
+$cli = '.\native\out\x64\Release\wmr-native.exe'
+
+& $cli version
+& $cli preflight --game-dir $game --root $workshop
+& $cli scan --root $workshop
+& $cli legacy --game-dir $game
+
+# Ne fait que lire le résultat géométrique hors du jeu
+& $cli atlas --summary '.\output\atlas-v032\atlas_summary.json'
+```
+
+Pour approuver explicitement un mod WMR existant sans copier de DLL :
+
+```powershell
+& $cli approve --game-dir $game --root $workshop --items '1234567890' --accept-code-risk
+```
+
+Remplace l'ID d'exemple par celui d'un vrai package WMR. L'approbation modifie
+**uniquement** `UserData/Wmr/enabled.json` (avec sauvegarde du verrou précédent)
+et le WMR Host vérifie ensuite l'empreinte avant de charger le mod.
+
+Pour synchroniser un mod local construit par tes soins, sans Steam :
+
+```powershell
+& $cli dev-sync --game-dir $game --item-id 1001 --manifest '.\runtime\examples\HelloWorld\wmr.mod.json' --payload '.\runtime\examples\HelloWorld\bin\Release\net6.0\HelloMod.dll'
+& $cli scan --root "$game\UserData\Wmr\DevMods"
+```
+
+Le chargement à chaud reste effectué **dans le Hub WMR du jeu**, avec notre
+mécanisme de hash et les limites de `IWmrHotReloadable.OnUnload()`.
+
+Safe Mode WMR (pas un blocage de tous les anciens mods Melon) :
+
+```powershell
+& $cli safe-on --game-dir $game --confirm
+& $cli safe-off --game-dir $game --confirm
+```
+
+## Stratégie de migration Python vers C++
+
+| Ancien Python | Remplacement natif | Décision |
+| --- | --- | --- |
+| runtime/wmr_launcher.py | WMR-Studio.exe, Core::Preflight | Première version écrite |
+| runtime/wmr_manager.py | Core::Scan, PreviewApproval, ApplyApproval | Première version écrite |
+| runtime/wmr_events.py | Core::ValidateEvents | Première version écrite |
+| runtime/wmr_dev.py | Core::SyncDeveloperPackage | Première version écrite |
+| runtime/wmr_legacy.py | InspectExistingLegacy (fichiers seulement) | **Partiel** : classification PE et staging à migrer |
+| mod/WasekuAtlasProbe/probe_session.py | CLI d'inspection native | **À migrer** : préserver le protocole et les captures |
+| src/waseku_builder/*.py | Wmr.Builder C++ (NRBF, atlas, réseau, SAN, optimisation) | **À migrer** avec tests d'équivalence |
+| compat/melonloader/*.py | Outils de bootstrap C++/PowerShell | **À migrer en dernier** : sources patchées et sécurité critiques |
+| tests/test_*.py | CTest C++ natif | Nouveau socle natif ajouté ; garder la suite historique |
+
+**Ne supprime pas les programmes Python avant équivalence fonctionnelle et tests de non-régression.**
+La lecture NRBF est délicate et les patches metadata108 Unity sont liés à des versions
+précises. Supprimer ces outils maintenant risquerait de détruire une fonctionnalité validée.
+
+## Sécurité
+
+- Aucun binaire Workshop non approuvé n'est exécuté par le scanner ou WinUI Studio.
+- Le consentement d'exécuter des DLL est lié à leur SHA256 exact; toute mise à jour
+  de binaire nécessite une nouvelle approbation.
+- Aucune action sur le fichier GameAssembly.dll, les `.save`, la Designer Room,
+  l'économie du jeu ou les racks.
+- Les dossiers Workshop présents localement **ne prouvent pas** une souscription.
+- L'inventaire Melon natif de cette version recense des noms de DLL, **pas encore**
+  les types PE MelonMod/MelonPlugin. Le classificateur C# existant reste disponible.
+- Les modules de gestion n'ont pas besoin de droits administrateur.
+
+## Prochaine validation
+
+1. Tests CTest `wmr-native-tests` et compilation CMake MSVC.
+2. Exécution de `wmr-native preflight` et `scan`, comparée à l'ancien Python.
+3. Démarrage de WMR-Studio.exe, navigation, lecture Atlas et inventaire sans installation.
+4. Test des approbations sur fixture locale, puis intégration progressive du Host C#.
+5. Priorité suivante : WinUI 3 mod browser connecté Steamworks, PE inspector C++,
+   migration de l'AtlasProbe CLI et de l'Ultimate Builder Python.
+
+Sources de référence : [WinApp CLI sample C++ WinUI 3](https://github.com/microsoft/WinAppCli/tree/main/samples/cpp-app-winui), [Windows App SDK 2.7](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/downloads), [C++/WinRT](https://learn.microsoft.com/en-us/windows/uwp/cpp-and-winrt-apis/).
