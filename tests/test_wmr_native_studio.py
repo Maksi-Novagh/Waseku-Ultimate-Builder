@@ -98,6 +98,16 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertIn('toggle.Checked(', src)
         self.assertIn('toggle.Unchecked(', src)
 
+    def test_winui_application_implementation_must_not_be_final(self):
+        src = read("Wmr.Studio/main.cpp")
+        # MSVC C2338: C++/WinRT implementation classes are extended by winrt::make.
+        self.assertRegex(
+            src,
+            r"struct\\s+StudioApp\\s*:\\s*x::ApplicationT<StudioApp,"
+                .replace(r"\\", r"\"),
+        )
+        self.assertNotRegex(src, r"struct\\s+StudioApp\\s+final\\b".replace(r"\\", r"\"))
+
     def test_native_builder_refuses_game_mutations(self):
         src = read("Wmr.Core/src/Operations.cpp")
         self.assertIn("designer_room_protected", src)
