@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <iomanip>
+#include <iterator>
 #include <random>
 #include <system_error>
 #ifdef _WIN32
@@ -110,7 +111,7 @@ namespace wmr::detail {
         if (!stream) throw Error("FILE_UNREADABLE");
         std::string contents{std::istreambuf_iterator<char>{stream},
                              std::istreambuf_iterator<char>{}};
-        if (contents.size() > maxBytes || !stream.eof())
+        if (contents.size() > maxBytes || stream.bad())
             throw Error("FILE_READ_INCOMPLETE");
         return contents;
     }
