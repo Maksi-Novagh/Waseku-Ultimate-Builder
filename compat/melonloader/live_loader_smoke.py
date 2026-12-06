@@ -85,11 +85,24 @@ def verify_candidate(workspace: Path) -> tuple[Path, Path]:
     return stage, native
 
 
+def refuse_live_wmr_host(game: Path) -> None:
+    """Never move/delete an installed Host or its hash-protected journal.
+
+    The original loader smoke 'restore' removes the temporary Mods/UserData
+    tree. WMR Host must be removed first using its OWN reversible installer,
+    and we never guess that a partial install can be safely discarded.
+    """
+    for relative in ("Mods/Wmr.Host", "UserData/Wmr/host-install.json"):
+        path = game / relative
+        if path.exists() or path.is_symlink():
+            raise SmokeError("WMR_HOST_PRESENT_USE_HOST_RESTORE_FIRST")
+
+
 def assert_usable_game_paths(game: Path, backup: Path) -> None:
     if not game.is_dir() or game.is_symlink() or backup.is_symlink():
         raise SmokeError("UNSAFE_GAME_OR_BACKUP_DIRECTORY")
     if backup.exists():
-        raise SmokeError("BACKUP_ALREADY_PRESENT_RUN_RESTORE_FIRST")
+        raise SmokeError("BACKUP_ALREADY_PRESENT_REVIEW_BEFORE_RETRY")
     for name in OWNED:
         entry = game / name
         if entry.is_symlink() or (entry.exists() and not (entry.is_file() or entry.is_dir())):
@@ -126,6 +139,7 @@ def load_state(backup: Path) -> dict:
 def prepare_payload(game: Path, stage: Path, native: Path) -> None:
     """Install tested output transactionally; caller already did real preflight."""
     backup = game / BACKUP_NAME
+    refuse_live_wmr_host(game)
     assert_usable_game_paths(game, backup)
     stage_tree = stage / "MelonLoader" if stage.name != "MelonLoader" else stage
     native_tree = native / "MelonLoader"
@@ -158,6 +172,7 @@ def prepare_payload(game: Path, stage: Path, native: Path) -> None:
 
 
 def restore_payload(game: Path) -> None:
+    refuse_live_wmr_host(game)
     backup = game / BACKUP_NAME
     state = load_state(backup)
     if state["phase"] not in ("preparing", "installed"):
@@ -302,7 +317,7 @@ def report(game: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prepare", "report", "restore", "debug"))
+    parser.add_argument("mode", choices=("preflight", "prepare", "report", "restore", "debug"))
     parser.add_argument("--game-dir", type=Path, required=True)
     parser.add_argument("--workspace", type=Path,
                         default=Path(os.environ.get("LOCALAPPDATA", "")) / "WasekuMelonLoaderCompat")
@@ -315,7 +330,21 @@ def main() -> int:
         game = args.game_dir.resolve(strict=True)
         if game.is_symlink() or not game.is_dir():
             raise SmokeError("GAME_DIRECTORY_INVALID")
-        if args.mode == "prepare":
+        if args.mode == "preflight":
+            # Strictly read-only, including checking the pinned build provenance.
+            assert_game_not_running()
+            verify_game(game)
+            refuse_live_wmr_host(game)
+            assert_usable_game_paths(game, game / BACKUP_NAME)
+            workspace = args.workspace.resolve(strict=True)
+            if game == workspace or game in workspace.parents or workspace in game.parents:
+                raise SmokeError("GAME_AND_WORKSPACE_OVERLAP")
+            verify_candidate(workspace)
+            emit("PASS", category="PINNED_LOADER_CANDIDATE_VERIFIED_READ_ONLY",
+                 ready_for_explicit_prepare=True,
+                 game_files_changed=False, game_saves_changed=False,
+                 warning="prepare --live-test is separate and moves loader/mod/userdata folders into a reversible backup")
+        elif args.mode == "prepare":
             if not args.live_test:
                 raise SmokeError("EXPLICIT_LIVE_TEST_FLAG_REQUIRED")
             assert_game_not_running()
