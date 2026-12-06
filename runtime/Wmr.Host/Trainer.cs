@@ -108,6 +108,7 @@ namespace Wmr.Host
 
         public override void OnDeinitializeMelon()
         {
+            BridgeShutdown();
             TrainerRestoreSpeed();
             // The game is quitting. Mods are not reloaded during shutdown.
             foreach (var item in _running.ToArray())
