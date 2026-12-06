@@ -48,6 +48,15 @@ class BootstrapReadinessGuards(unittest.TestCase):
         self.assertIn("runtime/Test-WmrBootstrap.ps1", src)
         self.assertIn("EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL", src)
 
+    def test_hash_protected_host_restore_allowed_after_loader_removed(self):
+        src = read("runtime/Install-Wmr.ps1")
+        self.assertIn("$required = if ($Mode -eq 'Restore') { @($exe) }", src)
+        self.assertIn("if ($Mode -eq 'Install') {", src)
+        self.assertIn("WMR_HOST_FILE_CHANGED_REFUSE_DELETION", src)
+        self.assertIn("WMR_HOST_FOLDER_CHANGED_REFUSE_DELETION", src)
+        self.assertIn("Get-FileHash", src)
+        self.assertNotIn("GameAssembly.dll", src)
+
     def test_host_build_explains_missing_reversible_loader(self):
         src = read("runtime/Build-Wmr.ps1")
         self.assertIn("MELONLOADER_NOT_DEPLOYED_IN_DATA_CENTER", src)
