@@ -40,8 +40,12 @@ namespace {
             actual.insert(Utf8(item.path().filename()));
         }
         if (actual != expected ||
-            HashFile(folder / "wmr.mod.json", 16384) != state.at("manifest_sha256") ||
-            HashFile(folder / PathFromUtf8(name)) != state.at("payload_sha256"))
+            !state.at("manifest_sha256").is_string() ||
+            !state.at("payload_sha256").is_string() ||
+            HashFile(folder / "wmr.mod.json", 16384) !=
+                state.at("manifest_sha256").get<std::string>() ||
+            HashFile(folder / PathFromUtf8(name)) !=
+                state.at("payload_sha256").get<std::string>())
             throw Error("DEV_MOD_FILES_CHANGED");
     }
 }
