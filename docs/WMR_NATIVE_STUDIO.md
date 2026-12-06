@@ -335,6 +335,51 @@ Les journaux contiennent des données de diagnostic local seulement ; si tu
 transmets un événement Windows, contrôle les chemins éventuels qu'il contient.
 Ne pas installer le WMR Host dans Data Center uniquement pour tester WinUI.
 
+## Cinquième essai Windows — démarrage et fenêtre WinUI 3 réellement confirmés
+
+**Résultats utilisateur du 6 décembre 2026 à 16 h 43 :**
+- **342 tests Python réussis**, suite de non-régression stable ;
+- `Build-Native.ps1 -Mode Studio` a compilé le cœur, le CLI et
+  `WMR-Studio.exe` sans erreur ;
+- CTest `wmr-native-core` **1/1 PASS** ;
+- au moins deux sessions de diagnostic Windows ont confirmé
+  `RUNNING`, `Responding=True`, et un `MainWindowHandle` valide ;
+- traces : `wWinMain.bootstrap.0x00000000`,
+  `StudioApp.window-created`, `StudioApp.shell-built`,
+  `StudioApp.dashboard-rendered`, puis **`StudioApp.window-activated`**.
+
+**Conclusion vérifiée :** le programme WinUI 3 a démarré, est resté
+réactif et a créé/activé sa fenêtre. Le retour immédiat au prompt
+PowerShell était normal pour cet exécutable graphique ; il ne signifie
+pas un crash. **L'apparence et l'interaction dans les neuf pages restent
+à contrôler visuellement.** Le Host WMR en jeu reste non installé et
+aucune sauvegarde Data Center n'a été modifiée.
+
+### Amélioration suivante : instance unique et retour au premier plan
+
+Dans le code C++ désormais publié, une deuxième exécution depuis le
+**même chemin d'exécutable** réutilise la fenêtre WMR Studio existante :
+mutex Win32 local à la session + nom lié au chemin de l'exécutable,
+vérification de l'exécutable du processus cible, restauration de
+fenêtre minimisée et tentative de mise au premier plan. Windows peut
+refuser le focus ; dans ce cas, WMR clignote dans la barre des tâches.
+
+**Cette modification n'a pas encore été recompilée/testée sur Windows.**
+Les builds validés dans les logs concernent la version immédiatement
+précédente. Validation sans installation dans le jeu :
+
+```powershell
+git pull origin main
+py -3 -m unittest discover -s tests -q
+pwsh -NoProfile -File .\\native\\Build-Native.ps1 -Mode Studio
+& .\\native\\out\\x64\\Wmr.Studio\\Release\\WMR-Studio.exe
+```
+
+Ouvrir ensuite **une deuxième fois** exactement le même exécutable :
+la fenêtre existante doit être restaurée/mise en évidence sans créer
+une deuxième instance persistante. L'interface de mods, le Developer
+Center et l'atlas peuvent ensuite être essayés en **lecture seule**.
+
 ## Prochaine validation
 
 1. Tests CTest `wmr-native-tests` et compilation CMake MSVC.
