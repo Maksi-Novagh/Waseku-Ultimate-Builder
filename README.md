@@ -31,6 +31,8 @@ remains the only proven bootstrap.
 
 The proposed end-to-end product contract is in [RFC WMR-001 (proposal, in French)](docs/RFC_WMR_001_PRODUCT_RUNTIME_SPEC.md): preflight launcher + in-game Hub, legacy plugin/mod load phases, native WMR formats, Steam Workshop state, developer debugging, compatibility and safe recovery. This is a **design proposal, not a released feature**.
 
+**New prototype (Dec 6):** [Launcher, in-game Trainer, WMR C# and JSON hot loading, local DevMods and reversible host installer](docs/WMR_TRAINER_HOT_RELOAD.md). The C# runtime and installer are source-only until Windows validation; the trainer currently has just diagnostic and reversible local speed controls, not money or rack cheats.
+
 See [WMR hybrid modding, examples, compatibility limits and safe local test](docs/WMR_HYBRID_MODDING.md), plus the [architecture](docs/WMR_ARCHITECTURE.md).
 **No Workshop mod is automatically executed or installed by the new source.**
 
