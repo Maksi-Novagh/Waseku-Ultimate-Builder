@@ -94,6 +94,7 @@ struct StudioApp final
 
     void OnLaunched(x::LaunchActivatedEventArgs const&) {
         RequestedTheme(x::ApplicationTheme::Dark);
+        LoadSettings();
         m_window=x::Window();
         m_window.Title(L"WMR Studio — Data Center");
         m_window.AppWindow().Resize(Windows::Graphics::SizeInt32{1330,820});
@@ -119,6 +120,52 @@ private:
         L"Vue générale",L"Mes mods",L"Workshop",L"Developer Center",
         L"Trainer",L"Ultimate Builder",L"Paramètres",L"À propos"};
 
+    fs::path SettingsFile() const {
+        wchar_t folder[16384] = {};
+        const auto count=GetEnvironmentVariableW(L"LOCALAPPDATA",folder,16384);
+        if(count==0||count>=16384)
+            throw wmr::Error("LOCALAPPDATA_UNAVAILABLE");
+        return fs::path(folder)/"WMR"/"Studio"/"settings.json";
+    }
+    void LoadSettings() {
+        try {
+            const auto file=SettingsFile();
+            if(!fs::is_regular_file(file)||wmr::IsUnsafePath(file))return;
+            auto config=wmr::ReadJson(file,16384);
+            if(config.value("schema","")!="wmr.studio.settings.v1")return;
+            if(config.contains("game")&&config.at("game").is_string())
+                m_game=to_hstring(config.at("game").get<std::string>()).c_str();
+            if(config.contains("source")&&config.at("source").is_string())
+                m_source=to_hstring(config.at("source").get<std::string>()).c_str();
+            if(config.contains("atlas")&&config.at("atlas").is_string())
+                m_atlas=to_hstring(config.at("atlas").get<std::string>()).c_str();
+        } catch(...) {
+            // Settings are optional and never authorize code execution.
+        }
+    }
+    void SaveSettings() {
+        const auto file=SettingsFile();
+        fs::create_directories(file.parent_path());
+        if(wmr::IsUnsafePath(file)||wmr::IsUnsafePath(file.parent_path()))
+            throw wmr::Error("UNSAFE_STUDIO_SETTINGS");
+        const auto temp=file.parent_path()/"settings.new";
+        if(wmr::IsUnsafePath(temp))throw wmr::Error("UNSAFE_SETTINGS_TEMP");
+        wmr::Json config={
+            {"schema","wmr.studio.settings.v1"},
+            {"game",to_string(hstring(m_game))},
+            {"source",to_string(hstring(m_source))},
+            {"atlas",to_string(hstring(m_atlas))}
+        };
+        {
+            std::ofstream out(temp,std::ios::binary|std::ios::trunc);
+            if(!out)throw wmr::Error("SETTINGS_WRITE_FAILED");
+            out<<config.dump(2)<<"\n";
+            if(!out)throw wmr::Error("SETTINGS_WRITE_FAILED");
+        }
+        if(!MoveFileExW(temp.c_str(),file.c_str(),
+                         MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+            throw wmr::Error("SETTINGS_SAVE_FAILED");
+    }
     void Status(hstring value){ if(m_footer)m_footer.Text(value); }
     void Title(hstring value,hstring caption){
         auto heading=Stack(7);
@@ -402,9 +449,15 @@ private:
             try{
                 wmr::ValidateGame(fs::path(game.c_str()));
                 wmr::ValidatePackageRoot(fs::path(source.c_str()));
+                const auto oldGame=m_game,oldSource=m_source,oldAtlas=m_atlas;
                 m_game=game.c_str();m_source=source.c_str();m_atlas=atlas.c_str();
+                try { SaveSettings(); }
+                catch(...) {
+                    m_game=oldGame;m_source=oldSource;m_atlas=oldAtlas;
+                    throw;
+                }
                 m_inventory.reset();m_selected.clear();
-                Status(L"Chemins mis à jour pour cette session WMR Studio.");
+                Status(L"Chemins enregistrés dans le profil Windows local WMR Studio.");
             }catch(std::exception const& e){Status(SafeError(e));}
         },true));
         m_page.Children().Append(Card(paths));
