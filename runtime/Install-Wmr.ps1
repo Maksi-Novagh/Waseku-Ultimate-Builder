@@ -127,6 +127,10 @@ if ($Mode -eq 'Restore') {
         @($journalData.files).Count -ne 3) {
         Fail 'UNTRUSTED_WMR_HOST_JOURNAL'
     }
+    if ((Test-Path -LiteralPath $target) -and
+        (Test-Path -LiteralPath $pending)) {
+        Fail 'BOTH_STAGED_AND_INSTALLED_HOST_FOUND_REFUSE_DELETION'
+    }
     $folder = $target
     if (-not (Test-Path -LiteralPath $folder)) { $folder = $pending }
     if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
@@ -134,7 +138,12 @@ if ($Mode -eq 'Restore') {
     }
     NoLink $folder
     $present = @(Get-ChildItem -LiteralPath $folder -Force)
-    if ($present.Count -ne 3) { Fail 'WMR_HOST_FOLDER_CHANGED_REFUSE_DELETION' }
+    $journalNames = @($journalData.files | ForEach-Object { $_.name })
+    if ($present.Count -ne 3 -or
+        @($journalNames | Sort-Object -Unique).Count -ne 3 -or
+        @($present | Where-Object { $_.Name -notin $files }).Count -gt 0) {
+        Fail 'WMR_HOST_FOLDER_CHANGED_REFUSE_DELETION'
+    }
     foreach($entry in $journalData.files) {
         if ($entry.name -notin $files) { Fail 'UNKNOWN_WMR_HOST_FILE_IN_JOURNAL' }
         $file = Join-Path $folder $entry.name
