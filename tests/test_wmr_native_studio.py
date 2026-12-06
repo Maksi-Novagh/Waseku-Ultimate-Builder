@@ -1,0 +1,116 @@
+"""Migration guardrails for native WMR Studio source.
+
+These are structural regression checks; they do NOT replace CTest/MSVC.
+Existing Python tools are retained until their native replacements pass
+behavioral parity on the user's own Windows machine.
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+NATIVE = ROOT / "native"
+
+
+def read(path):
+    return (NATIVE / path).read_text(encoding="utf-8")
+
+
+class NativeWmrStudioSourceTests(unittest.TestCase):
+    def test_pinned_windows_sdk_and_json_release(self):
+        manifest = read("Wmr.Studio/winapp.yaml")
+        cmake = read("CMakeLists.txt")
+        self.assertIn("version: 2.7.0", manifest)
+        self.assertIn("Microsoft.Windows.CppWinRT", manifest)
+        self.assertIn("3.0.260818.1", manifest)
+        self.assertIn("nlohmann/json/releases/download/v3.12.0/json.tar.xz", cmake)
+        self.assertIn("SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa", cmake)
+
+    def test_bcrypt_used_for_native_windows_sha256(self):
+        implementation = read("Wmr.Core/src/Util.cpp")
+        self.assertIn("BCryptOpenAlgorithmProvider", implementation)
+        self.assertIn("BCRYPT_SHA256_ALGORITHM", implementation)
+        self.assertIn("BCryptHashData", implementation)
+        self.assertIn("BCryptFinishHash", implementation)
+        self.assertIn("MOVEFILE_REPLACE_EXISTING", implementation)
+        self.assertNotIn("system(", implementation)
+
+    def test_workshop_scanner_rejects_bad_manifests_and_never_loads_assemblies(self):
+        src = read("Wmr.Core/src/Packages.cpp")
+        for marker in ("ValidateEvents", "HashFile", "INVALID_MANIFEST_FIELDS",
+                       "NOT_DATA_CENTER_WORKSHOP_OR_DEV_ROOT", "DUPLICATE_WMR_MOD_ID",
+                       "EVENT_CAPABILITY_NOT_DECLARED", "code_execution_enabled"):
+            self.assertIn(marker, src)
+        self.assertNotIn("LoadLibrary(", src)
+        self.assertNotIn("Assembly.Load", src)
+        self.assertNotIn("ShellExecute", src)
+
+    def test_native_approvals_require_consent_and_compare_fresh_package_hashes(self):
+        src = read("Wmr.Core/src/Operations.cpp")
+        for marker in ("EXPLICIT_MOD_APPROVAL_REQUIRED",
+                       "WORKSHOP_PACKAGE_CHANGED_RESCAN_REQUIRED",
+                       "enabled-before-", "hash_match_required",
+                       "WMR_NATIVE_APPROVAL_UPDATED", "steam_subscription_verified"):
+            self.assertIn(marker, src)
+        self.assertIn("SafeMode", src)
+        self.assertIn("only_wmr_packages_blocked", src)
+        self.assertIn("legacy_melon_mods_may_still_load", src)
+
+    def test_dev_sync_refuses_unowned_or_changed_folders(self):
+        src = read("Wmr.Core/src/DevSync.cpp")
+        for marker in ("DEV_MOD_NOT_OWNED_BY_WMR", "DEV_MOD_FILES_CHANGED",
+                       "DEV_STAGE_HASH_MISMATCH", "wmr.devstate.json",
+                       "SyncDeveloperPackage", "fs::rename(backup, target"):
+            self.assertIn(marker, src)
+        self.assertNotIn("GameAssembly.dll", src)
+        self.assertNotIn(".save", src)
+
+    def test_fluid_winui_interface_has_all_eight_pages(self):
+        src = read("Wmr.Studio/main.cpp")
+        for marker in ("Windows App SDK", "WinUI 3", "Vue générale", "Mes mods",
+                       "Workshop", "Developer Center", "Trainer", "Ultimate Builder",
+                       "Paramètres", "À propos", "WMR Studio", "Card("):
+            self.assertIn(marker, src)
+        self.assertIn("wmr::Scan", src)
+        self.assertIn("wmr::ApplyApproval", src)
+        self.assertIn("wmr::InspectAtlasSummary", src)
+        self.assertIn("wmr::SafeMode", src)
+        self.assertIn("SaveSettings()", src)
+        self.assertNotIn("subprocess", src)
+        self.assertNotIn("CreateProcessW(", src)
+
+    def test_native_builder_refuses_game_mutations(self):
+        src = read("Wmr.Core/src/Operations.cpp")
+        self.assertIn("designer_room_protected", src)
+        self.assertIn('{"placement_enabled", false}', src)
+        self.assertIn("current_occupancy_verified", src)
+        self.assertIn("legacy_plugins_may_remain_active", src)
+        self.assertNotIn("CheatInsertRack(", src)
+        self.assertNotIn("InstantiateRack(", src)
+
+    def test_build_only_script_has_ctest_and_winapp_restore(self):
+        script = read("Build-Native.ps1")
+        self.assertIn("winapp restore", script)
+        self.assertIn("Visual Studio 18 2026", script)
+        self.assertIn("ctest --test-dir", script)
+        self.assertIn("NATIVE_TESTS_FAILED", script)
+        self.assertNotIn("Install-Wmr.ps1 -Mode Install", script)
+        self.assertNotIn("GameAssembly.dll", script)
+
+    def test_native_cpp_test_suites_cover_all_safety_workflows(self):
+        src = read("Wmr.Core/tests/CoreTests.cpp")
+        for marker in ("TestScanner()", "TestEventsValidation()",
+                       "TestExplicitApprovals()", "TestSafeMode()",
+                       "TestLocalDeveloperSync()", "TestLegacyAndAtlasReadOnly()"):
+            self.assertIn(marker, src)
+        self.assertIn("wmr::Scan", src)
+
+    def test_migration_document_admits_partial_python_parity(self):
+        doc = (ROOT / "docs/WMR_NATIVE_STUDIO.md").read_text(encoding="utf-8")
+        self.assertIn("À migrer", doc)
+        self.assertIn("NRBF", doc)
+        self.assertIn("melonnative", doc.lower().replace("melonloader", "melonnative"))
+        self.assertIn("Ne supprime pas les programmes Python", doc)
+
+
+if __name__ == "__main__":
+    unittest.main()
