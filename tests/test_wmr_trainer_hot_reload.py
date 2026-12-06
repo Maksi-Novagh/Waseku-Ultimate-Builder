@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
 import wmr_launcher
 import wmr_manager
+import wmr_dev
 
 
 def game_fixture(base: Path) -> Path:
@@ -140,6 +141,87 @@ class WmrLauncherTests(unittest.TestCase):
         self.assertNotIn("il2cpp_runtime_invoke(", source)
 
 
+class WmrLocalDeveloperTests(unittest.TestCase):
+    def test_hotload_developer_mod_without_publishing_to_workshop(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            game = game_fixture(base)
+            source = base / "my-project"
+            source.mkdir()
+            manifest = {
+                "schema": "wmr.mod.v1", "id": "sample.hello",
+                "name": "Hello", "version": "0.1.0", "runtime_api": 1,
+                "entry_assembly": "Hello.dll", "entry_type": "Demo.Hello",
+                "capabilities": ["logging", "events.scene"]
+            }
+            manifest_file = source / "wmr.mod.json"
+            payload_file = source / "Hello.dll"
+            manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
+            payload_file.write_bytes(b"synthetic version one")
+            result = wmr_dev.sync(game, manifest_file, payload_file, "999")
+            self.assertFalse(result["approved"])
+            dev_root = game / "UserData/Wmr/DevMods"
+            discovered = wmr_manager.discover(dev_root)
+            self.assertEqual(discovered["source_type"], "local-dev")
+            self.assertFalse(discovered["steam_subscription_verified"])
+            self.assertEqual(discovered["wmr_packages"][0]["id"], "sample.hello")
+            wmr_launcher.apply_approval(game, dev_root, ["999"], True)
+            lock_path = game / "UserData/Wmr/enabled.json"
+            first_lock = json.loads(lock_path.read_text(encoding="utf-8"))
+            self.assertEqual(first_lock["workshop_root"], str(dev_root))
+            first_hash = first_lock["enabled"][0]["sha256"]
+            payload_file.write_bytes(b"synthetic version two")
+            updated = wmr_dev.sync(game, manifest_file, payload_file, "999")
+            self.assertNotEqual(updated["sha256"], first_hash)
+            # Original explicit approval remains hash-bound and does not
+            # silently authorize the new DLL until user accepts it.
+            self.assertEqual(json.loads(lock_path.read_text())["enabled"][0]["sha256"], first_hash)
+            wmr_launcher.apply_approval(game, dev_root, ["999"], True)
+            self.assertEqual(json.loads(lock_path.read_text())["enabled"][0]["sha256"],
+                             updated["sha256"])
+            self.assertFalse((game / "Mods/Hello.dll").exists())
+
+    def test_dev_sync_refuses_to_replace_unowned_user_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            game = game_fixture(base)
+            source = base / "project"
+            source.mkdir()
+            manifest = source / "wmr.mod.json"
+            manifest.write_text(json.dumps({
+                "schema": "wmr.mod.v1", "id": "sample.hello",
+                "name": "Hello", "version": "0.1.0", "runtime_api": 1,
+                "entry_assembly": "Hello.dll", "entry_type": "Demo.Hello",
+                "capabilities": ["logging"]
+            }))
+            payload = source / "Hello.dll"
+            payload.write_bytes(b"not executable")
+            target = game / "UserData/Wmr/DevMods/999"
+            target.mkdir(parents=True)
+            (target / "user-data.txt").write_text("preserve")
+            with self.assertRaisesRegex(wmr_dev.DevSyncError, "NOT_OWNED_BY_WMR"):
+                wmr_dev.sync(game, manifest, payload, "999")
+            self.assertEqual((target / "user-data.txt").read_text(), "preserve")
+
+    def test_dev_sync_requires_matching_validated_manifest_and_no_auto_approval(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            game = game_fixture(base)
+            source = base / "project"
+            source.mkdir()
+            manifest = source / "wmr.mod.json"
+            manifest.write_text(json.dumps({
+                "schema": "wmr.mod.v1", "id": "sample.hello",
+                "name": "Hello", "version": "0.1.0", "runtime_api": 1,
+                "entry_assembly": "Actual.dll", "entry_type": "Demo.Hello",
+                "capabilities": ["logging"]
+            }))
+            payload = source / "Hello.dll"
+            payload.write_bytes(b"not executable")
+            with self.assertRaisesRegex(wmr_dev.DevSyncError, "PAYLOAD_FILENAME"):
+                wmr_dev.sync(game, manifest, payload, "101")
+            self.assertFalse((game / "UserData/Wmr/enabled.json").exists())
+
 class WmrHostHotReloadTests(unittest.TestCase):
     def test_sdk_has_optional_cleanup_and_sample_uses_it(self):
         sdk = (ROOT / "runtime/Wmr.SDK/ModApi.cs").read_text(encoding="utf-8")
@@ -193,6 +275,12 @@ class WmrHostHotReloadTests(unittest.TestCase):
         self.assertIn("Do NOT use speed tools in coop", trainer)
         self.assertNotIn("CheatInsertRack(", trainer)
         self.assertNotIn("SaveGame", trainer)
+
+    def test_host_accepts_only_current_game_local_dev_mods(self):
+        host = (ROOT / "runtime/Wmr.Host/Loader.cs").read_text(encoding="utf-8")
+        self.assertIn('"DevMods"', host)
+        self.assertIn('"Wmr", "DevMods"', host)
+        self.assertIn("UNSAFE_LOCAL_DEV_PACKAGE_ROOT", host)
 
     def test_safemode_disables_both_wmr_loading_and_trainer(self):
         host = (ROOT / "runtime/Wmr.Host/Loader.cs").read_text(encoding="utf-8")
