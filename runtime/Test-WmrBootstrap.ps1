@@ -25,6 +25,59 @@ function OneFile([string]$base, [string]$relative) {
     return (ExistsLeaf (Join-Path $base $relative))
 }
 
+function InspectAlternateProxies([string]$gameRoot) {
+    $records = @()
+    # These are the exact DLL names blocked by live_loader_smoke.py.
+    foreach ($name in @('winhttp.dll', 'winmm.dll')) {
+        $path = Join-Path $gameRoot $name
+        $entry = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if ($null -eq $entry) { continue }
+        $reparse = (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+        $detail = [ordered]@{
+            name = $name
+            bytes = $null
+            sha256 = $null
+            signature_status = 'NOT_CHECKED'
+            claimed_company = $null
+            claimed_product = $null
+            inspection = 'NOT_INSPECTED'
+            reparse_point = $reparse
+        }
+        if ($reparse -or $entry.PSIsContainer) {
+            $detail.inspection = 'UNSAFE_LINK_OR_NOT_A_REGULAR_FILE'
+        } else {
+            $detail.bytes = [int64]$entry.Length
+            if ($detail.bytes -gt 134217728) {
+                $detail.inspection = 'FILE_TOO_LARGE_FOR_HASH'
+            } else {
+                try {
+                    $detail.sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+                    $detail.inspection = 'READ_ONLY_HASH_OK'
+                } catch {
+                    $detail.inspection = 'HASH_UNAVAILABLE'
+                }
+            }
+            try {
+                $signature = Get-AuthenticodeSignature -LiteralPath $path -ErrorAction Stop
+                $detail.signature_status = [string]$signature.Status
+            } catch {
+                $detail.signature_status = 'UNAVAILABLE'
+            }
+            try {
+                $version = $entry.VersionInfo
+                if ($null -ne $version) {
+                    $detail.claimed_company = [string]$version.CompanyName
+                    $detail.claimed_product = [string]$version.ProductName
+                }
+            } catch {
+                # PE version resources can be missing or malformed.
+            }
+        }
+        $records += [pscustomobject]$detail
+    }
+    return $records
+}
+
 try {
     $phase = 'RESOLVE_GAME'
     $game = (Resolve-Path -LiteralPath $GameDir -ErrorAction Stop).ProviderPath
@@ -69,6 +122,9 @@ try {
     # Never use $host as a local filename-check variable.
     $wmrHostDllPresent = OneFile $game 'Mods/Wmr.Host/Wmr.Host.dll'
     $hostJournal = OneFile $game 'UserData/Wmr/host-install.json'
+    $alternateProxies = @(InspectAlternateProxies $game)
+    $alternateProxyNames = @($alternateProxies | ForEach-Object { $_.name })
+    $alternateProxyConflict = ($alternateProxies.Count -gt 0)
     $gameRunning = @(Get-Process -Name 'Data Center' -ErrorAction SilentlyContinue).Count -gt 0
 
     $phase = 'INSPECT_BUILD_WORKSPACE'
@@ -84,11 +140,13 @@ try {
     $workspaceLayout = $stageMelon -and $candidateNative -and
         $candidateManifest -and $candidateCpp2il
     $backupConflict = (ExistsDir $backup) -or $statePresent
-    $canReviewPrepare = ((-not $backupConflict) -and (-not $wmrHostDllPresent) -and (-not $hostJournal) -and (-not $gameRunning) -and (-not $melon) -and (-not $proxy) -and $workspaceLayout)
+    $canReviewPrepare = ((-not $backupConflict) -and (-not $wmrHostDllPresent) -and (-not $hostJournal) -and (-not $gameRunning) -and (-not $melon) -and (-not $proxy) -and (-not $alternateProxyConflict) -and $workspaceLayout)
     $category = if ($loaderReady) {
         'REVERSIBLE_LOADER_PRESENT'
     } elseif ($backupConflict -and -not $loaderReady) {
         'INCOMPLETE_OR_CONFLICTING_LOADER_SESSION_REVIEW_MANUALLY'
+    } elseif ($alternateProxyConflict) {
+        'ALTERNATE_PROXY_PRESENT_REQUIRES_REVIEW'
     } elseif (-not $melon -and $workspaceLayout) {
         'LOADER_ABSENT_COMPILED_CANDIDATE_PRESENT'
     } elseif (-not $melon) {
@@ -100,6 +158,8 @@ try {
         'Build-Wmr.ps1 then Install-Wmr.ps1 -Mode Preview'
     } elseif ($backupConflict) {
         'STOP: examine existing backup and current Mods/UserData; NEVER run prepare or restore blindly'
+    } elseif ($alternateProxyConflict) {
+        'STOP: inspect winhttp.dll/winmm.dll origin and compatibility; do not rename, remove, or bypass this guard'
     } elseif ($canReviewPrepare) {
         'Candidate files exist. Inspect compat/melonloader/live_loader_smoke.py prepare --live-test; it performs independent provenance preflight and may alter the game only with explicit consent.'
     } else {
@@ -113,6 +173,9 @@ try {
         game_running=$gameRunning
         game_loader_dll_present=$melon
         game_loader_proxy_present=$proxy
+        alternate_proxy_conflict=$alternateProxyConflict
+        conflicting_proxy_names=$alternateProxyNames
+        conflicting_proxy_files=$alternateProxies
         game_interop_dll_present=$interop
         game_il2cpp_corlib_present=$corlib
         game_unity_core_present=$unity
