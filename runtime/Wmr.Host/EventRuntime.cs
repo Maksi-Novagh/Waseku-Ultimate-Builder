@@ -33,6 +33,7 @@ namespace Wmr.Host
             public string ModId { get; set; }
             public EventFile File { get; set; }
             public long NextRunTick { get; set; }
+            public string ApprovalFingerprint { get; set; }
         }
 
         private static void CheckMessages(string[] messages, bool allowsScene)
@@ -94,13 +95,24 @@ namespace Wmr.Host
                 throw new InvalidDataException("EVENT_SCENE_CAPABILITY_REQUIRED");
             if (data.OnInterval.Length > 0 && !approved.Capabilities.Contains("events.update"))
                 throw new InvalidDataException("EVENT_INTERVAL_CAPABILITY_REQUIRED");
+            var existing = _eventPacks.FindIndex(x => x.ModId == approved.ModId);
+            if (existing >= 0 &&
+                _eventPacks[existing].ApprovalFingerprint == ApprovalKey(approved))
+                return; // identical approved payload and capabilities
+
             var entry = new RunningEventPack {
                 ModId = approved.ModId,
                 File = data,
-                NextRunTick = Environment.TickCount64 + data.IntervalSeconds * 1000L
+                NextRunTick = Environment.TickCount64 + data.IntervalSeconds * 1000L,
+                ApprovalFingerprint = ApprovalKey(approved)
             };
-            _eventPacks.Add(entry);
-            DebugLine("Loaded no-code event mod: " + approved.ModId);
+            // Entire new JSON was validated before changing the old pack.
+            if (existing >= 0)
+                _eventPacks[existing] = entry;
+            else
+                _eventPacks.Add(entry);
+            DebugLine((existing >= 0 ? "HOT RELOADED" : "Loaded") +
+                " no-code event mod: " + approved.ModId);
             foreach (var message in data.OnLoad)
                 EventLog(approved.ModId, message);
         }
