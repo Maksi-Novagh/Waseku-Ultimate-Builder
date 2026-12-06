@@ -1,0 +1,62 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "vs2026-x64",
+      "displayName": "Windows x64 · WMR Studio (WinUI 3)",
+      "generator": "Visual Studio 18 2026",
+      "binaryDir": "${sourceDir}/out/x64",
+      "architecture": "x64",
+      "cacheVariables": {
+        "WMR_BUILD_GUI": "ON",
+        "WMR_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "vs2026-core",
+      "displayName": "Windows x64 · Core and CLI only",
+      "generator": "Visual Studio 18 2026",
+      "binaryDir": "${sourceDir}/out/core",
+      "architecture": "x64",
+      "cacheVariables": {
+        "WMR_BUILD_GUI": "OFF",
+        "WMR_BUILD_TESTS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "release-studio",
+      "configurePreset": "vs2026-x64",
+      "configuration": "Release"
+    },
+    {
+      "name": "release-core",
+      "configurePreset": "vs2026-core",
+      "configuration": "Release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "release-studio",
+      "configurePreset": "vs2026-x64",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "release-core",
+      "configurePreset": "vs2026-core",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
