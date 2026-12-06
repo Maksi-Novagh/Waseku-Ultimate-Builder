@@ -34,7 +34,7 @@ cœur de gestion des packages ne dépendent plus de Python.
 
 ### Compléments de la première itération
 
-Le code comporte maintenant **neuf pages** (nouvelle page `Profils & Coop`). Le moteur C++ implémente aussi `ExportProfile`, `CompareProfiles` et `DiagnoseStartup` : export local avec `workshop_root` masqué, comparaison versions/empreintes et compteurs prudents d'erreurs WMR. Ces fonctionnalités ne vérifient ni les vieux mods Melon ni l'état réel du multijoueur.
+La version précédente comportait **neuf pages** (nouvelle page `Profils & Coop`). Le moteur C++ implémente aussi `ExportProfile`, `CompareProfiles` et `DiagnoseStartup` : export local avec `workshop_root` masqué, comparaison versions/empreintes et compteurs prudents d'erreurs WMR. Ces fonctionnalités ne vérifient ni les vieux mods Melon ni l'état réel du multijoueur.
 
 CLI supplémentaire (après compilation) :
 
@@ -51,7 +51,7 @@ L'export de profil **ne se réimporte pas comme verrou d'approbation**. Il sert 
 ## UI WinUI 3
 
 L'interface native est construite en C++/WinRT avec des contrôles WinUI 3, une
-palette sombre inspirée de Fluent, des cartes d'état, une barre latérale et neuf pages.
+palette sombre inspirée de Fluent, des cartes d'état, une barre latérale et dix pages.
 
 | Page | État actuel |
 | --- | --- |
@@ -64,6 +64,7 @@ palette sombre inspirée de Fluent, des cartes d'état, une barre latérale et n
 | Ultimate Builder | Résumé natif de l'atlas (1049 positions) en lecture seule |
 | Paramètres | Chemins du jeu, Workshop ou DevMods, Atlas et Safe Mode explicite |
 | À propos | Version, sécurité et limitations |
+| Connexion au jeu | État du Host dans Data Center, heartbeat et demande de rechargement approuvé |
 
 **Pas encore implémentés dans cette première fenêtre :** navigateur ISteamUGC connecté,
 éditeur visuel Blueprint, éditeur complet de mods, profiler temps CPU par mod, publishers
@@ -379,6 +380,24 @@ Ouvrir ensuite **une deuxième fois** exactement le même exécutable :
 la fenêtre existante doit être restaurée/mise en évidence sans créer
 une deuxième instance persistante. L'interface de mods, le Developer
 Center et l'atlas peuvent ensuite être essayés en **lecture seule**.
+
+## Intégration Data Center — nouveau pont WMR v0.2 (source)
+
+Le projet vient d'ajouter un **dixième onglet** WinUI 3 « Connexion au jeu »
+avec affichage du PID du jeu, état vivant du WMR Host, nombre de mods C#
+et de packs JSON, Safe Mode, état de l'overlay et dernier acquittement.
+
+La nouvelle API C++ vérifie le processus Data Center.exe réel et la
+fraîcheur de l'état JSON avant de considérer le Host connecté. Un clic
+explicite peut demander au Host un hot reload des mods **déjà approuvés**.
+Le Host consomme cette demande sur son thread Unity, sans accéder au
+Trainer ni aux sauvegardes. Le SDK/Host C# et la compilation WinUI
+**après l'ajout du pont** restent à valider sur Windows.
+
+Suivre la [procédure d'installation, test zéro mod, hot reload EventPack
+et restauration](WMR_DATA_CENTER_INTEGRATION.md). Le Host ne peut pas
+être installé depuis cet environnement : la phase d'installation doit être
+réalisée localement après lecture du Preview.
 
 ## Prochaine validation
 
