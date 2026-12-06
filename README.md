@@ -31,7 +31,9 @@ remains the only proven bootstrap.
 
 The proposed end-to-end product contract is in [RFC WMR-001 (proposal, in French)](docs/RFC_WMR_001_PRODUCT_RUNTIME_SPEC.md): preflight launcher + in-game Hub, legacy plugin/mod load phases, native WMR formats, Steam Workshop state, developer debugging, compatibility and safe recovery. This is a **design proposal, not a released feature**.
 
-**New prototype (Dec 6):** [Launcher, in-game Trainer, WMR C# and JSON hot loading, local DevMods and reversible host installer](docs/WMR_TRAINER_HOT_RELOAD.md). The C# runtime and installer are source-only until Windows validation; the trainer currently has just diagnostic and reversible local speed controls, not money or rack cheats.
+**Nouvelle migration native (6 décembre) :** [WMR Studio C++20 + WinUI 3](docs/WMR_NATIVE_STUDIO.md) regroupe l'analyse Workshop/DevMods, les approbations SHA-256, le Safe Mode, les profils et le diagnostic dans une interface Windows sombre à neuf sections. Le gestionnaire CLI `wmr-native.exe` partage le même cœur C++; **aucun script Python n'est exécuté par cette application**. Le nouveau C++ et WinUI nécessitent encore une compilation et des tests sur Windows. L'ancienne suite de **325 tests Python** et les quatre projets .NET WMR ont déjà réussi sur le PC de l'utilisateur, mais ces résultats ne valident pas encore WinUI. Ne pas supprimer les anciens outils Python tant que les fonctions NRBF, AtlasProbe, legacy et moteur de build n'ont pas atteint la parité.
+
+**WMR Host en jeu :** [Launcher/Trainer et hot loading C#/JSON](docs/WMR_TRAINER_HOT_RELOAD.md) ; l'hôte est compilé sous Windows mais **pas encore installé ou testé dans Data Center**. Le trainer ne propose actuellement que des diagnostics et une vitesse locale réversible, sans triche d'inventaire ou construction.
 
 See [WMR hybrid modding, examples, compatibility limits and safe local test](docs/WMR_HYBRID_MODDING.md), plus the [architecture](docs/WMR_ARCHITECTURE.md).
 **No Workshop mod is automatically executed or installed by the new source.**
@@ -171,6 +173,7 @@ See [MelonLoader v108 compatibility plan](docs/MELONLOADER_108_FIX.md). After a 
 - \`docs/\` — documented facts, assumptions, safety, roadmap
 - \`mod/\` — experimental runtime-probe documentation (not required for offline planning)
 - `runtime/` — WMR .NET 6 SDK, managed host, Workshop metadata scanner and author sample (source-only)
+- `native/` — WMR Studio C++20/WinUI 3, C++ CLI, module core, tests CTest et scripts de build Windows (non validés sur le PC à cette étape)
 
 **Protected area:** the single historical `OTHER` point belongs to the **Designer Room**, reached through the engineer's computer. It is deliberately out of scope for rack planning, placement and automatic matching with BaseScene. Mapping it is optional future **read-only** work. See [the protection policy](docs/DESIGNER_ROOM_POLICY.md).
 
