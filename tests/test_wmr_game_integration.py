@@ -36,11 +36,10 @@ class WmrGameBridgeContracts(unittest.TestCase):
 
     def test_runtime_hook_runs_on_main_thread_and_reports_shutdown(self):
         host = source("runtime/Wmr.Host/Loader.cs")
-        trainer = source("runtime/Wmr.Host/Trainer.cs")
         self.assertIn("public override void OnUpdate()", host)
         self.assertIn("BridgeTick();", host)
-        self.assertIn("public override void OnDeinitializeMelon()", trainer)
-        self.assertIn("BridgeShutdown();", trainer)
+        self.assertIn("public override void OnDeinitializeMelon()", host)
+        self.assertIn("BridgeShutdown();", host)
 
     def test_bridge_commands_do_not_bypass_approval_or_allow_trainer_actions(self):
         bridge = source("runtime/Wmr.Host/StudioBridge.cs")
@@ -94,7 +93,7 @@ class WmrGameBridgeContracts(unittest.TestCase):
 
     def test_studio_exposes_connection_and_manual_hot_reload(self):
         ui = source("native/Wmr.Studio/main.cpp")
-        self.assertIn("static constexpr int tabs=10;", ui)
+        self.assertIn("static constexpr int tabs=8;", ui)
         self.assertIn('L"Connexion au jeu"', ui)
         self.assertIn("void GameConnection()", ui)
         self.assertIn("wmr::ReadGameBridgeStatus", ui)
