@@ -122,7 +122,7 @@ class WmrGameBridgeContracts(unittest.TestCase):
         self.assertIn('if (command == "game-bridge")', cli)
         self.assertIn('if (command == "game-reload")', cli)
         self.assertIn("TestGameBridgeRejectsMissingStaleAndUnverifiedProcess()", tests)
-        self.assertIn("8 regression suites PASS", tests)
+        self.assertIn("9 regression suites PASS", tests)
 
     def test_host_installer_is_once_and_rollback_protected(self):
         install = source("runtime/Install-Wmr.ps1")
