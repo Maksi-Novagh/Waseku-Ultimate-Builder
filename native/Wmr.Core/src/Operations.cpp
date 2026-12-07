@@ -132,6 +132,78 @@ Json Preflight(const fs::path& source, const std::optional<fs::path>& workshop) 
     return data;
 }
 
+// Translate the existing native preflight, independent MelonMod probe and
+// WMR Host reader results into a single Studio-facing decision. This pure
+// helper does not read or write any game files, and its output is never a
+// permission to install or execute code.
+//
+// Both read-only status readers require a fresh heartbeat AND a process whose
+// image path matches exactly this game's Data Center.exe before reporting
+// connected=true. The helper does not weaken those readers.
+Json ExplainGameIntegrationGate(const Json& bootstrap,
+                                const Json& probe, const Json& bridge) {
+    if (!bootstrap.is_object() ||
+        bootstrap.value("category", std::string{}) !=
+            "WMR_NATIVE_DATA_CENTER_PREFLIGHT")
+        throw Error("INVALID_NATIVE_BOOTSTRAP_STATUS");
+
+    const bool foreign = bootstrap.value("alternate_proxy_conflict", false);
+    const bool loaderLayout = bootstrap.value("reversible_loader_ready", false);
+    const bool probeValid = probe.is_object() &&
+        probe.value("schema", std::string{}) == "wub.probe.result.v1" &&
+        probe.value("read_only", false);
+    const bool bridgeValid = bridge.is_object() &&
+        bridge.value("schema", std::string{}) == "wmr.bridge.status.v1" &&
+        bridge.value("read_only", false);
+    const bool probeLive = probeValid && probe.value("connected", false);
+    const bool hostLive = bridgeValid && bridge.value("connected", false);
+    const bool hostInstalled = bridgeValid &&
+        bridge.value("host_installed", false);
+
+    const char* category = nullptr;
+    const char* nextGate = nullptr;
+    if (foreign) {
+        category = "BLOCKED_FOREIGN_PROXY";
+        nextGate = "USE_SEPARATE_CLEAN_AUTHORIZED_STEAM_INSTALL";
+    } else if (!loaderLayout) {
+        category = "BOOTSTRAP_NOT_READY";
+        nextGate = "REVIEW_REVERSIBLE_LOADER_IN_CLEAN_AUTHORIZED_INSTALL";
+    } else if (!probeValid || !bridgeValid) {
+        category = "STATUS_DIAGNOSTIC_UNAVAILABLE";
+        nextGate = "REVIEW_READ_ONLY_PROBE_AND_HOST_STATUS";
+    } else if (hostLive) {
+        category = "HOST_CONNECTED";
+        nextGate = "REVIEW_LIVE_HOST_WITHOUT_AUTOMATIC_MOD_INSTALL";
+    } else if (hostInstalled) {
+        category = "HOST_NOT_CONNECTED";
+        nextGate = "REVIEW_HOST_LOGS_OR_STALE_HEARTBEAT";
+    } else if (probeLive) {
+        category = "INDEPENDENT_PROBE_CONNECTED";
+        nextGate = "RESTORE_PROBE_AND_REVIEW_HEADLESS_HOST_ON_CLEAN_INSTALL";
+    } else {
+        category = "PROBE_CALLBACK_NOT_VERIFIED";
+        nextGate = "VERIFY_INDEPENDENT_PROBE_CALLBACK_FIRST";
+    }
+
+    return {
+        {"schema", "wmr.studio.integration-gate.v1"},
+        {"category", category},
+        {"next_gate", nextGate},
+        {"game_app_id", AppId},
+        {"foreign_proxy_conflict", foreign},
+        {"reversible_loader_layout_present", loaderLayout && !foreign},
+        {"independent_probe_live", probeLive && !foreign && loaderLayout},
+        {"host_live", hostLive && !foreign && loaderLayout},
+        {"host_file_present", hostInstalled},
+        {"can_install_host_automatically", false},
+        {"steam_entitlement_verified", false},
+        {"game_files_modified", false},
+        {"game_saves_read_or_written", false},
+        {"read_only", true},
+        {"note", "This is an advisory integration gate. It cannot grant game entitlement or prove that an arbitrary installed DLL is authorized."}
+    };
+}
+
 Json PreviewApproval(const Inventory& inventory,
                      const std::vector<std::string>& selected) {
     if (selected.empty() || selected.size() > 64)
