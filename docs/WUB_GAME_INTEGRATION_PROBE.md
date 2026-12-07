@@ -14,29 +14,62 @@ The C# probe uses **only MelonLoader APIs**, no UnityEngine/IL2CPP-generated typ
 The native game-probe command requires a recent heartbeat, correct application ID and schema, the presence of the installed probe DLL, and a process ID whose actual executable path matches the selected Data Center.exe.
 WMR Host connected is deliberately separate from WUB probe connected.
 
+## 2026-12-07 — Reference-free fixture and official API reference
+
+The initial Windows integration run confirmed:
+- Native C++/Studio compile **PASS** and CTest 1/1 **PASS**.
+- The previous C# build stopped at MELONLOADER_REFERENCE_FOLDER_NOT_FOUND:
+  the formerly patched managed stage was not in LOCALAPPDATA.
+- The old rollback fixture then stopped at BUILD_PROBE_FIRST solely because
+  it depended on that missing compiled DLL.
+- Real-game preflight confirmed foreign winmm.dll, no installed MelonLoader,
+  no reversible bootstrap journal, and a disconnected native game-probe reader.
+
+We **do not require the private Online-Fix source** to compile WUB.
+The fixture has now been made independent of every real DLL: it uses
+non-executable synthetic placeholder bytes in a fresh Windows TEMP directory,
+tests installer SHA-256 and rollback, then deletes the entire fixture.
+The test-only FixtureOnly option is constrained to that exact TEMP layout.
+
+For C# compilation when the patched managed stage is missing, choose the
+explicit UseOfficialReference option:
+
+    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1 -UseOfficialReference
+
+The new Get-WubMelonReference.ps1 fetches only the official v0.7.3 Windows
+GitHub release archive from LavaGang, checks its **full archive SHA-256**
+against 5b2b2f3d1cd42b59ec886c5bdc2663edae87a0097a4f4a8f58c0965a99dda416
+(as published in the official GitHub release metadata), and extracts only
+the managed net6 MelonLoader.dll into LOCALAPPDATA/WUB/References.
+It **never executes or installs the official loader**. This is a compilation
+API reference, not a Unity 6 patched runtime and not proof of game
+compatibility. The authenticated game install and foreign proxy blocker
+remain unchanged.
+
+The official download is opt-in. If unavailable, the build prints a clear
+diagnostic instead of silently substituting an unknown DLL.
+
 ## Safe commands to run NOW on the current Windows installation
 
 From repo root:
 
     git pull origin main
     pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Studio
-    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1
+    pwsh -NoProfile -File .\tests\Test-WubProbeFixture.ps1
+    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1 -UseOfficialReference
 
     $game = 'D:\SteamLibrary\steamapps\common\Data Center'
     pwsh -NoProfile -File .\runtime\Test-WubGameProbe.ps1 -Mode Status -GameDir $game
     & .\native\out\x64\Release\wmr-native.exe game-probe --game-dir $game
 
-Optional **offline rollback fixture** (only after the C# build succeeds):
-
-    pwsh -NoProfile -File .\tests\Test-WubProbeFixture.ps1
-
-This creates a fake Data Center directory in Windows TEMP, installs the
-probe into that *fixture*, checks SHA-256, restores it, and proves an existing
-fake plugin was untouched. It does NOT run the DLL or access your real game.
+The **offline rollback fixture** is intentionally run BEFORE the C# build.
+It needs no MelonLoader DLL, .NET SDK, Internet connection or Windows game
+installation. It creates a fake Data Center directory in Windows TEMP,
+copies synthetic non-executable bytes there, checks SHA-256 and the rollback
+journal, restores them, and checks that an existing fake plugin was untouched.
 A successful fixture does not establish a working in-game loader.
 
-All four actions above are build or **read-only diagnosis**; none installs or runs a probe in the game. The C# build uses the patched local MelonLoader reference under LOCALAPPDATA/WasekuMelonLoaderCompat/stage/MelonLoader/net6.
-Pass -LoaderNet6 followed by a trusted folder if pinned *locally built* references are elsewhere. The build does **not** copy a DLL into Data Center.
+These actions run the **native build, an isolated synthetic fixture, an offline probe build, and read-only game diagnostics**. No command installs or runs a probe in the real game. By default, the C# build uses the patched local stage under LOCALAPPDATA/WasekuMelonLoaderCompat/stage/MelonLoader/net6; with UseOfficialReference it uses the verified upstream compile-only cache instead. You can also supply LoaderNet6 with a trusted, previously built local reference directory. The build does **not** copy a DLL into Data Center.
 
 ### Current known blocking condition
 
