@@ -32,6 +32,18 @@ This checksum identifies **that specific local archive**. A later source revisio
 - The installer refuses mixed/unreviewed DLL proxies. No assumption that
   a third-party dlllist.txt can safely load the MelonLoader bootstrap.
 
+## WMR Host compile-only milestone (2026-12-07)
+
+Two local Windows builds compiled Wmr.SDK and minimal Wmr.Host successfully
+against the pinned official MelonLoader 0.7.3 managed reference, without
+opening or modifying Data Center. Three C# warnings were caused only by
+fields from the excluded Unity IMGUI overlay. They have been moved to the
+optional overlay source, and the minimal Host now fails on compiler
+warnings. **A new Windows build after these source changes is still pending.**
+
+This does **not** prove that MelonLoader can load the Host or that WUB is
+ready to distribute as a functioning mod runner.
+
 ## First-run and distribution work now in source
 
 - Steam registry + Steam libraryfolders.vdf native C++ discovery (including
