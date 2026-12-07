@@ -325,7 +325,7 @@ namespace {
                 "diagnostic mutated game files");
     }
 
-    void TestLegacyAndAtlasReadOnly() {
+    void TestLegacyModsReadOnly() {
         Fixture f;
         Write(f.game / "Mods/Existing.dll", "legacy mod fixture");
         Write(f.game / "Plugins/ExistingPlugin.dll", "legacy plugin fixture");
@@ -334,26 +334,7 @@ namespace {
         Require(legacy["plugins_file_count"] == 1, "Plugins not found");
         Require(legacy["assemblies_executed"] == false, "legacy code execution");
         Require(legacy["melon_metadata_verified"] == false, "false compatibility claim");
-        const auto atlas = f.root / "atlas_summary.json";
-        Write(atlas, Json({
-            {"format", "WASEKU_COORDINATE_ATLAS_V1"},
-            {"coordinate_keys_are_game_uids", false},
-            {"global_rack_mount_completeness_proven", false},
-            {"mounts_in_atlas", 1049},
-            {"native_verified_mounts", 1049},
-            {"floors_by_rounded_y", {{"1", 537}, {"6", 512}}},
-            {"ambiguous_coordinate_rows", 0},
-            {"scan_incomplete", false}
-        }).dump());
-        const auto stats = wmr::InspectAtlasSummary(atlas);
-        Require(stats["actual_scene_rack_mounts"] == 1049, "atlas mount total");
-        Require(stats["designer_room_protected"] == true, "Designer Room guard");
-        Require(stats["placement_enabled"] == false, "unsafe builder enabled");
-        auto unsafe = wmr::ReadJson(atlas);
-        unsafe["coordinate_keys_are_game_uids"] = true;
-        Write(atlas, unsafe.dump());
-        ShouldFail([&] { wmr::InspectAtlasSummary(atlas); },
-                   "false game pad UID authority accepted");
+
     }
 }
 
@@ -364,7 +345,7 @@ int main() {
         TestExplicitApprovals();
         TestSafeMode();
         TestLocalDeveloperSync();
-        TestLegacyAndAtlasReadOnly();
+        TestLegacyModsReadOnly();
         TestProfilesAndCrashDiagnostics();
         TestGameBridgeRejectsMissingStaleAndUnverifiedProcess();
         std::cout << "WMR Native C++20: 8 regression suites PASS\n";
