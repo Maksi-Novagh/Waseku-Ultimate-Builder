@@ -95,7 +95,14 @@ Optional synthetic rollback test after building the probe:
 
     pwsh -NoProfile -File .\tests\Test-WubProbeFixture.ps1
 
-All new probe code and the rollback fixture still need Windows validation.
+The rollback fixture no longer depends on a compiled DLL. If the patched
+MelonLoader stage is missing, build the C# probe using the **official pinned
+compile-only reference** (without changing your game):
+
+    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1 -UseOfficialReference
+
+These new changes still need Windows validation. The real-game loader remains
+blocked on the current foreign-proxy installation.
 
 ## Next milestone
 
