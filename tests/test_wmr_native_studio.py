@@ -191,7 +191,7 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         tests = read("Wmr.Core/tests/CoreTests.cpp")
         self.assertIn("Wmr.Core/src/Profiles.cpp", cmake)
         self.assertIn("TestProfilesAndCrashDiagnostics()", tests)
-        self.assertIn("10 regression suites PASS", tests)
+        self.assertIn("11 regression suites PASS", tests)
         self.assertNotIn("GameAssembly.dll", read("Wmr.Core/src/Profiles.cpp"))
         self.assertNotIn("InstantiateRack(", read("Wmr.Core/src/Profiles.cpp"))
 
