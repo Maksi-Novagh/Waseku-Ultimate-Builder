@@ -14,7 +14,7 @@ endif()
 add_executable(WmrStudio WIN32 main.cpp app.manifest)
 target_compile_features(WmrStudio PRIVATE cxx_std_20)
 target_link_libraries(WmrStudio PRIVATE wmr_core WindowsApp.lib OneCoreUap.lib
-    Microsoft.WindowsAppRuntime.Bootstrap.lib shell32.lib)
+    Microsoft.WindowsAppRuntime.Bootstrap.lib shell32.lib ole32.lib)
 target_include_directories(WmrStudio PRIVATE "${WMR_WINAPP_DIR}/include")
 target_link_directories(WmrStudio PRIVATE "${WMR_WINAPP_DIR}/lib/${WMR_WINAPP_ARCH}")
 target_compile_definitions(WmrStudio PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
