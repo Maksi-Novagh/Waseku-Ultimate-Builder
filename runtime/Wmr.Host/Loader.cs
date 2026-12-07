@@ -332,8 +332,11 @@ namespace Wmr.Host
 
         public override void OnDeinitializeMelon()
         {
-            // Preserve Studio heartbeat shutdown after removing the gameplay trainer.
             BridgeShutdown();
+            // The game is quitting. Hot-reloadable mods must release their resources.
+            foreach (var item in _running.ToArray())
+                if (item.Mod is Wmr.SDK.IWmrHotReloadable)
+                    TryUnloadManaged(item);
         }
 
         private void Disable(RunningMod item, string reason)
