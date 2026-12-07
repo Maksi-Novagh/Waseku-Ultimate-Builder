@@ -1,0 +1,120 @@
+# WUB — Public release strategy / first-run quality gates
+
+**Priority since 2026-12-07:** a reliable and approachable **mod loader first**.
+The offline map, trainer and shop remain on the product roadmap but are
+**post-release enhancements**. A working Studio window alone is not a
+validated mod loader or a stable public release.
+
+## What is actually verified?
+
+- Native C++20 Core, CLI, CTest and WinUI 3 Studio built successfully on the
+  author's Windows machine on Dec 7. A Studio process was responsive and had
+  the correct WUB title.
+- Core built and passed CTest **after MAP0** changes on Dec 7. The manual
+  map-summary command in the initial log pointed at .jsonm (typo), so
+  it did not test real CLI JSON parsing.
+- The patched MelonLoader support module loaded in a reversible Steam test
+  on Dec 4, but **WUB-managed MelonLoader mod/plugin launch and WMR Host have
+  not been validated** after the repository cleanup.
+- The installer refuses mixed/unreviewed DLL proxies. No assumption that
+  a third-party dlllist.txt can safely load the MelonLoader bootstrap.
+
+## First-run and distribution work now in source
+
+- Steam registry + Steam libraryfolders.vdf native C++ discovery (including
+  secondary libraries), capped inputs and a normal manual path selection.
+- An empty or invalid game directory displays a friendly setup screen instead
+  of making the whole dashboard unavailable.
+- The My Mods view inventories existing Mods/ and Plugins/ DLL filenames
+  without executing them, with explicit unverified status.
+- A native Windows **portable preview** packager:
+  native/Publish-WUB.ps1. It compiles from the current clean Git revision,
+  requires CTest success and smoke-checks the offline native CLI before
+  assembling an x64 ZIP containing App/WUB.exe, App/wmr-native.exe and the
+  locally built app-side DLL dependencies. A SHA-256 manifest, source commit
+  and README-FIRST.txt describe what is included and what is not verified.
+- Package does **not** contain the game, MelonLoader, game saves, Workshop
+  mods, third-party proxy DLLs, or a Python runtime.
+- The script does **not** upload or release an artifact on GitHub.
+
+These changes are **pending a new Windows build and end-to-end testing**.
+Do not post the archive as a stable WUB release until those checks pass.
+
+## Developer: create a local portable preview
+
+Windows x64, with PowerShell 7, VS 2026 C++, CMake, Git, WinApp CLI, and
+the required Windows App SDK/Visual C++ developer environment installed:
+
+    git pull origin main
+    pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Studio
+    & .\native\out\x64\Release\wmr-native.exe discover
+    & .\native\out\x64\Release\wmr-native.exe map-summary --file .\native\examples\wub-synthetic-map.json
+    pwsh -NoProfile -File .\native\Publish-WUB.ps1 -Version '0.1.0-preview.1'
+
+The publish script builds and runs CTest itself; the first explicit build
+above is optional. It outputs native/dist/WUB-0.1.0-preview.1-win-x64.zip
+plus a SHA-256 of that ZIP. It refuses to overwrite an existing ZIP.
+
+If the publish gate fails, fix the **first** failure, rebuild and rerun; do
+not disable the tests or edit game files to make publishing succeed.
+
+## End-user: portable preview requirements
+
+For a framework-dependent unpackaged WinUI 3 app on an unfamiliar PC:
+
+1. Install the supported **Windows App SDK 2.7** runtime (not the WinApp CLI
+   developer tool), as documented by Microsoft.
+2. Install the Microsoft **Visual C++ x64 Redistributable**.
+3. Extract the **entire** ZIP, then double-click App/WUB.exe. Do not
+   separate the executable from its DLLs.
+4. WUB searches the Steam registry and library folders. If Data Center is
+   installed in an unusual location, configure its folder under Settings.
+5. The app does not require Python or Visual Studio to **run**. The build
+   machine needs development tools; the end-user PC does not.
+
+Microsoft documentation:
+- [Unpackaged framework-dependent deployment](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/deploy-unpackaged-apps)
+- [Deploy WinUI unpackaged](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/unpackage-winui-app)
+- [Windows App SDK downloads](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/downloads)
+
+A ZIP is a **portable preview**, not a signed MSI/MSIX installer. Windows
+may warn about a downloaded unsigned executable. Do not instruct users to
+turn off Defender, SmartScreen, or other security controls. Future public
+releases should use a signed installer and predictable per-user upgrades.
+
+## Stable release acceptance gates (all mandatory)
+
+- [ ] **Native build on clean Windows**: current commit's CLI, Core/CTest,
+      WinUI UI start and settings picker work on x64.
+- [ ] **Fresh-user launch**: no hardcoded developer paths; auto-detection
+      works from Steam library config and manual picker also works.
+- [ ] **Portable smoke on another Windows device/VM**: runtime prereqs,
+      dependencies, drag/drop ZIP extraction, launch, restart and logs.
+- [ ] **No-mod game launch**: reversible boot of the **authorized** game,
+      verified clean exit and rollback.
+- [ ] **MelonLoader mod and plugin**: at least one approved, known-good mod
+      and one plugin run under the original lifecycle in Data Center; no
+      duplicate loading, callback ordering proven, errors diagnosed.
+- [ ] **WMR native mod**: one data-only event pack and one approved managed
+      mod, with logs, activation/deactivation and restart behavior confirmed.
+- [ ] **Failure handling**: unknown third-party proxies block deployment;
+      no replacing/chaining foreign DLLs or bypassing license/authentication
+      checks. Corrupt config/dependency missing/stale game paths do not
+      crash the desktop app.
+- [ ] **Security**: hash-bound approval, backup/recovery tested on disposable
+      fixture and untrusted DLLs never automatically executed.
+- [ ] **Release engineering**: license/legal review for redistributed
+      dependencies, code signing, reproducible artifact hashes, clean second-PC
+      smoke and a clear uninstall/update path.
+- [ ] **Usability**: UI presents accurate installed/blocked status,
+      meaningful logs, onboarding, recovery and no fake "Connected" display.
+
+Only after these tests should a **stable** public release be labeled as
+working. Before then, publish only clearly marked tester previews, not
+advertising the project as an operational mod loader.
+
+## After the stable mod loader
+
+The offline 3D map, live player overlay, authorized trainer operations and
+desktop in-game shop are important WUB goals, but must not block the first
+useful, stable mod manager/runner release.
