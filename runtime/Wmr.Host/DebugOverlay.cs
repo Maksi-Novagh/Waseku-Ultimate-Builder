@@ -7,8 +7,8 @@ using UnityEngine;
 namespace Wmr.Host
 {
     // WMR Hub prototype. Unity IMGUI; does not hook or replace game UI.
-    // Mods tab can hot-load from a previously approved WMR lock. Trainer tab
-    // provides strictly local controls with manual solo acknowledgement.
+    // Mods tab can hot-load from a previously approved WMR lock.
+    // Runtime GUI contains mod state and diagnostics only.
     public sealed partial class Loader
     {
         private const int MaxDebugLines = 48;
@@ -77,27 +77,22 @@ namespace Wmr.Host
                     _debugExpanded ? "WMR: close Hub" : "WMR: open Hub"))
                 {
                     _debugExpanded = !_debugExpanded;
-                    if (!_debugExpanded) TrainerRestoreSpeed();
                 }
                 if (!_debugExpanded) return;
 
                 GUI.Box(new Rect(12f, 48f, 752f, 462f),
-                    "Waseku Mod Runtime | Mods · Trainer · Developer Center");
+                    "Waseku Mod Runtime | Mods · Developer Center");
                 if (GUI.Button(new Rect(30f, 95f, 132f, 33f), "My mods"))
                     _hubTab = 0;
-                if (GUI.Button(new Rect(173f, 95f, 132f, 33f), "Trainer"))
+                if (GUI.Button(new Rect(173f, 95f, 132f, 33f), "Developer"))
                     _hubTab = 1;
-                if (GUI.Button(new Rect(316f, 95f, 132f, 33f), "Developer"))
-                    _hubTab = 2;
 
                 if (_hubTab == 0) RenderModsPanel();
-                else if (_hubTab == 1) RenderTrainerPanel();
                 else RenderDeveloperPanel();
             }
             catch (Exception ex)
             {
                 _debugGuiFailed = true;
-                TrainerRestoreSpeed();
                 MelonLogger.Warning("[WMR] Hub disabled: " +
                     ex.GetType().Name);
             }
