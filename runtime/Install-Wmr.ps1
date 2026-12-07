@@ -7,7 +7,8 @@ param(
     [ValidateSet('Preview', 'Install', 'Restore')]
     [string]$Mode = 'Preview',
     [Parameter(Mandatory=$true)][string]$GameDir,
-    [switch]$AcceptRisk
+    [switch]$AcceptRisk,
+    [switch]$FixtureOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -29,6 +30,32 @@ function NoLink([string]$path) {
 try {
     $game = (Resolve-Path -LiteralPath $GameDir -ErrorAction Stop).ProviderPath
 } catch { Fail 'GAME_DIRECTORY_MISSING' }
+NoLink $game
+if ($FixtureOnly) {
+    # Never allow fake build inputs or installer tests in the user's game.
+    # Require the exact disposable layout created by Test-WmrHostFixture.ps1.
+    $fixtureRoot = $game
+    for ($i = 0; $i -lt 4; $i++) {
+        $fixtureRoot = [IO.Path]::GetDirectoryName($fixtureRoot)
+    }
+    $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd(
+        [char[]]@([char]92, [char]47)) + [IO.Path]::DirectorySeparatorChar
+    $expectedGame = Join-Path $fixtureRoot 'FakeSteam/steamapps/common/Data Center'
+    $marker = Join-Path $fixtureRoot 'WUB_HOST_FIXTURE_ONLY.txt'
+    if (-not $fixtureRoot.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or
+        [IO.Path]::GetFileName($fixtureRoot) -notmatch '^wub-host-fixture-[a-f0-9]{32}$' -or
+        -not $game.Equals([IO.Path]::GetFullPath($expectedGame),
+                          [StringComparison]::OrdinalIgnoreCase) -or
+        -not (Test-Path -LiteralPath $marker -PathType Leaf)) {
+        Fail 'FIXTURE_ONLY_MODE_REQUIRES_DISPOSABLE_TEMP_GAME'
+    }
+    NoLink $fixtureRoot
+    NoLink $marker
+    if ((Get-Content -LiteralPath $marker -Raw -Encoding utf8).Trim() -ne
+            'WUB_HOST_FIXTURE_V1') {
+        Fail 'INVALID_HOST_FIXTURE_MARKER'
+    }
+}
 $exe = Join-Path $game 'Data Center.exe'
 $melon = Join-Path $game 'MelonLoader/net6/MelonLoader.dll'
 $loaderState = Join-Path $game '.waseku-live-loader-backup/state.json'
@@ -71,7 +98,12 @@ if ($Mode -eq 'Install') {
     if ($alternateProxyNames.Count -gt 0) {
         Fail 'OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW'
     }
-    try { $state = Get-Content -LiteralPath $loaderState -Raw | ConvertFrom-Json }
+    NoLink $loaderState
+    if ((Get-Item -LiteralPath $loaderState).Length -gt 65536) {
+        Fail 'OVERSIZED_EXISTING_LOADER_STATE'
+    }
+    try { $state = Get-Content -LiteralPath $loaderState -Raw -Encoding utf8 |
+        ConvertFrom-Json -ErrorAction Stop }
     catch { Fail 'INVALID_EXISTING_LOADER_STATE' }
     if ($state.schema -ne 1 -or $state.phase -ne 'installed') {
         Fail 'REVERSIBLE_LOADER_SESSION_NOT_ACTIVE'
@@ -93,6 +125,11 @@ $target = Join-Path $mods 'Wmr.Host'
 $pending = Join-Path $mods '.Wmr.Host-stage'
 $journal = Join-Path $wmrDir 'host-install.json'
 $source = Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0'
+if ($FixtureOnly) {
+    # These are inert text bytes with DLL-shaped names, never actual assemblies.
+    # Source override is inaccessible for any real game directory.
+    $source = Join-Path $fixtureRoot 'FakeBuild/Release/net6.0'
+}
 $files = @('Wmr.Host.dll', 'Wmr.SDK.dll', 'manifest.json')
 if ($Mode -eq 'Install') {
     if (-not $AcceptRisk) { Fail 'EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL' }
