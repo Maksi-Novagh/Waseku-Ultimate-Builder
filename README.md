@@ -33,9 +33,20 @@ the same cached compile-only reference. Run this after pulling main:
 
     pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
 
-This latest Host build mode is committed but **not yet Windows-validated**.
-The full in-game Host and third-party MelonLoader compatibility still require
-a clean authorized test environment. See
+**Verified:** the minimal Host compiled on Windows with zero warnings
+and warnings treated as errors (2026-12-07). Its source SHA-256 result was
+`4228f2d998fc6aedccb7b9bd1f8a970708193c9965f41a80d9f73b49353c7b99`.
+
+The build script now also runs a new eight-scenario test against the actual
+`StudioBridge.cs` with inert temporary fixtures; this new test still needs
+Windows validation. Native C++ Core now rejects a leftover Host heartbeat
+when its DLL is absent, also pending fresh CTest verification. Run:
+
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
+    pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
+
+The full in-game Host and MelonLoader compatibility still require a
+clean authorized test environment. See
 [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md).
 
 ## Technology direction
