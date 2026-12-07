@@ -316,10 +316,9 @@ private:
     ctl::StackPanel m_page{nullptr};
     ctl::StackPanel m_nav{nullptr};
     ctl::TextBlock m_footer{nullptr};
-    ctl::TextBox m_gameField{nullptr},m_sourceField{nullptr},m_atlasField{nullptr};
+    ctl::TextBox m_gameField{nullptr},m_sourceField{nullptr};
     std::wstring m_game=LR"(D:\SteamLibrary\steamapps\common\Data Center)";
     std::wstring m_source=LR"(D:\SteamLibrary\steamapps\workshop\content\4170200)";
-    std::wstring m_atlas;
     std::optional<wmr::Inventory> m_inventory;
     std::set<std::string> m_selected;
     hstring m_console=L"Les derniers diagnostics apparaîtront ici.";
@@ -327,11 +326,11 @@ private:
     std::wstring m_peerProfile;
     ctl::TextBox m_peerField{nullptr};
     int m_tab=0;
-    static constexpr int tabs=10;
+    static constexpr int tabs=8;
+    static constexpr int pageIds[tabs]={0,1,2,3,4,7,8,9};
     static constexpr wchar_t const* names[tabs]={
         L"Vue générale",L"Mes mods",L"Workshop",L"Profils & Coop",
-        L"Developer Center",L"Trainer",L"Ultimate Builder",
-        L"Paramètres",L"À propos",L"Connexion au jeu"};
+        L"Developer Center",L"Paramètres",L"À propos",L"Connexion au jeu"};
 
     fs::path SettingsFile() const {
         wchar_t folder[16384] = {};
@@ -350,8 +349,6 @@ private:
                 m_game=to_hstring(config.at("game").get<std::string>()).c_str();
             if(config.contains("source")&&config.at("source").is_string())
                 m_source=to_hstring(config.at("source").get<std::string>()).c_str();
-            if(config.contains("atlas")&&config.at("atlas").is_string())
-                m_atlas=to_hstring(config.at("atlas").get<std::string>()).c_str();
         } catch(...) {
             // Settings are optional and never authorize code execution.
         }
@@ -366,8 +363,7 @@ private:
         wmr::Json config={
             {"schema","wmr.studio.settings.v1"},
             {"game",to_string(hstring(m_game))},
-            {"source",to_string(hstring(m_source))},
-            {"atlas",to_string(hstring(m_atlas))}
+            {"source",to_string(hstring(m_source))}
         };
         {
             std::ofstream out(temp,std::ios::binary|std::ios::trunc);
@@ -438,8 +434,8 @@ private:
     void Navigation(){
         m_nav.Children().Clear();
         for(int i=0;i<tabs;++i){
-            auto idx=i;
-            auto b=Button(names[i],[this,idx]{m_tab=idx;Draw();},i==m_tab);
+            const auto idx=pageIds[i];
+            auto b=Button(names[i],[this,idx]{m_tab=idx;Draw();},idx==m_tab);
             b.MinHeight(45);b.HorizontalAlignment(x::HorizontalAlignment::Stretch);
             b.HorizontalContentAlignment(x::HorizontalAlignment::Left);
             m_nav.Children().Append(b);
@@ -454,8 +450,6 @@ private:
                 case 2:Workshop();break;
                 case 3:Profiles();break;
                 case 4:Developer();break;
-                case 5:Trainer();break;
-                case 6:Builder();break;
                 case 7:Settings();break;
                 case 9:GameConnection();break;
                 default:About();break;
@@ -771,49 +765,8 @@ private:
 
         m_page.Children().Append(Card(Text(
             L"Protocole local v1 : uniquement état et commande de rechargement "
-            L"des mods préalablement approuvés. Pas d'accès au Trainer, "
+            L"des mods préalablement approuvés. "
             L"à l'économie, au réseau SAN ou aux sauvegardes.",13,true)));
-    }
-    void Trainer(){
-        Title(L"Trainer",L"Contrôles en jeu dédiés aux tests locaux.");
-        auto body=Stack(12);
-        body.Children().Append(Text(L"WMR Trainer",22));
-        body.Children().Append(Text(
-            L"Dans le Hub en jeu : FPS, temps par image et réglage réversible "
-            L"de Time.timeScale (0,5×, 1×, 2×).",14,true));
-        body.Children().Append(Text(
-            L"Attention : la détection solo/coop n'est pas encore vérifiée. "
-            L"Ne pas utiliser les contrôles de vitesse en multijoueur.",13,true));
-        body.Children().Append(Button(L"Jouer à Data Center",[]{StartSteam();},true));
-        m_page.Children().Append(Card(body));
-        m_page.Children().Append(Card(Text(
-            L"Aucune modification d'argent, de sauvegardes, de racks ou de Designer Room.",13,true)));
-    }
-    void Builder(){
-        Title(L"Ultimate Builder",L"Planification et inspection géométrique en lecture seule.");
-        auto body=Stack(10);body.Children().Append(Text(L"Atlas Data Center",22));
-        if(m_atlas.empty())
-            body.Children().Append(Text(
-                L"Configurez le chemin de votre atlas_summary.json dans Paramètres.",14,true));
-        else{
-            try{
-                const auto stats=wmr::InspectAtlasSummary(fs::path(m_atlas));
-                body.Children().Append(Text(
-                    to_hstring(std::to_string(stats.at("actual_scene_rack_mounts").get<int>()))+
-                    L" emplacements observés",29));
-                for(const auto& item:stats.at("floors_by_rounded_y").items())
-                    body.Children().Append(Text(
-                        L"Étage Y≈"+to_hstring(item.key())+L" : "+
-                        to_hstring(item.value().dump())+L" positions",15,true));
-            }catch(std::exception const& e){body.Children().Append(Text(SafeError(e),13,true));}
-        }
-        body.Children().Append(Text(
-            L"UID natifs et occupation non vérifiés. Placement automatique désactivé.",13,true));
-        body.Children().Append(Button(L"Configurer l'Atlas",[this]{m_tab=7;Draw();}));
-        m_page.Children().Append(Card(body));
-        m_page.Children().Append(Card(Text(
-            L"DESIGNER ROOM PROTÉGÉE — aucun placement, rapprochement automatique "
-            L"ou modification dans cette pièce.",14,true)));
     }
     void Settings(){
         Title(L"Paramètres",L"Chemins du jeu et actions de sécurité.");
@@ -822,20 +775,17 @@ private:
         m_gameField=ctl::TextBox();m_gameField.Text(m_game);paths.Children().Append(m_gameField);
         paths.Children().Append(Text(L"Workshop 4170200 ou UserData/Wmr/DevMods",13,true));
         m_sourceField=ctl::TextBox();m_sourceField.Text(m_source);paths.Children().Append(m_sourceField);
-        paths.Children().Append(Text(L"Atlas summary JSON (optionnel)",13,true));
-        m_atlasField=ctl::TextBox();m_atlasField.Text(m_atlas);paths.Children().Append(m_atlasField);
         paths.Children().Append(Button(L"Appliquer les chemins",[this]{
             const auto game=m_gameField.Text();
             const auto source=m_sourceField.Text();
-            const auto atlas=m_atlasField.Text();
             try{
                 wmr::ValidateGame(fs::path(game.c_str()));
                 wmr::ValidatePackageRoot(fs::path(source.c_str()));
-                const auto oldGame=m_game,oldSource=m_source,oldAtlas=m_atlas;
-                m_game=game.c_str();m_source=source.c_str();m_atlas=atlas.c_str();
+                const auto oldGame=m_game,oldSource=m_source;
+                m_game=game.c_str();m_source=source.c_str();
                 try { SaveSettings(); }
                 catch(...) {
-                    m_game=oldGame;m_source=oldSource;m_atlas=oldAtlas;
+                    m_game=oldGame;m_source=oldSource;
                     throw;
                 }
                 m_inventory.reset();m_selected.clear();
