@@ -37,10 +37,16 @@ the same cached compile-only reference. Run this after pulling main:
 and warnings treated as errors (2026-12-07). Its source SHA-256 result was
 `4228f2d998fc6aedccb7b9bd1f8a970708193c9965f41a80d9f73b49353c7b99`.
 
-The build script now also runs a new eight-scenario test against the actual
-`StudioBridge.cs` with inert temporary fixtures; this new test still needs
-Windows validation. Native C++ Core now rejects a leftover Host heartbeat
-when its DLL is absent, also pending fresh CTest verification. Run:
+**Now verified on Windows:** all eight scenarios of the real
+`StudioBridge.cs` contract passed with inert fixtures, and native
+C++ CTest returned 1/1 PASS. The verified minimal Host SHA-256 is
+`5af9ed2e46404335c3dc3aec876e6c668e552fe12a05bc6194b168d5651b6b8b`.
+
+Only the standalone contract test harness has been upgraded from .NET 6
+to .NET 10 LTS to avoid the unsupported-framework NETSDK1138 warning;
+this new harness target still needs one Windows run. The actual
+MelonLoader WMR Host remains net6.0, an end-of-support compatibility
+risk for stable release. Run:
 
     pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
     pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
