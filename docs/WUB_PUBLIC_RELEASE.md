@@ -5,6 +5,23 @@ The offline map, trainer and shop remain on the product roadmap but are
 **post-release enhancements**. A working Studio window alone is not a
 validated mod loader or a stable public release.
 
+## 2026-12-07 native integration gate build (current source)
+
+The user's latest Windows run rebuilt WUB Native Core, CLI and WinUI 3
+Studio successfully using pinned WinAppSDK 2.7.0. CTest 1/1 PASS,
+including the new twelfth integration-gate suite. CLI
+`integration-gate` on their current Data Center directory returned
+`BLOCKED_FOREIGN_PROXY`, with automatic Host installation denied and no
+game or save files changed. The native decision agrees with the prior
+read-only PowerShell report.
+
+`Start-Process` for WMR-Studio.exe returned to PowerShell with no error,
+but **this does not prove that the window appeared or displayed the
+new integration warning correctly**. A separate `Diagnose-Studio.ps1
+-NoLaunch` check and visual inspection of **Connexion au jeu** are still
+needed. The game itself remains excluded from loader-install tests until
+a separate clean, licensed Steam installation exists.
+
 ## What is actually verified?
 
 ### WUB 0.1.0-preview.1 — first successful packaging (2026-12-07)
