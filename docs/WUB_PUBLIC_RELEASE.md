@@ -7,6 +7,19 @@ validated mod loader or a stable public release.
 
 ## What is actually verified?
 
+### WUB 0.1.0-preview.1 — first successful packaging (2026-12-07)
+
+- Local clean tracked source revision `3d96ae260c6a2c154ed4e6be75a3cdfe685ec465` compiled with MSVC 19.52, WinApp SDK 2.7.0 and Windows SDK 10.0.26100.0.
+- CMake built `wmr_core.lib`, `wmr-native.exe`, `wmr-native-tests.exe` and `WMR-Studio.exe`.
+- CTest `wmr-native-core` **1/1 PASS** both during the build and during the publish gate.
+- `native/Publish-WUB.ps1 -Version '0.1.0-preview.1'` created and round-trip checksum-verified `native/dist/WUB-0.1.0-preview.1-win-x64.zip`.
+- Reported ZIP SHA-256: `e4e3f047564ad32ed0cc1c16d606b2fde9afaa261c281ae9b9644aacc7fc6d40`.
+- No game executable, DLL, save, config or license file was changed by the build/package pipeline.
+- **Not tested by this evidence:** extracted `App/WUB.exe` starting, Steam auto-discovery, WinAppSDK on a second PC, MelonLoader mod/plugin runtime, WMR Host, or install/rollback integration.
+
+This checksum identifies **that specific local archive**. A later source revision or rebuild may produce a different archive hash. The archive exists on the author's PC, not as a verified GitHub Release attachment.
+
+
 - Native C++20 Core, CLI, CTest and WinUI 3 Studio built successfully on the
   author's Windows machine on Dec 7. A Studio process was responsive and had
   the correct WUB title.
@@ -37,7 +50,7 @@ validated mod loader or a stable public release.
   mods, third-party proxy DLLs, or a Python runtime.
 - The script does **not** upload or release an artifact on GitHub.
 
-These changes are **pending a new Windows build and end-to-end testing**.
+The Windows build, CTest and archive round-trip **now pass**. The first-run, clean-device and in-game runner checks remain pending.
 Do not post the archive as a stable WUB release until those checks pass.
 
 ## Developer: create a local portable preview
