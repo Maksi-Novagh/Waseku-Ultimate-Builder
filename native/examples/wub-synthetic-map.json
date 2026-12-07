@@ -1,0 +1,109 @@
+{
+  "schema": "wub.map.snapshot.v1",
+  "origin": "synthetic",
+  "game_build_fingerprint": "synthetic",
+  "scene_id": "WUB_MapTest",
+  "captured_utc": "2026-12-07T11:00:00Z",
+  "coordinate_system": "unity-local-y-up",
+  "bounds": {
+    "min": [
+      -10,
+      -1,
+      -10
+    ],
+    "max": [
+      10,
+      9,
+      10
+    ]
+  },
+  "floors": [
+    {
+      "id": "f0",
+      "label": "Ground floor",
+      "y": 0
+    },
+    {
+      "id": "f1",
+      "label": "Upper floor",
+      "y": 5
+    }
+  ],
+  "boxes": [
+    {
+      "id": "ground",
+      "floor_id": "f0",
+      "kind": "floor",
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "size": [
+        16,
+        0.2,
+        16
+      ]
+    },
+    {
+      "id": "wall-a",
+      "floor_id": "f0",
+      "kind": "wall",
+      "center": [
+        -7,
+        1.5,
+        0
+      ],
+      "size": [
+        0.3,
+        3,
+        14
+      ]
+    },
+    {
+      "id": "rack-a",
+      "floor_id": "f0",
+      "kind": "rack",
+      "center": [
+        1,
+        1,
+        1
+      ],
+      "size": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "id": "ceiling",
+      "floor_id": "f1",
+      "kind": "floor",
+      "center": [
+        0,
+        5,
+        0
+      ],
+      "size": [
+        16,
+        0.2,
+        16
+      ]
+    },
+    {
+      "id": "rack-b",
+      "floor_id": "f1",
+      "kind": "rack",
+      "center": [
+        2,
+        6,
+        2
+      ],
+      "size": [
+        1,
+        2,
+        1
+      ]
+    }
+  ]
+}
