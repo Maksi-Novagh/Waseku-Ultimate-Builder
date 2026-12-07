@@ -4,6 +4,15 @@
 
 This is a product contract and implementation plan, **not an announcement that these features already work**. No third-party game assets, saves, license bypass or unsupported Steam integration should be committed to this repository.
 
+## Delivery priority override (2026-12-07)
+
+Before map rendering, trainer actions or shop integration, ship a **reliable,
+usable and properly tested Windows mod runner**: onboarding, portable
+preview/install prerequisites, MelonLoader Mods/Plugins support, WMR
+compatibility, explicit approvals, safe recovery, clean-device testing and
+stable signed release. A compiled GUI is only the first milestone. See
+[WUB public release plan](WUB_PUBLIC_RELEASE.md).
+
 ## 1. User experience
 
 Players install **one Windows app, WUB**, configure their authorized Data Center game directory, and use a unified UI to:
