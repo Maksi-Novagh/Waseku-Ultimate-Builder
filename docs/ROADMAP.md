@@ -15,6 +15,16 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 - [x] Old Trainer/Atlas UI/Host code removed during scope simplification, 2026-12-07; **their future role is restored by WUB product specification, but the code is not yet rebuilt or tested**.
 - [x] `README.md` and this roadmap corrected to distinguish WUB desktop product from its WMR runtime.
 
+## Immediate priority — usable public mod runner
+
+- [ ] **R0: First-run UX** — Steam multi-library discovery, invalid-game onboarding, native folder picker and legacy DLL file list committed; now compile/test on Windows and check a fresh account without Data Center.
+- [ ] **R1: Portable preview** — script native/Publish-WUB.ps1 committed. Build package, verify SHA-256 manifest and prerequisites, test on a second Windows machine without Visual Studio/Python.
+- [ ] **R2: Real loading** — make MelonLoader's original Mods/Plugins lifecycle work reliably with WUB, using a reversible, fail-closed installer; test no-mod boot, one mod, one plugin and clean removal.
+- [ ] **R3: WMR and safety** — one approved WMR mod, native-managed diagnostics, crash recovery and clear error messages.
+- [ ] **R4: Public stable release** — release docs, signing and clean-machine verification; only then label a build as stable. Do not equate packaging with a working loader.
+
+[Public release gates](WUB_PUBLIC_RELEASE.md) are the current release checklist.
+
 ## Foundation: build, compatibility, release hygiene
 
 - [ ] **B0** **Native Core/Studio built and launched on Windows after cleanup (2026-12-07).** Still validate WMR managed Host and rerun native build/CTest after each new commit. These new MAP0 changes have **not** been built on the user's Windows machine yet.
@@ -33,7 +43,7 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 
 ## Product 2: 3D map
 
-- [ ] **MAP0** Snapshot schema, provenance requirements and synthetic fixture implemented in C++20 (`MapSnapshot.cpp`, `map-summary` CLI, CTest cases, 2026-12-07). **Pending Windows build/CTest validation**. Camera controls will be implemented in MAP1, with the actual renderer.
+- [x] **MAP0 C++ build:** the user compiled the new MapSnapshot.cpp and passed CTest 1/1 on Windows (2026-12-07). The manual map-summary invocation used a .jsonm typo and still needs re-running with .json. The renderer is deferred until the public mod runner is reliable.
 - [ ] **MAP1** Implement offline map viewer in native WUB (prefer D3D11 and WinUI SwapChainPanel for compatibility); game closed, map visible, multiple floors navigable.
 - [ ] **MAP2** Recover only necessary read-only game scene geometry capture functionality in the **C# game adapter**, not the removed Python planner. Store derived snapshots locally; no proprietary game assets bundled.
 - [ ] **MAP3** Surface player's real-time position, heading and freshness via a versioned local bridge. Disconnected state must not look live.
@@ -62,4 +72,4 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 - No direct save modifications, license/authentication bypass, covert telemetry, multiplayer cheating, or undocumented game memory writes.
 - Clear feature status labels in release builds. Never claim built when only documented.
 
-**Immediate next work:** validate the current cleaned Core/Studio/Host builds, then the legacy MelonLoader mod/plugin launch path. In parallel start `MAP0` with a synthetic offline map snapshot so the 3D feature can be developed safely without the game.
+**Immediate next work:** validate the new onboarding and publish pipeline on Windows; test a clean portable install; then validate the protected MelonLoader mods/plugins runner. Map, trainer and shop are deliberately deferred.
