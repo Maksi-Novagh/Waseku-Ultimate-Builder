@@ -265,33 +265,4 @@ Json InspectExistingLegacy(const fs::path& game) {
     return result;
 }
 
-Json InspectAtlasSummary(const fs::path& file) {
-    const auto stats = ReadJson(file, 65536);
-    if (stats.value("format", "") != "WASEKU_COORDINATE_ATLAS_V1" ||
-        stats.value("coordinate_keys_are_game_uids", true) != false ||
-        stats.value("global_rack_mount_completeness_proven", true) != false ||
-        !stats.contains("mounts_in_atlas") ||
-        !stats.at("mounts_in_atlas").is_number_integer() ||
-        !stats.contains("floors_by_rounded_y") ||
-        !stats.at("floors_by_rounded_y").is_object())
-        throw Error("INVALID_OR_UNVERIFIED_ATLAS_SUMMARY");
-    const int count = stats.at("mounts_in_atlas").get<int>();
-    const int native = stats.value("native_verified_mounts", -1);
-    if (count < 1 || count > 3000 || native < 0 || native > count)
-        throw Error("INVALID_ATLAS_COUNTS");
-    return {
-        {"category", "WMR_NATIVE_READ_ONLY_DATACENTER_ATLAS"},
-        {"actual_scene_rack_mounts", count},
-        {"native_verified_rack_mounts", native},
-        {"floors_by_rounded_y", stats.at("floors_by_rounded_y")},
-        {"ambiguous_coordinate_rows", stats.value("ambiguous_coordinate_rows", -1)},
-        {"scan_incomplete", stats.value("scan_incomplete", true)},
-        {"designer_room_protected", true},
-        {"placement_enabled", false},
-        {"live_pad_uid_verified", false},
-        {"current_occupancy_verified", false},
-        {"save_files_read_or_written", false},
-        {"note", "Atlas coordinates are not in-game pad UIDs. Designer Room is excluded."}
-    };
-}
 } // namespace wmr
