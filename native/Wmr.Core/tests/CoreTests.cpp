@@ -286,6 +286,19 @@ namespace {
         ShouldFail([&] {
             wmr::ReadGameBridgeStatus(f.game);
         }, "wrong Steam AppID was trusted");
+
+        // A leftover JSON heartbeat with the correct AppID must not
+        // impersonate an installed Host after its own DLL was removed.
+        fresh["game_app_id"] = "4170200";
+        Write(bridge, fresh.dump());
+        fs::remove(f.game / "Mods/Wmr.Host/Wmr.Host.dll");
+        const auto uninstalled = wmr::ReadGameBridgeStatus(f.game);
+        Require(uninstalled["host_installed"] == false,
+                "missing Host DLL reported as installed");
+        Require(uninstalled["connected"] == false,
+                "orphan heartbeat reported as connected");
+        Require(uninstalled["status_reason"] == "HOST_DLL_NOT_INSTALLED",
+                "orphan heartbeat did not report absent Host");
     }
 
     void TestProfilesAndCrashDiagnostics() {
