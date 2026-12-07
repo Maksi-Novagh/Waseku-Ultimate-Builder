@@ -79,7 +79,8 @@ function HeadlessBuildBlocker([string]$sourceDir, [string]$loaderDll) {
         }
         foreach ($key in @('melonloader_reference_sha256',
                            'host_sha256', 'sdk_sha256')) {
-            if ([string]$record.$key -cnotmatch '^[a-f0-9]{64}$') {
+            $value = [string]$record.PSObject.Properties[$key].Value
+            if ($value -cnotmatch '^[a-f0-9]{64}$') {
                 return 'HEADLESS_RECEIPT_INVALID_SHA256'
             }
         }
