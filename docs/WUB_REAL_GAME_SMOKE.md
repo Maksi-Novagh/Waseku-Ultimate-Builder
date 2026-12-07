@@ -41,7 +41,7 @@ This new convenience command combines the existing bootstrap, probe and
 headless-Host-preview checks into one JSON summary. It reports the most
 important blocker first, does not install or launch anything, and ALWAYS
 sets steam_entitlement_verified and real_game_callbacks_verified to false.
-**The combined command is new and still needs a Windows test.**
+**Windows test PASS, 2026-12-07:** the combined diagnostic passed the full disposable-fixture suite. On the existing game folder its real read-only output reported `BLOCKED_FOREIGN_PROXY` with `winmm.dll`, `reversible_loader_ready=false`, `probe_blocker=FOREIGN_PROXY_PRESENT_NO_CHAINLOAD`, and `headless_build_blocker=VERIFIED_MELONLOADER_NOT_PRESENT`. No saves or executable files were modified, and no Steam entitlement or real callbacks were claimed.
 
 The three original, separately usable read-only commands are:
 
