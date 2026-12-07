@@ -11,21 +11,6 @@ namespace Wmr.Host
     // Runtime GUI contains mod state and diagnostics only.
     public sealed partial class Loader
     {
-        private const int MaxDebugLines = 48;
-        private readonly Queue<string> _debugLines = new();
-        private bool _debugExpanded;
-        private bool _debugGuiFailed;
-        private int _hubTab;
-
-        private void DebugLine(string message)
-        {
-            var clean = (message ?? "").Replace('\r', ' ').Replace('\n', ' ');
-            if (clean.Length > 210) clean = clean.Substring(0, 210);
-            _debugLines.Enqueue(clean);
-            while (_debugLines.Count > MaxDebugLines)
-                _debugLines.Dequeue();
-        }
-
         private void RenderModsPanel()
         {
             GUI.Label(new Rect(30f, 142f, 700f, 27f),
