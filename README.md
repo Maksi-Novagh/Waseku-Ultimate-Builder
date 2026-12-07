@@ -60,6 +60,10 @@ pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Studio
 
 These are build-only commands. They do not prove an in-game WMR runtime session.
 
+## Offline map foundation — MAP0 (new source, Windows build pending)
+
+WUB now includes a strict, read-only JSON geometry snapshot validator in native C++ and a 5-box synthetic two-floor example. This is **not yet a 3D viewer**, and it does not read player coordinates or game files. See [offline map snapshot v1](docs/WUB_OFFLINE_MAP_V1.md). Run the latest Core build/CTest and `wmr-native.exe map-summary` before describing MAP0 as Windows-validated.
+
 ## Next milestone
 
 Build and confirm the no-mod MelonLoader/WMR Host connection to WUB Studio on an authorized installation **without interfering with third-party proxy DLLs**. Then validate one legacy mod, one plugin and one WMR-native sample. In parallel, prototype the offline map with synthetic data before capturing real local scene geometry.
