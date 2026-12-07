@@ -330,6 +330,12 @@ namespace Wmr.Host
             }
         }
 
+        public override void OnDeinitializeMelon()
+        {
+            // Preserve Studio heartbeat shutdown after removing the gameplay trainer.
+            BridgeShutdown();
+        }
+
         private void Disable(RunningMod item, string reason)
         {
             item.Enabled = false;
