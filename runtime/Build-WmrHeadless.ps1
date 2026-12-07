@@ -1,0 +1,67 @@
+<# Build the WMR Host's actual mod lifecycle and local bridge without
+   requiring an installed game or generated Unity/IL2CPP interop assemblies.
+   The optional Unity IMGUI overlay is excluded from this compile-only mode.
+   No DLL is copied into Data Center; this does NOT prove in-game loading.
+#>
+[CmdletBinding()]
+param(
+    [string]$LoaderNet6,
+    [switch]$UseOfficialReference,
+    [string]$OfficialArchivePath
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+function Fail([string]$why) { throw "[WUB HOST BUILD] $why" }
+
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+    Fail 'DOTNET_SDK_NOT_FOUND'
+}
+if ($OfficialArchivePath -and -not $UseOfficialReference) {
+    Fail 'OFFICIAL_ARCHIVE_PATH_REQUIRES_USE_OFFICIAL_REFERENCE'
+}
+if ($UseOfficialReference) {
+    $referenceTool = Join-Path $PSScriptRoot 'Get-WubMelonReference.ps1'
+    if ($OfficialArchivePath) {
+        $raw = & $referenceTool -ArchivePath $OfficialArchivePath
+    } else {
+        $raw = & $referenceTool
+    }
+    if ($LASTEXITCODE -ne 0) { Fail 'OFFICIAL_REFERENCE_FETCH_FAILED' }
+    try { $refInfo = ($raw -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop }
+    catch { Fail 'OFFICIAL_REFERENCE_OUTPUT_INVALID' }
+    if ($refInfo.schema -ne 'wub.melon-reference.v1' -or
+        $refInfo.mode -ne 'compile_only' -or
+        $refInfo.official_version -ne '0.7.3') {
+        Fail 'OFFICIAL_REFERENCE_NOT_VERIFIED'
+    }
+    $LoaderNet6 = [IO.Path]::GetDirectoryName(
+        [IO.Path]::GetFullPath([string]$refInfo.reference_dll))
+}
+if (-not $LoaderNet6) {
+    $LoaderNet6 = Join-Path $env:LOCALAPPDATA 'WUB\References\MelonLoader-v0.7.3'
+}
+try { $references = (Resolve-Path -LiteralPath $LoaderNet6 -ErrorAction Stop).ProviderPath }
+catch { Fail 'MELONLOADER_REFERENCE_FOLDER_NOT_FOUND_USE_OFFICIAL_REFERENCE' }
+$api = Join-Path $references 'MelonLoader.dll'
+if (-not (Test-Path -LiteralPath $api -PathType Leaf)) {
+    Fail 'MELONLOADER_REFERENCE_DLL_MISSING'
+}
+if ((Get-Item -LiteralPath $api).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    Fail 'MELONLOADER_REFERENCE_REPARSE_POINT'
+}
+$project = Join-Path $PSScriptRoot 'Wmr.Host/Wmr.Host.csproj'
+Write-Host "[WUB HOST] Compiling managed Host + SDK without Unity IMGUI (NO GAME ACCESS)"
+& dotnet build $project -c Release --nologo -v minimal '-p:WubHeadlessHost=true' "-p:LoaderNet6=$references"
+if ($LASTEXITCODE -ne 0) { Fail 'MINIMAL_HOST_COMPILATION_FAILED' }
+$hostBin = Join-Path $PSScriptRoot 'Wmr.Host/bin/headless/Release/net6.0/Wmr.Host.dll'
+if (-not (Test-Path -LiteralPath $hostBin -PathType Leaf)) {
+    Fail 'MINIMAL_HOST_BINARY_MISSING'
+}
+if ((Get-Item -LiteralPath $hostBin).Length -lt 1024) {
+    Fail 'MINIMAL_HOST_BINARY_TOO_SMALL'
+}
+Write-Host "[PASS] Host core DLL: $hostBin"
+Write-Host "[SHA256] $((Get-FileHash -LiteralPath $hostBin -Algorithm SHA256).Hash.ToLowerInvariant())"
+Write-Host "[REFERENCE SHA256] $((Get-FileHash -LiteralPath $api -Algorithm SHA256).Hash.ToLowerInvariant())"
+Write-Host "[IMPORTANT] Build-only validation: no IL2CPP/game callback or full in-game IMGUI tested."
+Write-Host "[SAFE] No Data Center executable, loader, mods, config or saves modified."
