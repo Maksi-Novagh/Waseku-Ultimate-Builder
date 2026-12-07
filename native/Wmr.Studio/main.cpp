@@ -571,9 +571,43 @@ private:
         }catch(std::exception const& e){Status(SafeError(e));}
     }
     void Mods(){
-        Title(L"Mes mods",L"Sélection, validation et approbation sans déplacer les DLL.");
+        Title(L"Mes mods",L"Inventaire des mods/plugins MelonLoader et des packages WMR.");
+        auto legacy=Stack(8);
+        legacy.Children().Append(Text(L"Mods et plugins MelonLoader",20));
+        try {
+            const auto report=wmr::InspectExistingLegacy(fs::path(m_game));
+            const auto& files=report.at("files");
+            legacy.Children().Append(Text(
+                L"Mods : "+to_hstring(std::to_string(report.at("mods_file_count").get<int>()))+
+                L"  |  Plugins : "+to_hstring(std::to_string(report.at("plugins_file_count").get<int>())),15));
+            if(files.empty())
+                legacy.Children().Append(Text(
+                    L"Aucune DLL trouvée dans les dossiers Mods et Plugins du jeu.",13,true));
+            std::size_t displayed=0;
+            for(const auto& item:files){
+                if(displayed++ >= 40) break;
+                legacy.Children().Append(Text(
+                    to_hstring(item.at("folder").get<std::string>()+" / "+
+                               item.at("filename").get<std::string>()),13,true));
+            }
+            if(files.size()>40)
+                legacy.Children().Append(Text(
+                    L"Liste limitée à 40 DLL. Consultez le diagnostic pour les autres.",12,true));
+            legacy.Children().Append(Text(
+                L"Inventaire des fichiers uniquement : WUB ne certifie pas "
+                L"la compatibilité ni la sécurité de ces DLL.",12,true));
+        } catch(const std::exception&) {
+            legacy.Children().Append(Text(
+                L"Jeu absent ou non configuré. Sélectionnez son dossier dans Paramètres.",13,true));
+            legacy.Children().Append(Button(L"Configurer Data Center",[this]{
+                m_tab=7;Draw();
+            }));
+        }
+        m_page.Children().Append(Card(legacy));
         auto tools=Row();
-        tools.Children().Append(Button(L"Scanner les packages",[this]{Scan();},true));
+        auto scanButton=Button(L"Scanner les packages WMR",[this]{Scan();},true);
+        scanButton.IsEnabled(!m_source.empty());
+        tools.Children().Append(scanButton);
         tools.Children().Append(Button(L"Approuver la sélection",[this]{Approve();}));
         m_page.Children().Append(tools);
         if(!m_inventory){
