@@ -60,11 +60,15 @@ namespace Wub.IntegrationProbe
                     var wmr = Path.Combine(userdata, "Wmr");
                     if (IsReparse(wmr)) throw new IOException("UNSAFE_WMR_DIRECTORY");
                     Directory.CreateDirectory(wmr);
+                    if (IsReparse(wmr)) throw new IOException("UNSAFE_WMR_DIRECTORY");
                     var folder = Path.Combine(wmr, "Probe");
                     if (IsReparse(folder)) throw new IOException("UNSAFE_PROBE_DIRECTORY");
                     Directory.CreateDirectory(folder);
+                    if (IsReparse(folder)) throw new IOException("UNSAFE_PROBE_DIRECTORY");
                     _directory = folder;
                 }
+                if (IsReparse(_directory) || IsReparse(MelonEnvironment.UserDataDirectory))
+                    throw new IOException("UNSAFE_PROBE_DIRECTORY");
                 var path = Path.Combine(_directory, "status.json");
                 if (IsReparse(path)) throw new IOException("UNSAFE_PROBE_STATUS");
                 var status = new
