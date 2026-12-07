@@ -97,6 +97,17 @@ releases should use a signed installer and predictable per-user upgrades.
 
 ## In-game integration status (2026-12-07)
 
+**Follow-up verified on Windows:** offline fixture installation and
+SHA-256 rollback PASS, with the original synthetic plugin unchanged.
+Official MelonLoader 0.7.3 API-only reference was used to compile the
+minimal .NET 6 probe (2 nullable warnings). The warnings have been fixed
+in source and are now treated as build errors; the rebuilt binary is
+not yet validated. This is **not** a game-side loading success, and
+`winmm.dll` remains a hard blocker for installing the probe into the
+current game installation.
+
+
+
 The first Windows probe build encountered a missing patched MelonLoader
 reference folder; the old fixture was blocked as a consequence. A pinned
 official upstream v0.7.3 compile-only reference fetcher and a fully synthetic
