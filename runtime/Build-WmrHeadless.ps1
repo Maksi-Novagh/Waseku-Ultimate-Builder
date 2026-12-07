@@ -67,6 +67,18 @@ if (-not (Test-Path -LiteralPath $hostBin -PathType Leaf)) {
 if ((Get-Item -LiteralPath $hostBin).Length -lt 1024) {
     Fail 'MINIMAL_HOST_BINARY_TOO_SMALL'
 }
+
+# Release gate: run a managed contract test against the ACTUAL StudioBridge.cs.
+# It compiles against test-only inert MelonLoader stubs and writes exclusively
+# to a disposable TEMP fixture. No game process, mod, or loader is started.
+$contractProject = Join-Path $PSScriptRoot '../tests/WmrBridgeContract/WmrBridgeContract.csproj'
+if (-not (Test-Path -LiteralPath $contractProject -PathType Leaf)) {
+    Fail 'STUDIO_BRIDGE_CONTRACT_PROJECT_MISSING'
+}
+Write-Host "[WUB HOST] Testing production Studio bridge protocol with isolated .NET stubs"
+& dotnet run --project $contractProject --configuration Release --no-launch-profile
+if ($LASTEXITCODE -ne 0) { Fail 'STUDIO_BRIDGE_CONTRACT_TESTS_FAILED' }
+
 Write-Host "[PASS] Host core DLL: $hostBin"
 Write-Host "[SHA256] $((Get-FileHash -LiteralPath $hostBin -Algorithm SHA256).Hash.ToLowerInvariant())"
 Write-Host "[REFERENCE SHA256] $((Get-FileHash -LiteralPath $api -Algorithm SHA256).Hash.ToLowerInvariant())"
