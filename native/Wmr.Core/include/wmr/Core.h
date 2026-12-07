@@ -57,6 +57,9 @@ namespace wmr {
                        const std::vector<std::string>& selected, bool explicitConsent);
     Json SafeMode(const fs::path& game, bool enabled, bool explicitConsent);
     Json InspectExistingLegacy(const fs::path& game);
+    // Offline map only; never reads player state, calls into Data Center or writes saves.
+    Json ValidateMapSnapshot(const Json& snapshot);
+    Json InspectMapSnapshot(const fs::path& file);
     Json SyncDeveloperPackage(const fs::path& game, const fs::path& manifest,
                               const fs::path& payload, const std::string& itemId);
     // Read-only profile/coop analysis and explicit local snapshot export.
