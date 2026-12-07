@@ -67,7 +67,13 @@ if ($info.python_required -ne $false -or $info.language -ne 'C++20' -or
 
 $dlls = @(Get-ChildItem -LiteralPath $studio -Filter '*.dll' -File)
 if ($dlls.Count -eq 0) { Fail 'APP_LOCAL_DEPENDENCY_FILES_MISSING' }
+$forbidden = @('winmm.dll', 'winhttp.dll', 'version.dll',
+               'OnlineFix64.dll', 'MelonLoader.dll', 'GameAssembly.dll',
+               'UnityPlayer.dll', 'steam_api64.dll')
 foreach ($dll in $dlls) {
+    if ($dll.Name -in $forbidden) {
+        Fail ('GAME_OR_THIRD_PARTY_LOADER_DLL_IN_BUILD_FOLDER: ' + $dll.Name)
+    }
     if (($dll.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
         Fail ('UNSAFE_DLL_LINK: ' + $dll.Name)
     }
@@ -166,6 +172,43 @@ Download releases only from the project's original official GitHub repo.
     Compress-Archive -Path $root -DestinationPath $zip -CompressionLevel Optimal -ErrorAction Stop
     if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) {
         Fail 'ARCHIVE_NOT_CREATED'
+    }
+    # Re-extract the produced ZIP and verify each packaged file. A checksum
+    # list guards against accidental corruption, not against an attacker who
+    # can replace both the archive and its manifest.
+    $verifyRoot = Join-Path $temp 'verify'
+    Expand-Archive -LiteralPath $zip -DestinationPath $verifyRoot -ErrorAction Stop
+    $extracted = Join-Path $verifyRoot $package
+    $fileCount = 0
+    foreach ($line in (Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt'))) {
+        if ($line -notmatch '^([a-f0-9]{64})  (.+)
+    Write-Host "[PASS] Portable WUB preview archived and checksum-verified: $zip"
+    Write-Host "[SHA256] $sha"
+    Write-Host "[READY FOR REVIEW] A second Windows PC without development tools must test extraction, prerequisites, UI launch and first-run discovery."
+    Write-Host "[BLOCKED FOR STABLE RELEASE] MelonLoader mod/plugin and WMR Host installation are not yet validated end-to-end."
+    Write-Host "[SAFE] No Data Center executable, DLL, save, config or license file was changed."
+} finally {
+    if (Test-Path -LiteralPath $temp) {
+        Remove-Item -LiteralPath $temp -Recurse -Force
+    }
+}
+) { Fail 'INVALID_HASH_MANIFEST_ENTRY' }
+        $expected = $Matches[1]
+        $relative = $Matches[2]
+        if ($relative -match '(^/|^\\|:|\.\.)') { Fail 'UNSAFE_ARCHIVE_RELATIVE_PATH' }
+        $path = Join-Path $extracted $relative.Replace('/', [IO.Path]::DirectorySeparatorChar)
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+            ((Get-Item -LiteralPath $path).Attributes -band
+             [IO.FileAttributes]::ReparsePoint)) {
+            Fail ('ARCHIVE_FILE_MISSING_OR_UNSAFE: ' + $relative)
+        }
+        $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) { Fail ('ARCHIVE_CHECKSUM_MISMATCH: ' + $relative) }
+        ++$fileCount
+    }
+    $actualFiles = @(Get-ChildItem -LiteralPath $extracted -File -Recurse)
+    if ($actualFiles.Count -ne ($fileCount + 1)) {
+        Fail 'ARCHIVE_UNEXPECTED_FILE_COUNT'
     }
     $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "[PASS] Portable WUB preview archived: $zip"
