@@ -73,6 +73,8 @@ namespace wmr {
     // Data Center running-game integration. A valid status requires a fresh
     // heartbeat AND the exact Data Center.exe process path on Windows.
     Json ReadGameBridgeStatus(const fs::path& game);
+    // Separate probe status: read-only callback evidence, not the WMR Host.
+    Json ReadGameProbeStatus(const fs::path& game);
     // User gesture only. Asks the running Host to re-read approved.json;
     // never approves a new DLL, injects a process, or touches a game save.
     Json RequestGameApprovedRefresh(const fs::path& game, bool explicitConsent);
