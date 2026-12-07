@@ -146,6 +146,7 @@ if ($FixtureOnly) {
 }
 $exe = Join-Path $game 'Data Center.exe'
 $melon = Join-Path $game 'MelonLoader/net6/MelonLoader.dll'
+$nativeBootstrap = Join-Path $game 'version.dll'
 $loaderState = Join-Path $game '.waseku-live-loader-backup/state.json'
 $source = Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0'
 if ($HeadlessSmoke) {
@@ -177,6 +178,7 @@ if ($Mode -eq 'Preview') {
     }
     Write-Host "[WMR] Game executable present: $(Test-Path -LiteralPath $exe -PathType Leaf)"
     Write-Host "[WMR] Reversible MelonLoader DLL present: $(Test-Path -LiteralPath $melon -PathType Leaf)"
+    Write-Host "[WMR] Native bootstrap version.dll present: $(Test-Path -LiteralPath $nativeBootstrap -PathType Leaf)"
     Write-Host "[WMR] Reversible loader journal present: $(Test-Path -LiteralPath $loaderState -PathType Leaf)"
     Write-Host "[WMR] Alternate proxy conflict: $($alternateProxyNames.Count -gt 0)"
     Write-Host "[WMR] Alternate proxy names: $($alternateProxyNames -join ', ')"
@@ -195,7 +197,9 @@ if ($Mode -eq 'Preview') {
 # Install must prove the reversible loader is active. Restore is
 # deliberately more permissive: if the loader was later removed or repaired,
 # we can still roll back only the exact WMR-owned files using its hash journal.
-$required = if ($Mode -eq 'Restore') { @($exe) } else { @($exe, $melon, $loaderState) }
+$required = if ($Mode -eq 'Restore') { @($exe) } else {
+    @($exe, $melon, $nativeBootstrap, $loaderState)
+}
 foreach($file in $required) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         Fail ("REQUIRED_REVERSIBLE_LOADER_FILE_MISSING: " + [IO.Path]::GetFileName($file))
