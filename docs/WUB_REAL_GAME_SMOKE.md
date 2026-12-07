@@ -1,0 +1,107 @@
+# WUB — Real-game integration: authorized clean-install smoke gates
+
+2026-12-07 status: **read-only runbook only**; no new game loading is proven.
+
+## Verified versus unverified
+
+Verified on Windows: WUB native Core + Studio build, local portable ZIP
+smoke, synthetic probe install/restore, C# MelonLoader callback probe
+compilation, minimal Wmr.Host + Wmr.SDK compilation with zero warnings,
+eight production StudioBridge contract scenarios on .NET 10 LTS, and
+native CTest 1/1 PASS.
+
+Not yet verified in the current build: real callback execution in Data Center,
+the full Host Unity IMGUI build, Host connection to a real game process,
+legacy MelonMod and MelonPlugin loading, and clean-machine distribution.
+
+## Current game directory is NOT a valid integration test target
+
+Last read-only reports showed foreign winmm.dll / Online-Fix-related files
+in the game directory, with no installed reversible MelonLoader or probe.
+The correct result is FOREIGN_PROXY_PRESENT_NO_CHAINLOAD.
+
+Do not rename, delete, overwrite, configure, proxy-chain or patch these
+third-party DLLs, and do not bypass license, Steam or game authentication
+checks. The unavailable Online-Fix source is not required for WUB.
+
+## Gate A — a separate licensed Steam installation
+
+Use an independently authorized, clean Data Center Steam installation,
+preferably a separate development machine/VM. Do not copy unverified
+game executables or authentication files to create the test environment.
+The test must not disrupt the existing game root.
+
+Read-only commands from the repository root, substituting the clean game
+installation's real path:
+
+    $game = 'X:\SteamLibrary\steamapps\common\Data Center'
+    pwsh -NoProfile -File .\runtime\Test-WmrBootstrap.ps1 -GameDir $game
+    pwsh -NoProfile -File .\runtime\Test-WubGameProbe.ps1 -Mode Status -GameDir $game
+    pwsh -NoProfile -File .\runtime\Install-Wmr.ps1 -Mode Preview -GameDir $game
+
+All three commands inspect only. Steam AppID is 4170200. A vanilla game
+does NOT have MelonLoader; therefore a missing loader is expected at this
+stage. A game executable alone never proves authorization or entitlement.
+
+If any tool reports a conflicting native DLL, unexpected loader state,
+invalid journal, reparse-point risk or other blocker, STOP.
+
+## Gate B — reversible MelonLoader bootstrap
+
+The Unity 6 / IL2CPP / metadata108 patched loader had an earlier authorized
+smoke on 2026-12-04. That is not proof of compatibility with the current
+test installation. Only after a separately reviewed reversible bootstrap,
+using the existing compat/melonloader toolchain in the clean installation,
+verify MelonLoader startup logs, generated interop assemblies and
+restoration. Do not mix the first no-mod bootstrap test with the Host.
+
+## Gate C — independent MelonMod probe
+
+Once the clean loader is fully reversible, rerun the probe Status
+preflight. Its built probe reference must match the in-game managed
+MelonLoader DLL exactly; the upstream compile-only cache is not proof of
+runtime compatibility.
+
+Only when the preflight says blocker=NONE and after explicit consent,
+test the guarded probe install on the clean environment. Launch the
+authorized game normally through Steam, then inspect:
+
+    & .\native\out\x64\Release\wmr-native.exe game-probe --game-dir $game
+
+Look for PROBE_CONNECTED, verified live game PID and increasing update_ticks.
+Close the game and use the probe's hash-verified Restore operation. A
+probe heartbeat does not prove that the full WMR Host works.
+
+## Gate D — full Host and legacy mods/plugins
+
+After a successful probe-and-restore:
+
+1. Build the FULL Host using runtime/Build-Wmr.ps1 against the *exact*
+   loader and generated Unity/IL2CPP assemblies in the clean game.
+2. Run runtime/Install-Wmr.ps1 -Mode Preview and review blockers,
+   artifacts and rollback journal.
+3. Only on the clean authorized test install, opt into WUB-owned Host
+   installation with explicit consent and a verified rollback path.
+4. Start Data Center normally with zero approved WMR mods and check:
+
+       & .\native\out\x64\Release\wmr-native.exe game-bridge --game-dir $game
+
+5. Verify RUNNING/CONNECTED, proper STOPPED/disconnected status, GUI status,
+   logs and complete hash-verified rollback.
+6. Only then test one reviewed legacy MelonMod and one MelonPlugin in
+   separate sessions, and confirm loading from real game logs.
+
+Stable public release remains blocked until in-game and clean-PC gates pass.
+
+## New offline conflict regression (no game access)
+
+The read-only bootstrap preflight now treats foreign winmm.dll/winhttp.dll
+as higher priority than even a complete reversible-loader file tree.
+A new disposable TEMP fixture tests both proxy conflicts, missing interop,
+and preservation of synthetic files and saves:
+
+    pwsh -NoProfile -File .\tests\Test-WmrBootstrapFixture.ps1
+
+This fixture is not yet verified on the user's Windows machine. It writes
+only synthetic non-executable files to a randomly named Windows TEMP folder;
+it never launches Data Center or MelonLoader.
