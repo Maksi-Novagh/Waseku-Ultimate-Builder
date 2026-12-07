@@ -11,6 +11,11 @@ namespace Wmr.Host
     // Runtime GUI contains mod state and diagnostics only.
     public sealed partial class Loader
     {
+        // These fields belong to the optional Unity IMGUI overlay only.
+        private bool _debugExpanded;
+        private bool _debugGuiFailed;
+        private int _hubTab;
+
         private void RenderModsPanel()
         {
             GUI.Label(new Rect(30f, 142f, 700f, 27f),
