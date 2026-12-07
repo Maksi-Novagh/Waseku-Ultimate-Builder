@@ -60,6 +60,17 @@ fixture without accessing a real game:
 
 The existing game installation contains a foreign winmm.dll and is NOT
 an installation target. Never rename or chainload that third-party DLL.
+
+The native C++ Core/CLI and WinUI Studio now also have a **read-only
+integration-gate view**: it displays the exact blocker and safe next
+step in the app rather than proposing Host install commands for a
+foreign-proxy game root. The CLI parity command is:
+
+    & .\native\out\x64\Release\wmr-native.exe integration-gate --game-dir 'D:\SteamLibrary\steamapps\common\Data Center'
+
+**Source added; new Windows Studio build and CTest verification pending.**
+The decision helper never authorizes a game install or verifies Steam
+entitlement.
 For a first real callback and Host heartbeat, use a separate properly
 licensed clean Steam test installation and the documented reversible gates.
 
