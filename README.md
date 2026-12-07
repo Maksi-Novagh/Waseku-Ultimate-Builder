@@ -64,9 +64,21 @@ These are build-only commands. They do not prove an in-game WMR runtime session.
 
 WUB now includes a strict, read-only JSON geometry snapshot validator in native C++ and a 5-box synthetic two-floor example. This is **not yet a 3D viewer**, and it does not read player coordinates or game files. See [offline map snapshot v1](docs/WUB_OFFLINE_MAP_V1.md). Run the latest Core build/CTest and `wmr-native.exe map-summary` before describing MAP0 as Windows-validated.
 
+## Public preview packaging (source; Windows validation pending)
+
+The current priorities are **a stable MelonLoader/WMR runner and a usable Windows app**. The map, trainer and shop come **after** the mod loader is proven. WUB now includes native read-only Steam multi-library discovery, a first-run folder picker, and a MelonLoader Mods/Plugins filename inventory.
+
+For a **developer-built unsigned portable tester preview**, run on Windows x64 after pulling main:
+
+    pwsh -NoProfile -File .\native\Publish-WUB.ps1 -Version '0.1.0-preview.1'
+
+This runs the native Studio build and CTest, then packages App/WUB.exe, the offline CLI, app-local dependencies, a checksum list and setup instructions in native/dist/. It needs **no Python at runtime**. The resulting ZIP has **not** been built or tested on a clean second PC yet. It is not a mod loader release, MSIX installer or signed software.
+
+The Windows App SDK Runtime 2.7 and Visual C++ x64 Redistributable are prerequisites for this framework-dependent unpackaged WinUI app. See [Public release and verification gates](docs/WUB_PUBLIC_RELEASE.md).
+
 ## Next milestone
 
-Build and confirm the no-mod MelonLoader/WMR Host connection to WUB Studio on an authorized installation **without interfering with third-party proxy DLLs**. Then validate one legacy mod, one plugin and one WMR-native sample. In parallel, prototype the offline map with synthetic data before capturing real local scene geometry.
+Stabilize first-run setup and packaging on Windows, validate the portable build on a clean Windows user account/VM, then prove a reversible no-mod loader boot and one legacy MelonLoader **mod** plus **plugin** in an authorized Steam installation. Only after a stable, reproducible mod-runner should the map, trainer, or shop gain priority.
 
 See **[WUB Product Specification](docs/WUB_PRODUCT_SPEC.md)** and **[Roadmap](docs/ROADMAP.md)**.
 
