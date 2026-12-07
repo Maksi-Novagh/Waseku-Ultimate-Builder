@@ -8,10 +8,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <!-- Minimal mode compiles the real mod lifecycle + bridge without Unity IMGUI.
+         It does not activate the game, loader, or bypass a third-party proxy. -->
+    <WubHeadlessHost Condition="'$(WubHeadlessHost)' == ''">false</WubHeadlessHost>
+    <LoaderNet6 Condition="'$(LoaderNet6)' == ''">$(GameDir)\MelonLoader\net6</LoaderNet6>
+    <InteropDir Condition="'$(InteropDir)' == ''">$(GameDir)\MelonLoader\Il2CppAssemblies</InteropDir>
   </PropertyGroup>
-  <PropertyGroup>
-    <LoaderNet6>$(GameDir)\MelonLoader\net6</LoaderNet6>
-    <InteropDir>$(GameDir)\MelonLoader\Il2CppAssemblies</InteropDir>
+  <PropertyGroup Condition="'$(WubHeadlessHost)' == 'true'">
+    <BaseOutputPath>bin/headless/</BaseOutputPath>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Wmr.SDK\Wmr.SDK.csproj" />
@@ -19,6 +23,13 @@
       <HintPath>$(LoaderNet6)\MelonLoader.dll</HintPath>
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(WubHeadlessHost)' == 'true'">
+    <Compile Remove="DebugOverlay.cs" />
+  </ItemGroup>
+  <!-- Full Unity IMGUI build remains unchanged for future verified
+       Data Center interop sessions. No auto-generated game assets are shipped. -->
+  <ItemGroup Condition="'$(WubHeadlessHost)' != 'true'">
     <Reference Include="Il2CppInterop.Runtime">
       <HintPath>$(LoaderNet6)\Il2CppInterop.Runtime.dll</HintPath>
       <Private>false</Private>
