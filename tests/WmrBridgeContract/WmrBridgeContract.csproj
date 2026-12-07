@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net6.0</TargetFramework>
+    <!-- Tests run outside MelonLoader: target a supported framework.
+         The shipped WMR Host remains net6.0 until game-side compatibility is proven. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Permit an installed .NET 11 runtime when .NET 10 is not present. -->
     <RollForward>Major</RollForward>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
