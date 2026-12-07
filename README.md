@@ -2,7 +2,7 @@
 
 **The unofficial Windows companion app for Data Center.** WUB combines MelonLoader compatibility, its own WMR mod ecosystem, a trainer, an offline-capable 3D datacenter map, live player tracking, and a desktop front end for the game's equipment shop.
 
-**Status (2026-12-07): experimental alpha / research, not a feature-complete game companion.** This project is not affiliated with Waseku, Valve, or MelonLoader. All game-facing write actions remain disabled until a safe and verified game API exists.
+**Status (2026-12-07): experimental alpha / research, not a feature-complete game companion.** This project is not affiliated with Waseku, Valve, or MelonLoader. Game-facing write actions are opt-in and fail closed; real game callbacks and compatibility have not yet been established.
 
 ## Product vision
 
@@ -51,8 +51,11 @@ for stable release. Latest Host SHA-256:
 The read-only loader preflight guard has now been **verified in a
 disposable Windows fixture**: it rejects foreign DLL proxy conflicts
 even with complete reversible loader files and does not change saves.
-The separate real Host install/restore fixture is new and awaits Windows
-verification. Run it before attempting any real game loader installation:
+The original Host install/restore fixture has **passed on Windows**:
+consent, foreign-proxy blocking, SHA-256 rollback and preservation of
+original files. An expanded fixture now tests the new optional
+SHA-bound **minimal Host smoke** installer. That expanded test and
+the build receipt are **not yet Windows-validated**. Run:
 
     pwsh -NoProfile -File .\tests\Test-WmrHostFixture.ps1
 
@@ -61,16 +64,17 @@ The prior bootstrap fixture remains available for regression checks:
 
     pwsh -NoProfile -File .\tests\Test-WmrBootstrapFixture.ps1
 
-Both fixtures use synthetic local files only. The bootstrap test already
-passed on Windows, while the Host installer test is pending. To re-run
-the previously verified managed/native tests:
+Both synthetic fixtures passed their original Windows checks; the new
+minimal Host receipt scenarios still require verification. To re-run
+the managed/native tests and generate the receipt:
 
     pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
     pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
 
 The full in-game Host and MelonLoader compatibility still require a
-clean authorized test environment. See the [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md)
-and the [authorized real-game integration gates](docs/WUB_REAL_GAME_SMOKE.md).
+clean authorized test environment. See the [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
+the [SHA-bound headless Host smoke](docs/WUB_HEADLESS_SMOKE.md), and the
+[authorized real-game integration gates](docs/WUB_REAL_GAME_SMOKE.md).
 
 
 ## Technology direction
