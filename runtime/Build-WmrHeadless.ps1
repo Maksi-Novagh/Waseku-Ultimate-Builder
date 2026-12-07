@@ -26,12 +26,19 @@ if ($UseOfficialReference) {
     } else {
         $raw = & $referenceTool
     }
-    if ($LASTEXITCODE -ne 0) { Fail 'OFFICIAL_REFERENCE_FETCH_FAILED' }
+    # This invokes a PowerShell script, not a native executable.
+    # $LASTEXITCODE may be undefined under StrictMode on a successful run.
+    # Validate the helper's success state and its structured JSON response.
+    if (-not $?) { Fail 'OFFICIAL_REFERENCE_FETCH_FAILED_SEE_HELPER_DIAGNOSTICS' }
+    if (-not $raw) { Fail 'OFFICIAL_REFERENCE_EMPTY_RESPONSE' }
     try { $refInfo = ($raw -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop }
-    catch { Fail 'OFFICIAL_REFERENCE_OUTPUT_INVALID' }
+    catch { Fail ('OFFICIAL_REFERENCE_OUTPUT_INVALID: ' + $_.Exception.Message) }
     if ($refInfo.schema -ne 'wub.melon-reference.v1' -or
         $refInfo.mode -ne 'compile_only' -or
-        $refInfo.official_version -ne '0.7.3') {
+        $refInfo.official_version -ne '0.7.3' -or
+        $refInfo.game_files_modified -ne $false -or
+        -not $refInfo.reference_dll -or
+        -not (Test-Path -LiteralPath ([string]$refInfo.reference_dll) -PathType Leaf)) {
         Fail 'OFFICIAL_REFERENCE_NOT_VERIFIED'
     }
     $LoaderNet6 = [IO.Path]::GetDirectoryName(
