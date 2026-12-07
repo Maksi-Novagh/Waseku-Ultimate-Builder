@@ -106,8 +106,8 @@ try {
 WUB $Version - Windows x64 portable preview
 
 START:
-1. Install the Microsoft Visual C++ 2015-2022 Redistributable (x64):
-   https://aka.ms/vs/17/release/vc_redist.x64.exe
+1. Install the latest supported Microsoft Visual C++ v14 Redistributable (x64):
+   https://aka.ms/vc14/vc_redist.x64.exe
 2. Install the Windows App SDK runtime compatible with the 2.7.0 build:
    https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads
 3. Extract the entire archive, keeping all App/*.dll files with App/WUB.exe.
