@@ -101,7 +101,17 @@ compile-only reference** (without changing your game):
 
     pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1 -UseOfficialReference
 
-These new changes still need Windows validation. The real-game loader remains
+The subsequent Windows run revalidated the native build and CTest, but
+revealed a PowerShell `Split-Path -LiteralPath ... -Parent` parameter-set
+error in the fixture, now fixed in source. Reference acquisition also needs
+retesting with phase-specific diagnostics. If direct GitHub downloads fail,
+use the pinned official ZIP manually:
+
+    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1 -UseOfficialReference -OfficialArchivePath "$env:USERPROFILE\Downloads\MelonLoader.x64.zip"
+
+The ZIP's official SHA-256 must match; this never installs MelonLoader into
+Data Center. The real-game loader remains blocked on the current
+foreign-proxy installation. The real-game loader remains
 blocked on the current foreign-proxy installation.
 
 ## Next milestone
