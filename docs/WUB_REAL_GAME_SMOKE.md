@@ -134,8 +134,9 @@ requires an exact SHA-256 match between the MelonLoader.dll used for
 compilation and the DLL in the actual game, plus hashes of both Host
 and SDK outputs. The ordinary full Host path stays unchanged.
 
-This is committed, **but the new receipt and headless fixture scenarios
-have not yet been verified on Windows**. Run ONLY:
+**Both receipt generation and the expanded headless Host fixture now PASS
+on Windows (2026-12-07).** This is synthetic/offline validation only.
+To regress those checks:
 
     git pull origin main
     pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
