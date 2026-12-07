@@ -1,6 +1,6 @@
 # WUB — Minimal Host in-game smoke path (experimental)
 
-**Status 2026-12-07:** minimal Host + SDK compilation, eight bridge-contract cases and SHA-256 build receipt **validated on Windows** (Host SHA-256 `058d58decf61540f1f7cb230b22351b893b455c08a7a0a83a8e689900fa2468c`). The expanded headless installer fixture remains **pending a complete passing run**. Neither source compilation nor synthetic installation proves a real Data Center callback.
+**Status 2026-12-07:** minimal Host + SDK compilation, eight bridge-contract cases, SHA-256 build receipt and **all expanded headless installer fixture scenarios validated on Windows** (tested Host SHA-256 `058d58decf61540f1f7cb230b22351b893b455c08a7a0a83a8e689900fa2468c`). No real Data Center callback is proven.
 
 ## Why this path exists
 
@@ -98,4 +98,4 @@ non-executable game DLLs. It now also exercises a fake headless build
 receipt: matching preview, wrong MelonLoader SHA rejection, tampered SDK
 rejection, SHA-bound Host installation and restoration.
 
-**The receipt generation was proven on Windows.** In the first expanded fixture run, its real installer Preview correctly printed `Headless smoke build/loader match: True` and `Headless smoke blocker: NONE`; then the test itself failed with `HEADLESS_VALID_RECEIPT_NOT_RECOGNIZED` because `Write-Host` emits to PowerShell stream 6, which was not captured by `Out-String`. The fixture now redirects `6>&1` for the two Preview captures and explicitly checks that `blocker: NONE` is present. This correction still needs a Windows re-test. The existing game root's foreign proxy remains a hard stop; do not copy any Host DLL into it.
+**Windows re-test PASS, 2026-12-07:** The fixture now captures PowerShell stream 6 and completed all Headless Smoke scenarios: preview `match=True` / `blocker=NONE`, exact-loader SHA enforcement, modified SDK refusal, SHA-256 journaled installation and restoration, unchanged pre-existing files. This is **synthetic/offline evidence only**. The current game root's foreign proxy remains a hard stop; do not copy any Host DLL into it.
