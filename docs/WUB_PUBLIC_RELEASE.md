@@ -15,7 +15,7 @@ validated mod loader or a stable public release.
 - `native/Publish-WUB.ps1 -Version '0.1.0-preview.1'` created and round-trip checksum-verified `native/dist/WUB-0.1.0-preview.1-win-x64.zip`.
 - Reported ZIP SHA-256: `e4e3f047564ad32ed0cc1c16d606b2fde9afaa261c281ae9b9644aacc7fc6d40`.
 - No game executable, DLL, save, config or license file was changed by the build/package pipeline.
-- **Not tested by this evidence:** extracted `App/WUB.exe` starting, Steam auto-discovery, WinAppSDK on a second PC, MelonLoader mod/plugin runtime, WMR Host, or install/rollback integration.
+- **At this build phase not tested:** extracted App/WUB.exe launch, Steam auto-discovery, WinAppSDK on a second PC, MelonLoader runtime, WMR Host and install/rollback integration. **Follow-up local extracted-ZIP smoke succeeded:** CLI version was correct, discover found D:/SteamLibrary and the Workshop folder, and the user supplied a screenshot of the functioning WUB GUI. This does not substitute for a fresh-PC test.
 
 This checksum identifies **that specific local archive**. A later source revision or rebuild may produce a different archive hash. The archive exists on the author's PC, not as a verified GitHub Release attachment.
 
@@ -94,6 +94,15 @@ A ZIP is a **portable preview**, not a signed MSI/MSIX installer. Windows
 may warn about a downloaded unsigned executable. Do not instruct users to
 turn off Defender, SmartScreen, or other security controls. Future public
 releases should use a signed installer and predictable per-user upgrades.
+
+## In-game integration status (2026-12-07)
+
+A minimal independent C# MelonLoader callback probe, a guarded test-only installer,
+and a PID-verified native heartbeat reader have been added to the repo
+(see [probe guide](WUB_GAME_INTEGRATION_PROBE.md)). They are **not yet built
+or smoke-tested on Windows**. A probe success does not equal a functioning
+WMR Host. The known foreign winmm.dll is still a hard stop for the existing
+game install path.
 
 ## Stable release acceptance gates (all mandatory)
 
