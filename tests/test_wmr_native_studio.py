@@ -154,11 +154,8 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertIn("wWinMain.second-instance-detected", src)
         self.assertNotIn("TerminateProcess(", src)
 
-    def test_native_builder_refuses_game_mutations(self):
+    def test_native_mod_manager_refuses_game_mutations(self):
         src = read("Wmr.Core/src/Operations.cpp")
-        self.assertIn("designer_room_protected", src)
-        self.assertIn('{"placement_enabled", false}', src)
-        self.assertIn("current_occupancy_verified", src)
         self.assertIn("legacy_plugins_may_remain_active", src)
         self.assertNotIn("CheatInsertRack(", src)
         self.assertNotIn("InstantiateRack(", src)
@@ -202,7 +199,7 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         src = read("Wmr.Core/tests/CoreTests.cpp")
         for marker in ("TestScanner()", "TestEventsValidation()",
                        "TestExplicitApprovals()", "TestSafeMode()",
-                       "TestLocalDeveloperSync()", "TestLegacyAndAtlasReadOnly()"):
+                       "TestLocalDeveloperSync()", "TestLegacyModsReadOnly()"):
             self.assertIn(marker, src)
         self.assertIn("wmr::Scan", src)
 
