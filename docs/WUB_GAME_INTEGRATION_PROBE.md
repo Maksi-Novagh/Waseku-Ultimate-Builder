@@ -26,6 +26,15 @@ From repo root:
     pwsh -NoProfile -File .\runtime\Test-WubGameProbe.ps1 -Mode Status -GameDir $game
     & .\native\out\x64\Release\wmr-native.exe game-probe --game-dir $game
 
+Optional **offline rollback fixture** (only after the C# build succeeds):
+
+    pwsh -NoProfile -File .\tests\Test-WubProbeFixture.ps1
+
+This creates a fake Data Center directory in Windows TEMP, installs the
+probe into that *fixture*, checks SHA-256, restores it, and proves an existing
+fake plugin was untouched. It does NOT run the DLL or access your real game.
+A successful fixture does not establish a working in-game loader.
+
 All four actions above are build or **read-only diagnosis**; none installs or runs a probe in the game. The C# build uses the patched local MelonLoader reference under LOCALAPPDATA/WasekuMelonLoaderCompat/stage/MelonLoader/net6.
 Pass -LoaderNet6 followed by a trusted folder if pinned *locally built* references are elsewhere. The build does **not** copy a DLL into Data Center.
 
