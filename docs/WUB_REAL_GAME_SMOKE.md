@@ -121,10 +121,27 @@ journal files and uses an explicit `-FixtureOnly` flag limited to
 a randomly named Windows TEMP game layout. It cannot substitute test
 sources when invoked against a normal game directory.
 
-**This NEW Host installer fixture has not yet been executed on Windows.**
+**Validated on Windows on 2026-12-07:** Preview, consent,
+foreign winmm.dll, unowned stage file, SHA-256 journaling, modified-DLL
+refusal, restoration after loader removal and original file/save hashes
+all PASS using non-executable TEMP-only fixtures.
+
+## Next offline step — minimal Host build receipt
+
+A new optional **headless-smoke** path can eventually install the
+minimal GUI-free Host into a separately authorized clean game. It
+requires an exact SHA-256 match between the MelonLoader.dll used for
+compilation and the DLL in the actual game, plus hashes of both Host
+and SDK outputs. The ordinary full Host path stays unchanged.
+
+This is committed, **but the new receipt and headless fixture scenarios
+have not yet been verified on Windows**. Run ONLY:
 
     git pull origin main
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
     pwsh -NoProfile -File .\tests\Test-WmrHostFixture.ps1
 
-Once it passes, further offline installer tests need not block the
-actual callback-probe validation on a separate clean Steam installation.
+The official MelonLoader 0.7.3 reference is compile-only: a patched
+game loader with different SHA-256 will be refused by the installer,
+as it should. For the specific authorized game procedure after probe
+success, see [headless Host smoke](WUB_HEADLESS_SMOKE.md).
