@@ -1,8 +1,6 @@
 # WUB — Minimal game-independent WMR Host build
 
-**Minimal Host build validated on Windows, 2026-12-07: zero errors and zero warnings.**
-The accompanying new Studio bridge contract test has been added in source
-but still requires Windows execution.
+**Minimal Host and Studio bridge contract validated on Windows, 2026-12-07:** 0 compiler warnings; 8/8 actual production `StudioBridge.cs` test cases PASS on the standalone .NET 10 LTS harness without `NETSDK1138`. Real in-game loading remains unverified.
 
 ## Why two Host build configurations?
 
@@ -200,6 +198,30 @@ without rebuilding the native C++ core:
 The desired result is eight passed contract scenarios with no
 `NETSDK1138` warning. This remains an offline build and validation
 step, not proof of in-game loading.
+
+## 2026-12-07: .NET 10 contract retest PASS; bootstrap conflict regression
+
+The latest Windows verification reran the minimal Host build and
+all **eight** production StudioBridge scenarios after the standalone
+test harness moved to .NET 10 LTS. Everything passed, and the previous
+`NETSDK1138` warning is gone. Verified Host binary SHA-256:
+`b28605806258594023a7188503f6adca9cae7838635c3e928c78abb5c4739253`.
+
+Source change for the next gate: the *read-only*
+`runtime/Test-WmrBootstrap.ps1` now refuses to report a reversible
+loader ready if a foreign `winmm.dll` or `winhttp.dll` exists,
+even when the reversible loader files and journal are complete.
+A new disposable TEMP fixture checks this behavior and verifies
+that existing placeholder files and saves are not modified.
+
+Run only the synthetic preflight regression, no game access:
+
+    git pull origin main
+    pwsh -NoProfile -File .\tests\Test-WmrBootstrapFixture.ps1
+
+It has **not yet been verified on Windows**. It does not install
+MelonLoader, rename a foreign proxy, or execute any game code.
+See [real-game smoke readiness](WUB_REAL_GAME_SMOKE.md).
 
 ## Actual game callback is still a separate gate
 
