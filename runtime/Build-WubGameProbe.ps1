@@ -26,7 +26,7 @@ if ($UseOfficialReference) {
             $refInfo.official_version -ne '0.7.3') {
             Fail 'UNTRUSTED_OFFICIAL_REFERENCE_OUTPUT'
         }
-        $LoaderNet6 = Split-Path -LiteralPath $refInfo.reference_dll -Parent
+        $LoaderNet6 = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath([string]$refInfo.reference_dll))
     } catch { Fail 'OFFICIAL_REFERENCE_DOWNLOAD_OR_VERIFICATION_FAILED' }
 }
 try { $references = (Resolve-Path -LiteralPath $LoaderNet6 -ErrorAction Stop).ProviderPath }
