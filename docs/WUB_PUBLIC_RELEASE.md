@@ -55,6 +55,19 @@ public stable release.
 None of this proves that MelonLoader can load the Host in Data Center,
 or that WUB is ready to distribute as a functioning mod runner.
 
+## Latest Studio bridge validation (2026-12-07)
+
+The isolated .NET 10 LTS bridge harness ran on Windows with
+**8/8 PASS** and no NETSDK1138 warning. Minimal WMR Host and SDK
+compiled successfully, zero warnings. Host DLL SHA-256:
+`b28605806258594023a7188503f6adca9cae7838635c3e928c78abb5c4739253`.
+
+A separate read-only bootstrap preflight hardening now refuses
+conflicting `winmm.dll` / `winhttp.dll` even alongside an otherwise
+complete reversible-loader layout. Its synthetic regression
+`tests/Test-WmrBootstrapFixture.ps1` is committed but awaits
+Windows validation. None of these tests execute a mod or the game.
+
 ## First-run and distribution work now in source
 
 - Steam registry + Steam libraryfolders.vdf native C++ discovery (including
