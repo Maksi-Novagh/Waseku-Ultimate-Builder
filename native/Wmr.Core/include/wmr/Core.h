@@ -57,6 +57,9 @@ namespace wmr {
                        const std::vector<std::string>& selected, bool explicitConsent);
     Json SafeMode(const fs::path& game, bool enabled, bool explicitConsent);
     Json InspectExistingLegacy(const fs::path& game);
+    // Read-only Steam install discovery for first-run public onboarding.
+    Json DiscoverDataCenterFromSteamRoot(const fs::path& steamRoot);
+    Json DiscoverLocalDataCenter();
     // Offline map only; never reads player state, calls into Data Center or writes saves.
     Json ValidateMapSnapshot(const Json& snapshot);
     Json InspectMapSnapshot(const fs::path& file);
