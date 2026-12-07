@@ -48,14 +48,22 @@ WMR Host remains net6.0, an end-of-support compatibility risk
 for stable release. Latest Host SHA-256:
 `b28605806258594023a7188503f6adca9cae7838635c3e928c78abb5c4739253`.
 
-A new read-only loader preflight guard refuses foreign DLL proxy conflicts
-even when all reversible loader files are present. Verify it only with
-a disposable fake game layout:
+The read-only loader preflight guard has now been **verified in a
+disposable Windows fixture**: it rejects foreign DLL proxy conflicts
+even with complete reversible loader files and does not change saves.
+The separate real Host install/restore fixture is new and awaits Windows
+verification. Run it before attempting any real game loader installation:
+
+    pwsh -NoProfile -File .\tests\Test-WmrHostFixture.ps1
+
+The prior bootstrap fixture remains available for regression checks:
+
 
     pwsh -NoProfile -File .\tests\Test-WmrBootstrapFixture.ps1
 
-The fixture requires no MelonLoader binary or game files and still needs
-Windows testing. To run the previously verified managed/native tests:
+Both fixtures use synthetic local files only. The bootstrap test already
+passed on Windows, while the Host installer test is pending. To re-run
+the previously verified managed/native tests:
 
     pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
     pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
