@@ -9,6 +9,7 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 - [x] Patched MelonLoader 0.7.3 support module started with Data Center / Unity 6000.6.10f1 / IL2CPP metadata108 in a real test, 2026-12-04.
 - [x] Historical read-only AtlasProbe 0.3.2 observed 1,049 rack mounts and the two-floor layout, 2026-12-04. The original source was removed from main during a 2026-12-07 cleanup; Git history retains it.
 - [x] C++20 native WMR Core/CLI and WinUI 3 Studio compiled and a visible responsive Studio window was confirmed on Windows, 2026-12-06.
+- [x] **2026-12-07 follow-up Windows validation:** Core build PASS, WinUI 3 build PASS, CTest 1/1 PASS, Studio process responding with window title `WUB — WMR Studio — Data Center` (PID 31272 at inspection). No Data Center files modified. This validates the *pre-MAP0* native build, **not** the untested managed Host or new map source.
 - [x] Repository includes early WMR-managed mod SDK, event packs, legacy inspector, read-only inventory, developer bridge and approval workflow prototypes.
 - [x] Obsolete Python-only datacenter builder, rack/SAN/save planner and associated fixtures were removed, 2026-12-07.
 - [x] Old Trainer/Atlas UI/Host code removed during scope simplification, 2026-12-07; **their future role is restored by WUB product specification, but the code is not yet rebuilt or tested**.
@@ -16,7 +17,7 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 
 ## Foundation: build, compatibility, release hygiene
 
-- [ ] **B0** Compile WUB's current native C++ Core/Studio and WMR managed Host after the 2026-12-07 cleanup; run CTest and relevant regression checks. Do not rely on previously successful builds as proof the new commit still compiles.
+- [ ] **B0** **Native Core/Studio built and launched on Windows after cleanup (2026-12-07).** Still validate WMR managed Host and rerun native build/CTest after each new commit. These new MAP0 changes have **not** been built on the user's Windows machine yet.
 - [ ] **B1** Validate the existing MelonLoader compatibility bootstrap in a reversible authorized game install, with no mods, then one reviewed legacy **mod** and **plugin**, respecting the lifecycle.
 - [ ] **B2** Demonstrate connected status and safe shutdown for Studio ⇄ WMR Host using a real game process; preserve disconnect/stale states.
 - [ ] **B3** Keep **no Python requirement in the deliverable**. Migrate remaining `runtime/*.py` and `compat/melonloader/*.py` build and diagnostics functions to C#/.NET or C++ only after test parity; do not throw away the proven Unity-6 patch build before parity.
@@ -32,7 +33,7 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 
 ## Product 2: 3D map
 
-- [ ] **MAP0** Specify snapshot file format, local provenance, scene/build fingerprints and camera controls; synthetic fixture for tests.
+- [ ] **MAP0** Snapshot schema, provenance requirements and synthetic fixture implemented in C++20 (`MapSnapshot.cpp`, `map-summary` CLI, CTest cases, 2026-12-07). **Pending Windows build/CTest validation**. Camera controls will be implemented in MAP1, with the actual renderer.
 - [ ] **MAP1** Implement offline map viewer in native WUB (prefer D3D11 and WinUI SwapChainPanel for compatibility); game closed, map visible, multiple floors navigable.
 - [ ] **MAP2** Recover only necessary read-only game scene geometry capture functionality in the **C# game adapter**, not the removed Python planner. Store derived snapshots locally; no proprietary game assets bundled.
 - [ ] **MAP3** Surface player's real-time position, heading and freshness via a versioned local bridge. Disconnected state must not look live.
