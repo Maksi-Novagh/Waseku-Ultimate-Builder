@@ -785,13 +785,20 @@ private:
             return;
         }
         const auto boot=wmr::Preflight(fs::path(m_game));
-        const auto bridge=wmr::ReadGameBridgeStatus(fs::path(m_game));
+        wmr::Json bridge=wmr::Json::object();
+        try { bridge=wmr::ReadGameBridgeStatus(fs::path(m_game)); }
+        catch (const std::exception&) {
+            // Invalid heartbeat: fail closed but still explain loader conflicts.
+            bridge={{"connected",false},{"status_reason","INVALID_HOST_STATUS"}};
+        }
         wmr::Json probe;
         try { probe=wmr::ReadGameProbeStatus(fs::path(m_game)); }
         catch (const std::exception&) {
             // A corrupted probe heartbeat must never hide Host diagnostics.
             probe={{"connected",false},{"status_reason","INVALID_PROBE_STATUS"}};
         }
+        const auto gate=wmr::ExplainGameIntegrationGate(boot,probe,bridge);
+        const auto gateCategory=gate.value("category",std::string{"UNKNOWN"});
         const bool connected=bridge.value("connected",false);
         const bool installed=bridge.value("host_installed",false);
         const bool safeMode=bridge.value("safe_mode",false);
@@ -865,28 +872,59 @@ private:
         live.Children().Append(row);
         m_page.Children().Append(Card(live));
 
+        // Do NOT surface copy-paste installation commands for a conflicted,
+        // incomplete or unverified game. This UI is a diagnostic only; the
+        // real game install opt-in remains in the reviewed CLI runbook.
         auto installation=Stack(11);
-        installation.Children().Append(Text(L"Première intégration du jeu",20));
+        installation.Children().Append(Text(L"Prochaine étape d'intégration",20));
         installation.Children().Append(Text(
-            L"Le Host s'installe une seule fois dans Mods/Wmr.Host via "
-            L"notre installateur réversible. Le jeu doit être fermé. "
-            L"Une validation de démarrage avec zéro mod approuvé est obligatoire.",
-            14,true));
+            L"Diagnostic natif : "+to_hstring(gateCategory),13,true));
+        if(gateCategory=="BLOCKED_FOREIGN_PROXY"){
+            installation.Children().Append(Text(
+                L"Installation bloquée : un chargeur tiers (winmm.dll ou "
+                L"winhttp.dll) est présent. Ne le renommez pas, ne le supprimez "
+                L"pas et n'essayez pas de le chaîner avec MelonLoader. "
+                L"Pour tester WMR, utilisez une installation Steam propre "
+                L"et autorisée, indépendante de celle-ci.",14,true));
+        }else if(gateCategory=="BOOTSTRAP_NOT_READY"){
+            installation.Children().Append(Text(
+                L"Bootstrap réversible non prêt. Aucun Host ne doit être "
+                L"installé. Sur une installation Steam propre et autorisée, "
+                L"vérifiez d'abord le démarrage de MelonLoader sans mods.",14,true));
+        }else if(gateCategory=="STATUS_DIAGNOSTIC_UNAVAILABLE"){
+            installation.Children().Append(Text(
+                L"État de la sonde ou du Host invalide ou inaccessible. "
+                L"Examinez les diagnostics locaux avant toute installation.",14,true));
+        }else if(gateCategory=="INDEPENDENT_PROBE_CONNECTED"){
+            installation.Children().Append(Text(
+                L"La sonde MelonLoader communique avec le bon processus. "
+                L"Cela ne valide pas le Host WMR. Fermez d'abord le jeu, "
+                L"restaurez la sonde et vérifiez le reçu SHA-256 du Host "
+                L"minimal avant un essai séparé.",14,true));
+        }else if(gateCategory=="HOST_CONNECTED"){
+            installation.Children().Append(Text(
+                L"Le WMR Host répond depuis le processus Data Center. "
+                L"Vous pouvez consulter les informations de connexion "
+                L"ci-dessus. Aucun nouveau mod ne doit être installé "
+                L"automatiquement.",14,true));
+        }else if(gateCategory=="HOST_NOT_CONNECTED"){
+            installation.Children().Append(Text(
+                L"Les fichiers du Host sont présents, mais aucun heartbeat "
+                L"valide n'est confirmé. Vérifiez le log et les erreurs "
+                L"du Host ; ne relancez pas aveuglément une installation.",14,true));
+        }else{
+            installation.Children().Append(Text(
+                L"Aucun callback de la sonde MelonLoader n'est vérifié. "
+                L"Sur un jeu propre, effectuez d'abord le test indépendant "
+                L"de la sonde avec restauration réversible.",14,true));
+        }
         installation.Children().Append(Text(
-            L"Depuis le dossier du dépôt :\n"
-            L"1. pwsh -File .\\runtime\\Build-Wmr.ps1 -GameDir \"$game\"\n"
-            L"2. pwsh -File .\\runtime\\Install-Wmr.ps1 -Mode Preview -GameDir \"$game\"\n"
-            L"3. pwsh -File .\\runtime\\Install-Wmr.ps1 -Mode Install -GameDir \"$game\" -AcceptRisk\n"
-            L"où $game désigne le chemin complet du jeu. "
-            L"Ne pas lancer ces commandes en coop ni pendant une partie.",13,true));
-        installation.Children().Append(Button(L"Lancer Data Center via Steam",[]{
-            StartSteam();
+            L"WUB ne peut pas vérifier vos droits Steam ni autoriser "
+            L"automatiquement l'installation d'une DLL. Procédure complète : "
+            L"docs/WUB_REAL_GAME_SMOKE.md et docs/WUB_HEADLESS_SMOKE.md.",12,true));
+        installation.Children().Append(Button(L"Choisir une installation de test",[this]{
+            m_tab=7;Draw();
         }));
-        installation.Children().Append(Text(
-            L"Pour retirer le Host : fermer le jeu puis utiliser "
-            L"Install-Wmr.ps1 -Mode Restore -GameDir \"$game\". "
-            L"Les anciens mods Melon restent indépendants.",
-            12,true));
         m_page.Children().Append(Card(installation));
 
         m_page.Children().Append(Card(Text(
