@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>$(DefineConstants);WUB_HEADLESS_HOST</DefineConstants>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Test THE REAL BRIDGE SOURCE, not a copied reimplementation. This
+         test supplies inert MelonLoader stubs and never loads any game DLL. -->
+    <Compile Include="../../runtime/Wmr.Host/StudioBridge.cs"
+             Link="StudioBridge.UnderTest.cs" />
+  </ItemGroup>
+</Project>
