@@ -11,15 +11,21 @@ function Require([bool]$condition, [string]$message) {
 }
 $runtime = (Resolve-Path (Join-Path $PSScriptRoot '..\runtime')).ProviderPath
 $installer = Join-Path $runtime 'Test-WubGameProbe.ps1'
-$compiled = Join-Path $runtime 'Wub.IntegrationProbe/bin/Release/net6.0/Wub.IntegrationProbe.dll'
-$reference = Join-Path $env:LOCALAPPDATA 'WasekuMelonLoaderCompat/stage/MelonLoader/net6/MelonLoader.dll'
-Require (Test-Path -LiteralPath $compiled -PathType Leaf) 'BUILD_PROBE_FIRST'
-Require (Test-Path -LiteralPath $reference -PathType Leaf) 'MELONLOADER_STAGE_REFERENCE_MISSING'
-
+# Deliberately use non-executable synthetic byte content. This tests
+# journaled file handling without requiring .NET, source patches, or DLL builds.
 $root = Join-Path ([IO.Path]::GetTempPath()) ('wub-probe-fixture-' + [guid]::NewGuid().ToString('N'))
+$compiled = Join-Path $root 'WUB-FIXTURE-NONEXECUTABLE-DLL.txt'
+$reference = Join-Path $root 'FAKE-NONEXECUTABLE-MELONLOADER.txt'
 $game = Join-Path $root 'FakeSteam/steamapps/common/Data Center'
 $workspace = Join-Path $root 'FakeWorkspace'
 try {
+    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    'WUB_PROBE_FIXTURE_V1' | Set-Content -LiteralPath (
+        Join-Path $root 'WUB_PROBE_FIXTURE_ONLY.txt') -Encoding ascii
+    'MZ_WUB_FAKE_PROBE_FIXTURE_DO_NOT_EXECUTE' |
+        Set-Content -LiteralPath $compiled -Encoding ascii
+    'MZ_WUB_FAKE_MELONLOADER_FIXTURE_DO_NOT_EXECUTE' |
+        Set-Content -LiteralPath $reference -Encoding ascii
     foreach ($sub in @('Mods', 'Plugins', 'UserData',
                        'MelonLoader/net6', '.waseku-live-loader-backup')) {
         New-Item -ItemType Directory -Path (Join-Path $game $sub) -Force | Out-Null
@@ -36,12 +42,13 @@ try {
     Set-Content -LiteralPath $legacy -Value 'existing mod must remain unchanged'
     $legacyHash = (Get-FileHash -LiteralPath $legacy -Algorithm SHA256).Hash
 
-    $report = & $installer -Mode Status -GameDir $game -Workspace $workspace | ConvertFrom-Json
+    $report = & $installer -Mode Status -GameDir $game -Workspace $workspace -FixtureOnly | ConvertFrom-Json
     Require ($LASTEXITCODE -eq 0) 'PREFLIGHT_SCRIPT_FAILED'
+    Require ($report.synthetic_fixture -eq $true) 'FIXTURE_MODE_NOT_REPORTED'
     Require ($report.ready_to_review_install -eq $true) 'PREFLIGHT_NOT_READY'
     Require ($report.blocker -eq 'NONE') 'UNEXPECTED_PREFLIGHT_BLOCKER'
 
-    & $installer -Mode Install -GameDir $game -Workspace $workspace -AcceptRisk | Out-Host
+    & $installer -Mode Install -GameDir $game -Workspace $workspace -FixtureOnly -AcceptRisk | Out-Host
     Require ($LASTEXITCODE -eq 0) 'INSTALL_FAILED'
     $placed = Join-Path $game 'Mods/Wub.IntegrationProbe.dll'
     $journal = Join-Path $game 'UserData/Wmr/probe-install.json'
@@ -50,12 +57,13 @@ try {
     Require (((Get-FileHash $placed -Algorithm SHA256).Hash) -eq
              ((Get-FileHash $compiled -Algorithm SHA256).Hash)) 'INSTALLED_PROBE_HASH_MISMATCH'
 
-    & $installer -Mode Restore -GameDir $game -Workspace $workspace | Out-Host
+    & $installer -Mode Restore -GameDir $game -Workspace $workspace -FixtureOnly | Out-Host
     Require ($LASTEXITCODE -eq 0) 'RESTORE_FAILED'
     Require (-not (Test-Path -LiteralPath $placed)) 'PROBE_NOT_REMOVED'
     Require (-not (Test-Path -LiteralPath $journal)) 'JOURNAL_NOT_REMOVED'
     Require (((Get-FileHash $legacy -Algorithm SHA256).Hash) -eq $legacyHash) 'EXISTING_PLUGIN_CHANGED'
     Write-Host "[PASS] Synthetic reversible install/restore, SHA256 and third-party plugin preservation."
+    Write-Host "[SAFE] No C# probe, .NET SDK, MelonLoader binaries or real game required."
     Write-Host "[SAFE] Only disposable temp fixtures were written. No Data Center executable, save, DLL or proxy modified."
 } finally {
     if (Test-Path -LiteralPath $root) {
