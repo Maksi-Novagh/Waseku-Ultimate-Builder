@@ -928,9 +928,9 @@ private:
         m_page.Children().Append(Card(installation));
 
         m_page.Children().Append(Card(Text(
-            L"Protocole local v1 : uniquement état et commande de rechargement "
-            L"des mods préalablement approuvés. "
-            L"à l'économie, au réseau SAN ou aux sauvegardes.",13,true)));
+            L"Protocole local v1 : état et commande de rechargement "
+            L"des mods préalablement approuvés uniquement. Aucune commande "
+            L"ne permet de modifier l'économie, le réseau SAN ou les sauvegardes.",13,true)));
     }
     void Settings(){
         Title(L"Paramètres",L"Chemins du jeu et actions de sécurité.");
