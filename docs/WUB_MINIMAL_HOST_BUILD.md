@@ -165,6 +165,42 @@ Expected after a successful managed test:
 A real in-game callback in a clean, authorized loader setup remains the
 next decisive milestone.
 
+## 2026-12-07: contract and native regression suite PASS on Windows
+
+User-verified on their Windows 11 system:
+
+- `Build-WmrHeadless.ps1 -UseOfficialReference` built Wmr.SDK and
+  minimal Wmr.Host (no warnings), then **passed all eight executable
+  tests of the production StudioBridge.cs**, with disposable .NET stubs.
+- The resulting Host DLL SHA-256 was
+  `5af9ed2e46404335c3dc3aec876e6c668e552fe12a05bc6194b168d5651b6b8b`.
+- `Build-Native.ps1 -Mode Core` built the C++ core/CLI and **CTest
+  1/1 PASS**, including the orphaned Host heartbeat regression.
+- Neither action modified a real game executable, loader, mod or save.
+
+The standalone bridge-contract harness produced `NETSDK1138` because
+it was still targeting .NET 6. **Only the standalone test harness**
+now targets .NET 10 LTS, with `RollForward=Major` for machines that
+have only a newer runtime (the user's .NET 11 runtime, for example).
+Its next Windows execution is **pending**.
+
+The actual `Wmr.Host.dll` stays on net6.0 because the current
+MelonLoader 0.7.3 managed API compatibility has been verified only
+at that target. .NET 6 is no longer supported by Microsoft, so
+**upgrading the in-game Host runtime is an explicit public-release
+compatibility/security gate**. Never mask this risk by silently
+suppressing `NETSDK1138` for the real Host.
+
+A single command validates the changed standalone test harness
+without rebuilding the native C++ core:
+
+    git pull origin main
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
+
+The desired result is eight passed contract scenarios with no
+`NETSDK1138` warning. This remains an offline build and validation
+step, not proof of in-game loading.
+
 ## Actual game callback is still a separate gate
 
 Even after the minimal Host compiles, the next real-game milestones are:
