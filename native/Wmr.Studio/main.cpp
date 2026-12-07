@@ -530,6 +530,19 @@ private:
             ctl::Grid::SetColumn(card,i);grid.Children().Append(card);
         }
         m_page.Children().Append(grid);
+        if(s.value("alternate_proxy_conflict",false)){
+            auto blocked=Stack(9);
+            blocked.Children().Append(Text(L"Chargeur tiers détecté",19));
+            blocked.Children().Append(Text(
+                L"Data Center contient winhttp.dll ou winmm.dll. "
+                L"WUB ne remplace pas ces DLL et ne contourne aucun chargeur. "
+                L"L'intégration MelonLoader est bloquée sur cette installation "
+                L"tant que sa compatibilité n'a pas été établie.",13,true));
+            blocked.Children().Append(Button(L"Voir le diagnostic",[this]{
+                m_tab=9;Draw();
+            }));
+            m_page.Children().Append(Card(blocked));
+        }
         auto intro=Stack(13);
         intro.Children().Append(Text(L"WUB : compagnon Data Center",22));
         intro.Children().Append(Text(
