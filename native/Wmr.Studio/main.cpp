@@ -1,4 +1,4 @@
-// WMR Studio — C++20 / C++/WinRT / WinUI 3 (unpackaged).
+// WUB Studio (WMR engine) — C++20 / C++/WinRT / WinUI 3 (unpackaged).
 // The UI calls native Wmr.Core functions; it never runs Python scripts.
 #include <windows.h>
 // winmm's GetCurrentTime macro conflicts with WinRT animation interfaces.
@@ -274,7 +274,7 @@ struct StudioApp
             StartupTrace(L"StudioApp.settings-read");
             m_window=x::Window();
             StartupTrace(L"StudioApp.window-created");
-            m_window.Title(L"WMR Studio — Data Center");
+            m_window.Title(L"WUB — WMR Studio — Data Center");
             // Window sizing is cosmetic. Unsupported window resize must
             // never suppress the main UI.
             try {
@@ -393,7 +393,7 @@ private:
         root.ColumnDefinitions().Append(bodyCol);
         auto aside=Stack(16);aside.Padding(Space(20,30,18,24));
         aside.Background(Color(17,23,35));
-        aside.Children().Append(Text(L"WMR  /  STUDIO",22));
+        aside.Children().Append(Text(L"WUB  /  STUDIO",22));
         aside.Children().Append(Text(L"DATA CENTER  ·  APPID 4170200",10,true));
         m_nav=Stack(7);aside.Children().Append(m_nav);
         aside.Children().Append(Text(
@@ -414,7 +414,7 @@ private:
         }
         auto header=Row(18);header.Padding(Space(32,16,24,12));
         header.VerticalAlignment(x::VerticalAlignment::Center);
-        header.Children().Append(Text(L"WMR Studio",21));
+        header.Children().Append(Text(L"WUB Companion",21));
         header.Children().Append(Text(L"PREVIEW • NATIVE WINDOWS",11,true));
         header.Children().Append(Button(L"Lancer Data Center",[]{StartSteam();},true));
         frame.Children().Append(header);
@@ -480,10 +480,11 @@ private:
         }
         m_page.Children().Append(grid);
         auto intro=Stack(13);
-        intro.Children().Append(Text(L"Construisez votre environnement de modding",22));
+        intro.Children().Append(Text(L"WUB : compagnon Data Center",22));
         intro.Children().Append(Text(
-            L"Un cœur natif pour les packages Workshop et DevMods, "
-            L"un SDK C# pour les mods avancés et un Hub dans le jeu pour le debug.",14,true));
+            L"Mods MelonLoader et WMR : inventaire, approbation et diagnostics. "
+            L"La carte 3D hors ligne, le trainer et la boutique sont prévus, "
+            L"mais ne sont pas encore implémentés.",14,true));
         auto buttons=Row();
         buttons.Children().Append(Button(L"Explorer les mods",[this]{m_tab=1;Draw();},true));
         buttons.Children().Append(Button(L"Developer Center",[this]{m_tab=4;Draw();}));
@@ -814,7 +815,7 @@ private:
         }catch(std::exception const& e){Status(SafeError(e));}
     }
     void About(){
-        Title(L"À propos",L"WMR Studio — projet communautaire non officiel.");
+        Title(L"À propos",L"WUB, compagnon Data Center non officiel. WMR en est le moteur de mods.");
         auto body=Stack(12);
         body.Children().Append(Text(L"Native first. Stable by design.",25));
         body.Children().Append(Text(
