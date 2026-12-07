@@ -440,6 +440,49 @@ namespace {
                 "found", true), "missing Steam directory should not be found");
     }
 
+    void TestGameProbeStatusRejectsSyntheticGameProcess() {
+        Fixture f;
+        const auto blank = wmr::ReadGameProbeStatus(f.game);
+        Require(blank["schema"] == "wub.probe.result.v1",
+                "wrong probe status schema");
+        Require(blank["connected"] == false, "missing probe connected");
+        Require(blank["status_reason"] == "NO_PROBE_HEARTBEAT",
+                "missing probe not reported");
+        const auto statusFile = f.game / "UserData/Wmr/Probe/status.json";
+        Write(f.game / "Mods/Wub.IntegrationProbe.dll", "test fixture never executed");
+        auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        auto status = Json({
+            {"schema", "wub.probe.status.v1"},
+            {"game_app_id", "4170200"},
+            {"probe_version", "0.1.0"},
+            {"pid", 1},
+            {"utc_ms", millis},
+            {"status", "RUNNING"},
+            {"update_ticks", 3}
+        });
+        Write(statusFile, status.dump());
+        auto report = wmr::ReadGameProbeStatus(f.game);
+        Require(report["status_present"] == true, "probe status file missing");
+        Require(report["probe_installed"] == true, "probe DLL missing");
+        Require(report["connected"] == false, "fake game process connected");
+        Require(report["game_process_verified"] == false,
+                "fake game PID verified");
+        Require(report["host_connected"] == false,
+                "probe mistakenly reported Host as connected");
+        Require(report["game_files_modified"] == false,
+                "probe reader mutated game");
+        status["utc_ms"] = millis - 60000;
+        Write(statusFile, status.dump());
+        report = wmr::ReadGameProbeStatus(f.game);
+        Require(report["status_reason"] == "STALE_PROBE_HEARTBEAT",
+                "stale probe incorrectly accepted");
+        status["game_app_id"] = "invalid";
+        Write(statusFile, status.dump());
+        ShouldFail([&] { wmr::ReadGameProbeStatus(f.game); },
+                   "wrong game application ID accepted");
+    }
+
 }
 
 int main() {
@@ -454,7 +497,8 @@ int main() {
         TestGameBridgeRejectsMissingStaleAndUnverifiedProcess();
         TestOfflineMapSnapshot();
         TestSteamDiscoveryIsReadOnly();
-        std::cout << "WUB Native C++20: 10 regression suites PASS\n";
+        TestGameProbeStatusRejectsSyntheticGameProcess();
+        std::cout << "WUB Native C++20: 11 regression suites PASS\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "WMR Native C++20 test FAIL: " << e.what() << '\n';
