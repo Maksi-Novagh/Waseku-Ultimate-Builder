@@ -1,6 +1,8 @@
 # WUB — Minimal game-independent WMR Host build
 
-**Implemented in source 2026-12-07; Windows build verification pending.**
+**Minimal Host build validated on Windows, 2026-12-07: zero errors and zero warnings.**
+The accompanying new Studio bridge contract test has been added in source
+but still requires Windows execution.
 
 ## Why two Host build configurations?
 
@@ -124,6 +126,44 @@ To validate on Windows (does not access Data Center):
 
 Require a passing `Wmr.SDK` and `Wmr.Host` build with **zero warnings**.
 Even if it passes, the true in-game connection remains unverified.
+
+## 2026-12-07: zero-warning build and Studio bridge contract gate
+
+**Last verified Windows compile:**
+`Wmr.SDK` and `Wmr.Host` both built with zero warnings after the
+`WUB_HEADLESS_HOST` fix (2026-12-07). The resulting Host DLL SHA-256 was
+`4228f2d998fc6aedccb7b9bd1f8a970708193c9965f41a80d9f73b49353c7b99`.
+
+The following **new source addition is not yet Windows-tested**:
+`tests/WmrBridgeContract/` compiles the **production** `StudioBridge.cs`
+with inert compile-local MelonLoader stubs and temporary fake user data.
+It checks eight protocol scenarios: initial heartbeat, bad JSON, invalid
+request ID, unsupported gameplay action, safe mode, one-time approved
+refresh (only a test counter), STOPPED state on shutdown, and refusing to
+create an unknown parent directory. No real mod assemblies are loaded.
+
+`Build-WmrHeadless.ps1` now automatically compiles and executes that
+test after building the managed Host, and refuses to report full success
+if the contract fails. The test target is .NET 6 with major-version
+runtime roll-forward for machines with a newer .NET runtime.
+
+The native C++ game-bridge reader was also hardened: a heartbeat no longer
+counts as a live Host connection unless `Mods/Wmr.Host/Wmr.Host.dll`
+is present. Its synthetic regression fixture now checks that orphan status.
+
+### Next local checks (no game installation)
+
+    git pull origin main
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
+    pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
+
+Expected after a successful managed test:
+`[PASS] 8 WMR Studio bridge contract scenarios`, followed by
+`[PASS] Host core DLL`. Native Core must pass CTest too.
+
+**These checks do not claim the Host is connected to Data Center**.
+A real in-game callback in a clean, authorized loader setup remains the
+next decisive milestone.
 
 ## Actual game callback is still a separate gate
 
