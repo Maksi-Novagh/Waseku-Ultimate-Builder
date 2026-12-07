@@ -21,61 +21,49 @@
 
 ## Verified managed runtime progress
 
-The MelonLoader callback probe now compiles on Windows with **zero C#
-warnings**, using the official SHA-256-pinned MelonLoader 0.7.3 compile
-reference. An isolated synthetic fixture has also proved SHA-256-locked
-installation and restoration of a WUB-owned test DLL without touching
-existing plugins. Neither establishes in-game loading.
+**Windows evidence, 2026-12-07:** Wmr.SDK and minimal Wmr.Host compile
+with zero errors/warnings against the pinned MelonLoader 0.7.3 managed
+compile reference. The standalone .NET 10 Studio bridge harness passed all
+8 real StudioBridge.cs scenarios; native C++ Core CTest passed 1/1.
+The independent Wub.IntegrationProbe DLL also compiled without warnings.
 
-A new **minimal managed Host build** keeps WMR's actual mod lifecycle and
-Studio bridge compilable without game-specific Unity IMGUI/interops, using
-the same cached compile-only reference. Run this after pulling main:
+The **B0c** loader preflight fixture passed with both foreign DLL conflicts
+(winmm.dll and winhttp.dll) and incomplete synthetic loader layouts. The
+**B0d/B0e** WMR Host installer and expanded headless-smoke fixtures passed:
+opt-in consent, SHA-256-bound receipt and DLLs, wrong-loader rejection,
+tampered SDK refusal, journaled install/restore, and preservation of
+pre-existing files and saves. All fixture game binaries are inert text.
 
-    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
+Verified minimal Host + receipt build SHA-256 from the latest reported
+Windows build:
 
-**Verified:** the minimal Host compiled on Windows with zero warnings
-and warnings treated as errors (2026-12-07). Its source SHA-256 result was
-`4228f2d998fc6aedccb7b9bd1f8a970708193c9965f41a80d9f73b49353c7b99`.
+    058d58decf61540f1f7cb230b22351b893b455c08a7a0a83a8e689900fa2468c
 
-**Now verified on Windows:** all eight scenarios of the real
-`StudioBridge.cs` contract passed with inert fixtures, and native
-C++ CTest returned 1/1 PASS. The verified minimal Host SHA-256 is
-`5af9ed2e46404335c3dc3aec876e6c668e552fe12a05bc6194b168d5651b6b8b`.
+The host's **in-game execution is NOT verified**. An official MelonLoader
+reference is compile-only and not guaranteed to match the patched game
+loader. The actual Host currently targets end-of-support net6.0; runtime
+compatibility/security review remains an explicit public-release gate.
 
-The standalone contract test harness is now .NET 10 LTS and **passed
-8/8 scenarios on Windows without NETSDK1138**. Only the real MelonLoader
-WMR Host remains net6.0, an end-of-support compatibility risk
-for stable release. Latest Host SHA-256:
-`b28605806258594023a7188503f6adca9cae7838635c3e928c78abb5c4739253`.
+A **new unified read-only readiness report** now combines the existing
+loader, probe and headless Host preview checks:
 
-The read-only loader preflight guard has now been **verified in a
-disposable Windows fixture**: it rejects foreign DLL proxy conflicts
-even with complete reversible loader files and does not change saves.
-The original Host install/restore fixture has **passed on Windows**:
-consent, foreign-proxy blocking, SHA-256 rollback and preservation of
-original files. An expanded fixture now tests the new optional
-SHA-bound **minimal Host smoke** installer. That expanded test and
-the build receipt are **not yet Windows-validated**. Run:
+    pwsh -NoProfile -File .\runtime\Get-WubGameReadiness.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Data Center'
 
-    pwsh -NoProfile -File .\tests\Test-WmrHostFixture.ps1
+This summary does not launch Data Center, install DLLs, modify saves,
+verify Steam entitlement or establish that a Host ever ran in game.
+The command and its synthetic regression are new and **pending Windows
+verification**. To test it without accessing any real game files:
 
-The prior bootstrap fixture remains available for regression checks:
+    pwsh -NoProfile -File .\tests\Test-WubGameReadinessFixture.ps1
 
+The existing game installation contains a foreign winmm.dll and is NOT
+an installation target. Never rename or chainload that third-party DLL.
+For a first real callback and Host heartbeat, use a separate properly
+licensed clean Steam test installation and the documented reversible gates.
 
-    pwsh -NoProfile -File .\tests\Test-WmrBootstrapFixture.ps1
-
-Both synthetic fixtures passed their original Windows checks; the new
-minimal Host receipt scenarios still require verification. To re-run
-the managed/native tests and generate the receipt:
-
-    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
-    pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
-
-The full in-game Host and MelonLoader compatibility still require a
-clean authorized test environment. See the [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
-the [SHA-bound headless Host smoke](docs/WUB_HEADLESS_SMOKE.md), and the
+See [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
+[SHA-bound headless Host smoke](docs/WUB_HEADLESS_SMOKE.md) and
 [authorized real-game integration gates](docs/WUB_REAL_GAME_SMOKE.md).
-
 
 ## Technology direction
 
