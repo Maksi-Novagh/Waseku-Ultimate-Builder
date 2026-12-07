@@ -79,6 +79,34 @@ Write-Host "[WUB HOST] Testing production Studio bridge protocol with isolated .
 & dotnet run --project $contractProject --configuration Release --no-launch-profile
 if ($LASTEXITCODE -ne 0) { Fail 'STUDIO_BRIDGE_CONTRACT_TESTS_FAILED' }
 
+# Emit a hash-bound, compile-only receipt. A separate clean-game installer
+# may only use this lightweight Host when the ACTUAL patched MelonLoader
+# managed DLL has the exact same SHA-256 as our compilation reference.
+# Copy SDK into the same private build output; never copy any API reference
+# or compiled files into Data Center from this build script.
+$sdkBin = Join-Path $PSScriptRoot 'Wmr.SDK/bin/Release/net6.0/Wmr.SDK.dll'
+if (-not (Test-Path -LiteralPath $sdkBin -PathType Leaf)) {
+    Fail 'MINIMAL_HOST_SDK_BINARY_MISSING'
+}
+$binDir = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($hostBin))
+$bundledSdk = Join-Path $binDir 'Wmr.SDK.dll'
+Copy-Item -LiteralPath $sdkBin -Destination $bundledSdk -Force -ErrorAction Stop
+$receipt = [ordered]@{
+    schema = 'wmr.headless-smoke-build.v1'
+    mode = 'headless-smoke'
+    target_framework = 'net6.0'
+    gui_included = $false
+    in_game_callbacks_verified = $false
+    melonloader_reference_sha256 = (Get-FileHash -LiteralPath $api -Algorithm SHA256).Hash.ToLowerInvariant()
+    host_sha256 = (Get-FileHash -LiteralPath $hostBin -Algorithm SHA256).Hash.ToLowerInvariant()
+    sdk_sha256 = (Get-FileHash -LiteralPath $bundledSdk -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+$receiptPath = Join-Path $binDir 'wmr.headless-smoke-build.json'
+$receipt | ConvertTo-Json -Depth 3 |
+    Set-Content -LiteralPath $receiptPath -Encoding utf8 -NoNewline -ErrorAction Stop
+Write-Host "[PASS] Build-only smoke receipt: $receiptPath"
+Write-Host "[NOTE] This does not authorize or install the Host; an exact game loader match is required."
+
 Write-Host "[PASS] Host core DLL: $hostBin"
 Write-Host "[SHA256] $((Get-FileHash -LiteralPath $hostBin -Algorithm SHA256).Hash.ToLowerInvariant())"
 Write-Host "[REFERENCE SHA256] $((Get-FileHash -LiteralPath $api -Algorithm SHA256).Hash.ToLowerInvariant())"
