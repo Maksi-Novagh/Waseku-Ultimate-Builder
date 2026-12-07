@@ -99,6 +99,32 @@ The desired outcome is Wmr.SDK and Wmr.Host compiling with **zero
 warnings**. Do not copy the resulting DLL into the current game:
 `FOREIGN_PROXY_PRESENT_NO_CHAINLOAD` remains a separate blocker.
 
+## 2026-12-07: conditional GUI status compile fix
+
+The next Windows build correctly enforced `TreatWarningsAsErrors` and
+revealed a real error:
+
+    StudioBridge.cs(96,33): error CS0103: '_debugGuiFailed' does not exist
+
+Cause: `_debugGuiFailed` was moved into `DebugOverlay.cs`, which is
+intentionally excluded from minimal builds, but the common
+`StudioBridge.cs` still read that field when writing `hub_gui_ok`.
+
+**Source fix, pending Windows rebuild:** minimal builds now declare
+`WUB_HEADLESS_HOST` in the project configuration. The bridge writes
+`hub_gui_ok=false` for that build; the complete Unity IMGUI build
+retains its original `!_debugGuiFailed` result. The UI-only field stays
+out of the headless compilation, avoiding both CS0103 and the original
+CS0649 warning.
+
+To validate on Windows (does not access Data Center):
+
+    git pull origin main
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
+
+Require a passing `Wmr.SDK` and `Wmr.Host` build with **zero warnings**.
+Even if it passes, the true in-game connection remains unverified.
+
 ## Actual game callback is still a separate gate
 
 Even after the minimal Host compiles, the next real-game milestones are:
