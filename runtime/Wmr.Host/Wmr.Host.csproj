@@ -16,6 +16,8 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(WubHeadlessHost)' == 'true'">
     <BaseOutputPath>bin/headless/</BaseOutputPath>
+    <!-- Headless has no Unity IMGUI: the bridge must report hub_gui_ok=false. -->
+    <DefineConstants>$(DefineConstants);WUB_HEADLESS_HOST</DefineConstants>
     <!-- Headless Host is a release-critical build: refuse any new compiler warning. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
