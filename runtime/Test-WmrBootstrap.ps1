@@ -135,18 +135,22 @@ try {
     $candidateCpp2il = ($workspacePresent -and (OneFile $Workspace 'stage/MelonLoader/Dependencies/Il2CppAssemblyGenerator/Cpp2IL/Cpp2IL.exe'))
 
     $phase = 'CLASSIFY_STATE'
+    # A structurally complete reversible loader is NOT usable when
+    # another proxy owns the game's DLL bootstrap path. Keep this condition
+    # identical in spirit to the native preflight and probe installer.
     $loaderReady = $melon -and $interop -and $corlib -and $unity -and
-        $imgui -and $proxy -and $stateValid -and $statePhase -eq 'installed'
+        $imgui -and $proxy -and $stateValid -and $statePhase -eq 'installed' -and
+        (-not $alternateProxyConflict)
     $workspaceLayout = $stageMelon -and $candidateNative -and
         $candidateManifest -and $candidateCpp2il
     $backupConflict = (ExistsDir $backup) -or $statePresent
     $canReviewPrepare = ((-not $backupConflict) -and (-not $wmrHostDllPresent) -and (-not $hostJournal) -and (-not $gameRunning) -and (-not $melon) -and (-not $proxy) -and (-not $alternateProxyConflict) -and $workspaceLayout)
-    $category = if ($loaderReady) {
+    $category = if ($alternateProxyConflict) {
+        'ALTERNATE_PROXY_PRESENT_REQUIRES_REVIEW'
+    } elseif ($loaderReady) {
         'REVERSIBLE_LOADER_PRESENT'
     } elseif ($backupConflict -and -not $loaderReady) {
         'INCOMPLETE_OR_CONFLICTING_LOADER_SESSION_REVIEW_MANUALLY'
-    } elseif ($alternateProxyConflict) {
-        'ALTERNATE_PROXY_PRESENT_REQUIRES_REVIEW'
     } elseif (-not $melon -and $workspaceLayout) {
         'LOADER_ABSENT_COMPILED_CANDIDATE_PRESENT'
     } elseif (-not $melon) {
@@ -154,12 +158,12 @@ try {
     } else {
         'LOADER_PARTIALLY_PRESENT_OR_UNVERIFIED'
     }
-    $nextAction = if ($loaderReady) {
+    $nextAction = if ($alternateProxyConflict) {
+        'STOP: inspect winhttp.dll/winmm.dll origin and compatibility; do not rename, remove, or bypass this guard'
+    } elseif ($loaderReady) {
         'Build-Wmr.ps1 then Install-Wmr.ps1 -Mode Preview'
     } elseif ($backupConflict) {
         'STOP: examine existing backup and current Mods/UserData; NEVER run prepare or restore blindly'
-    } elseif ($alternateProxyConflict) {
-        'STOP: inspect winhttp.dll/winmm.dll origin and compatibility; do not rename, remove, or bypass this guard'
     } elseif ($canReviewPrepare) {
         'Candidate files exist. Inspect compat/melonloader/live_loader_smoke.py prepare --live-test; it performs independent provenance preflight and may alter the game only with explicit consent.'
     } else {
@@ -185,6 +189,11 @@ try {
         loader_state_phase=$statePhase
         loader_state_valid=$stateValid
         reversible_loader_ready=$loaderReady
+        # These checks validate structural preflight only. Steam entitlement,
+        # proxy provenance, and actual in-game callbacks cannot be inferred.
+        game_runtime_verified=$false
+        steam_ownership_verified=$false
+        host_game_callbacks_verified=$false
         wmr_host_present=$wmrHostDllPresent
         wmr_host_install_journal_present=$hostJournal
         workspace_present=$workspacePresent
