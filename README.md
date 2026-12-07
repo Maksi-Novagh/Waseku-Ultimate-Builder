@@ -19,6 +19,25 @@
 
 **Offline means the 3D geometry is viewable with Data Center closed**. Live player location, teleport and purchases require Data Center running, an authenticated local bridge and proven game methods. No save edits or bypass of the game's in-game currency/stock checks.
 
+## Verified managed runtime progress
+
+The MelonLoader callback probe now compiles on Windows with **zero C#
+warnings**, using the official SHA-256-pinned MelonLoader 0.7.3 compile
+reference. An isolated synthetic fixture has also proved SHA-256-locked
+installation and restoration of a WUB-owned test DLL without touching
+existing plugins. Neither establishes in-game loading.
+
+A new **minimal managed Host build** keeps WMR's actual mod lifecycle and
+Studio bridge compilable without game-specific Unity IMGUI/interops, using
+the same cached compile-only reference. Run this after pulling main:
+
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
+
+This latest Host build mode is committed but **not yet Windows-validated**.
+The full in-game Host and third-party MelonLoader compatibility still require
+a clean authorized test environment. See
+[minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md).
+
 ## Technology direction
 
 - **Desktop app:** C++20 with WinUI 3 and Windows App SDK, CMake/MSVC/CTest.
