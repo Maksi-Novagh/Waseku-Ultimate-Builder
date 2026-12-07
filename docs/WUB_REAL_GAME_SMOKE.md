@@ -56,6 +56,29 @@ stage. A game executable alone never proves authorization or entitlement.
 If any tool reports a conflicting native DLL, unexpected loader state,
 invalid journal, reparse-point risk or other blocker, STOP.
 
+## Optional native Studio readiness review (new source, not yet Windows-tested)
+
+After rebuilding the native Core and Studio, the desktop **Connexion au jeu**
+page now maps the existing read-only bootstrap, probe and Host reader
+results into an explicit user-facing next step. A foreign winmm.dll or
+winhttp.dll takes priority over all supposed readiness; the page no
+longer displays direct Host installation commands in that blocked state.
+
+From the repository on Windows, to validate the new native logic:
+
+    pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Studio
+    & .\native\out\x64\Release\wmr-native.exe integration-gate --game-dir $game
+
+The C++ fixture now contains twelve offline regression suites, including
+a specific integration-gate suite. Expected on the existing installation:
+`category=BLOCKED_FOREIGN_PROXY`, `can_install_host_automatically=false`,
+`steam_entitlement_verified=false`. The latter two flags NEVER grant
+permission to install a Host.
+
+**This additional native integration UX is committed but still pending
+a Windows build, CTest and visual Studio verification.** The already
+verified PowerShell one-command report remains independently available.
+
 ## Gate B — reversible MelonLoader bootstrap
 
 The Unity 6 / IL2CPP / metadata108 patched loader had an earlier authorized
