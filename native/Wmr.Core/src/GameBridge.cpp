@@ -134,10 +134,15 @@ Json ReadGameBridgeStatus(const fs::path& source) {
     const bool recent = (now - utc <= MaxHeartbeatAgeMs &&
                          utc - now <= MaxFutureSkewMs);
     const bool processVerified = IsExactGameProcess(pid, game);
-    const bool connected = state == "RUNNING" && recent && processVerified;
+    // A forged heartbeat must not claim that a WMR Host is connected if
+    // the expected WUB-owned Host DLL is not present at all.
+    const bool hostInstalled = result.at("host_installed").get<bool>();
+    const bool connected = state == "RUNNING" && recent &&
+                           processVerified && hostInstalled;
 
     result["status_reason"] = connected ? "CONNECTED" :
         state == "STOPPED" ? "HOST_STOPPED" :
+        !hostInstalled ? "HOST_DLL_NOT_INSTALLED" :
         !recent ? "STALE_HEARTBEAT" :
         !processVerified ? "GAME_PROCESS_NOT_VERIFIED" :
         "NOT_RUNNING";
