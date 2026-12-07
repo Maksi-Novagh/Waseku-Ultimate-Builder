@@ -50,6 +50,11 @@ namespace {
             return {{"schema", "wmr.native.v1"}, {"version", "0.1.0"},
                     {"language", "C++20"}, {"python_required", false},
                     {"steam_app_id", wmr::AppId}};
+        if (command == "discover") {
+            const auto root = Option(args, "--steam-root");
+            return root.empty() ? wmr::DiscoverLocalDataCenter() :
+                wmr::DiscoverDataCenterFromSteamRoot(wmr::PathFromUtf8(root));
+        }
         if (command == "scan") {
             return wmr::InventoryJson(wmr::Scan(
                 wmr::PathFromUtf8(Option(args, "--root", true))));
