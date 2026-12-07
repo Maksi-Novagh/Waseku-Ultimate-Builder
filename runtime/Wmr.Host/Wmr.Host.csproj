@@ -16,6 +16,8 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(WubHeadlessHost)' == 'true'">
     <BaseOutputPath>bin/headless/</BaseOutputPath>
+    <!-- Headless Host is a release-critical build: refuse any new compiler warning. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Wmr.SDK\Wmr.SDK.csproj" />
