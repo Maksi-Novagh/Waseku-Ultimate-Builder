@@ -20,8 +20,9 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 ## Immediate priority — usable public mod runner
 
 - [ ] **R0: First-run UX** — Steam multi-library discovery, invalid-game onboarding, native folder picker and legacy DLL file list committed; now compile/test on Windows and check a fresh account without Data Center.
-- [ ] **R1: Portable preview** — **first ZIP creation is now verified on Windows (2026-12-07):** x64 Studio and CLI built, CTest 1/1 PASS twice, archive extraction and SHA-256 manifest verification PASS; `WUB-0.1.0-preview.1-win-x64.zip` generated with SHA-256 `e4e3f047564ad32ed0cc1c16d606b2fde9afaa261c281ae9b9644aacc7fc6d40`. **Still required:** first-run launch from the extracted ZIP on a fresh profile/second Windows PC, dependencies and prerequisite checks. Do not mark the release complete.
+- [ ] **R1: Portable preview** — **first ZIP creation and local extracted-ZIP smoke verified on Windows (2026-12-07):** x64 Studio and CLI built, CTest 1/1 PASS twice, archive extraction and SHA-256 manifest verification PASS; `WUB-0.1.0-preview.1-win-x64.zip` generated with SHA-256 `e4e3f047564ad32ed0cc1c16d606b2fde9afaa261c281ae9b9644aacc7fc6d40`. **Also verified locally:** extracted App/WUB.exe launched; native version output and Steam library discovery found Data Center and Workshop. **Still required:** fresh profile/second Windows PC, dependencies and prerequisite checks. Do not mark the release complete.
 - [ ] **R2: Real loading** — make MelonLoader's original Mods/Plugins lifecycle work reliably with WUB, using a reversible, fail-closed installer; test no-mod boot, one mod, one plugin and clean removal.
+- [ ] **R2a: first callback proof (source added)** — minimal MelonMod integration probe, offline .NET6 compiler, guarded SHA-256 journaled installation/restore, native PID-verified heartbeat and Studio indicator are now in source. **Build/CTest and real-game callback remain unverified.** Run only read-only Status on the current foreign-proxy installation; clean authorized loader session needed for opt-in smoke. See [integration probe](WUB_GAME_INTEGRATION_PROBE.md).
 - [ ] **R3: WMR and safety** — one approved WMR mod, native-managed diagnostics, crash recovery and clear error messages.
 - [ ] **R4: Public stable release** — release docs, signing and clean-machine verification; only then label a build as stable. Do not equate packaging with a working loader.
 
@@ -74,4 +75,4 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 - No direct save modifications, license/authentication bypass, covert telemetry, multiplayer cheating, or undocumented game memory writes.
 - Clear feature status labels in release builds. Never claim built when only documented.
 
-**Immediate next work:** validate the new onboarding and publish pipeline on Windows; test a clean portable install; then validate the protected MelonLoader mods/plugins runner. Map, trainer and shop are deliberately deferred.
+**Immediate next work:** compile/CTest the new probe and native reader on Windows, run read-only loader Status for the current installation, and validate a real callback on an authorized clean reversible loader session. Then promote the proven callback path to the WMR Host and MelonLoader mod/plugin compatibility. Map, trainer and shop stay deferred.
