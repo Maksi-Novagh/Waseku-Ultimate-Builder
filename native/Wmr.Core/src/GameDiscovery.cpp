@@ -99,7 +99,7 @@ Json DiscoverDataCenterFromSteamRoot(const fs::path& steamRoot) {
     }
 
     for (const auto& library : libraries) {
-        ++result["searched_libraries"];
+        result["searched_libraries"] = result["searched_libraries"].get<int>() + 1;
         if (!fs::is_directory(library) || IsUnsafePath(library)) continue;
         const auto candidate = library / "steamapps/common/Data Center";
         const auto exe = candidate / "Data Center.exe";
