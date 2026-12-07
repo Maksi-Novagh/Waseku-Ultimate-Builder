@@ -51,9 +51,28 @@ if ($FixtureOnly) {
     }
     NoLink $fixtureRoot
     NoLink $marker
+    # Refuse directory junctions inside the fake Steam path; otherwise a
+    # crafted TEMP fixture could silently redirect writes to a real game.
+    foreach ($segment in @('FakeSteam', 'FakeSteam/steamapps',
+                           'FakeSteam/steamapps/common',
+                           'FakeSteam/steamapps/common/Data Center',
+                           'FakeBuild', 'FakeBuild/Release',
+                           'FakeBuild/Release/net6.0')) {
+        NoLink (Join-Path $fixtureRoot $segment)
+    }
     if ((Get-Content -LiteralPath $marker -Raw -Encoding utf8).Trim() -ne
             'WUB_HOST_FIXTURE_V1') {
         Fail 'INVALID_HOST_FIXTURE_MARKER'
+    }
+    $fakeExe = Join-Path $game 'Data Center.exe'
+    if (-not (Test-Path -LiteralPath $fakeExe -PathType Leaf)) {
+        Fail 'FAKE_DATA_CENTER_EXECUTABLE_MISSING'
+    }
+    NoLink $fakeExe
+    if ((Get-Item -LiteralPath $fakeExe).Length -gt 128 -or
+        [IO.File]::ReadAllText($fakeExe) -ne
+            'FAKE_DATA_CENTER_EXE_DO_NOT_EXECUTE') {
+        Fail 'FIXTURE_ONLY_REQUIRES_NONEXECUTABLE_GAME_PLACEHOLDER'
     }
 }
 $exe = Join-Path $game 'Data Center.exe'
