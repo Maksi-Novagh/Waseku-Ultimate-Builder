@@ -68,6 +68,19 @@ complete reversible-loader layout. Its synthetic regression
 `tests/Test-WmrBootstrapFixture.ps1` is committed but awaits
 Windows validation. None of these tests execute a mod or the game.
 
+## Bootstrap preflight and Host rollback verification
+
+- The read-only `Test-WmrBootstrapFixture.ps1` **passed on Windows
+  2026-12-07** for clean, foreign-proxy and incomplete synthetic layouts,
+  with original file/save hashes preserved.
+- A new `Test-WmrHostFixture.ps1` now tests the real Host installer
+  against fake non-executable files in a disposable TEMP layout. It
+  checks consent, mixed proxy refusal, unowned stage refusal,
+  SHA-256 journaling, tampering and rollback. **Pending Windows run.**
+- The normal Host installer still refuses the current game directory's
+  foreign proxy and cannot be tested as a real loader there.
+- No real in-game WMR Host callback has been verified.
+
 ## First-run and distribution work now in source
 
 - Steam registry + Steam libraryfolders.vdf native C++ discovery (including
