@@ -496,6 +496,85 @@ namespace {
                    "wrong game application ID accepted");
     }
 
+
+    void TestIntegrationGateIsFailClosed() {
+        Fixture f;
+        const auto blankProbe = wmr::ReadGameProbeStatus(f.game);
+        const auto blankBridge = wmr::ReadGameBridgeStatus(f.game);
+        const auto initial = wmr::ExplainGameIntegrationGate(
+            wmr::Preflight(f.game), blankProbe, blankBridge);
+        Require(initial["schema"] == "wmr.studio.integration-gate.v1",
+                "integration gate schema mismatch");
+        Require(initial["category"] == "BOOTSTRAP_NOT_READY",
+                "missing loader was presented as ready");
+        Require(initial["can_install_host_automatically"] == false,
+                "integration gate authorized code installation");
+        Require(initial["steam_entitlement_verified"] == false,
+                "native gate pretended to verify Steam license");
+        Require(initial["game_files_modified"] == false,
+                "native gate incorrectly claimed game changes");
+
+        Write(f.game / "version.dll", "fake native loader never executed");
+        Write(f.game / ".waseku-live-loader-backup/state.json",
+              Json({{"schema", 1}, {"phase", "installed"}}).dump());
+        const auto structurallyReady = wmr::Preflight(f.game);
+        Require(structurallyReady["reversible_loader_ready"] == true,
+                "synthetic reversible loader not recognized");
+        const auto noProbe = wmr::ExplainGameIntegrationGate(
+            structurallyReady, blankProbe, blankBridge);
+        Require(noProbe["category"] == "PROBE_CALLBACK_NOT_VERIFIED",
+                "complete loader layout falsely proved MelonMod callbacks");
+
+        Json simulatedProbe = blankProbe;
+        simulatedProbe["connected"] = true;
+        const auto probeOnly = wmr::ExplainGameIntegrationGate(
+            structurallyReady, simulatedProbe, blankBridge);
+        Require(probeOnly["category"] == "INDEPENDENT_PROBE_CONNECTED",
+                "independent probe was confused with WMR Host");
+        Require(probeOnly["host_live"] == false,
+                "probe-only status falsely established a Host connection");
+
+        Json simulatedHost = blankBridge;
+        simulatedHost["connected"] = true;
+        simulatedHost["host_installed"] = true;
+        const auto host = wmr::ExplainGameIntegrationGate(
+            structurallyReady, simulatedProbe, simulatedHost);
+        Require(host["category"] == "HOST_CONNECTED",
+                "verified Host status not reflected in gate");
+
+        Write(f.game / "Mods/Wmr.Host/Wmr.Host.dll",
+              "synthetic Host placeholder never executed");
+        const auto hostNotLive = wmr::ExplainGameIntegrationGate(
+            structurallyReady, blankProbe, wmr::ReadGameBridgeStatus(f.game));
+        Require(hostNotLive["category"] == "HOST_NOT_CONNECTED",
+                "Host file mistaken for working in-game callbacks");
+        Require(hostNotLive["host_live"] == false,
+                "installed Host placeholder was reported live");
+
+        for (const auto* proxyName : {"winmm.dll", "winhttp.dll"}) {
+            const auto proxy = f.game / proxyName;
+            Write(proxy, "synthetic third-party proxy not executed");
+            const auto conflicting = wmr::ExplainGameIntegrationGate(
+                wmr::Preflight(f.game), simulatedProbe, simulatedHost);
+            Require(conflicting["category"] == "BLOCKED_FOREIGN_PROXY",
+                    "foreign proxy failed to outrank claimed live status");
+            Require(conflicting["host_live"] == false,
+                    "foreign proxy did not block claimed in-game Host");
+            Require(conflicting["next_gate"] ==
+                    "USE_SEPARATE_CLEAN_AUTHORIZED_STEAM_INSTALL",
+                    "foreign proxy did not route to a separate clean game");
+            fs::remove(proxy);
+        }
+
+        const auto unavailable = wmr::ExplainGameIntegrationGate(
+            structurallyReady, Json::object(), blankBridge);
+        Require(unavailable["category"] == "STATUS_DIAGNOSTIC_UNAVAILABLE",
+                "invalid/missing probe diagnostic was silently accepted");
+        ShouldFail([&] {
+            wmr::ExplainGameIntegrationGate(Json::object(), blankProbe, blankBridge);
+        }, "invalid bootstrap report accepted by native gate");
+    }
+
 }
 
 int main() {
@@ -511,7 +590,8 @@ int main() {
         TestOfflineMapSnapshot();
         TestSteamDiscoveryIsReadOnly();
         TestGameProbeStatusRejectsSyntheticGameProcess();
-        std::cout << "WUB Native C++20: 11 regression suites PASS\n";
+        TestIntegrationGateIsFailClosed();
+        std::cout << "WUB Native C++20: 12 regression suites PASS\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "WMR Native C++20 test FAIL: " << e.what() << '\n';
