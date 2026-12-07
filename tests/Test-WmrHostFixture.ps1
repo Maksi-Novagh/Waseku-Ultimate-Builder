@@ -87,6 +87,19 @@ try {
     }
     Write-Host '[PASS] Foreign winmm.dll blocks Host installation.'
 
+    # A managed MelonLoader.dll alone is insufficient: the reversible
+    # native bootstrap must also be present before any Host installation.
+    $nativeBootstrap = Join-Path $game 'version.dll'
+    $savedBootstrap = Join-Path $root 'temporary-version-placeholder.txt'
+    Move-Item -LiteralPath $nativeBootstrap -Destination $savedBootstrap
+    try {
+        ExpectBlocked 'Install' $true 'REQUIRED_REVERSIBLE_LOADER_FILE_MISSING: version.dll'
+        Require (-not (Test-Path -LiteralPath $target)) 'MISSING_BOOTSTRAP_CREATED_HOST'
+    } finally {
+        Move-Item -LiteralPath $savedBootstrap -Destination $nativeBootstrap
+    }
+    Write-Host '[PASS] Host install refuses a missing native loader bootstrap.'
+
     # A leftover or unowned temp journal must not be overwritten.
     $unownedTemp = Join-Path $game 'UserData/Wmr/.host-install.tmp'
     try {
