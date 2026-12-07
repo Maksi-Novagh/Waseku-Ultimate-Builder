@@ -143,6 +143,7 @@ $wmrDir = Join-Path $userdata 'Wmr'
 $target = Join-Path $mods 'Wmr.Host'
 $pending = Join-Path $mods '.Wmr.Host-stage'
 $journal = Join-Path $wmrDir 'host-install.json'
+$tempJournal = Join-Path $wmrDir '.host-install.tmp'
 $source = Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0'
 if ($FixtureOnly) {
     # These are inert text bytes with DLL-shaped names, never actual assemblies.
@@ -152,7 +153,11 @@ if ($FixtureOnly) {
 $files = @('Wmr.Host.dll', 'Wmr.SDK.dll', 'manifest.json')
 if ($Mode -eq 'Install') {
     if (-not $AcceptRisk) { Fail 'EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL' }
-    foreach($path in @($wmrDir, $target, $pending, $journal)) { NoLink $path }
+    foreach($path in @($wmrDir, $target, $pending, $journal, $tempJournal)) { NoLink $path }
+    if (Test-Path -LiteralPath $tempJournal) {
+        # A previous or third-party journal temp file is not ours to overwrite.
+        Fail 'UNOWNED_HOST_TEMP_JOURNAL_PRESENT'
+    }
     if ((Test-Path -LiteralPath $target) -or
         (Test-Path -LiteralPath $pending) -or
         (Test-Path -LiteralPath $journal)) {
@@ -181,7 +186,6 @@ if ($Mode -eq 'Install') {
         phase='prepared'
         files=$hashes
     }
-    $tempJournal = Join-Path $wmrDir '.host-install.tmp'
     $journalData | ConvertTo-Json -Depth 6 |
         Set-Content -LiteralPath $tempJournal -Encoding utf8
     Move-Item -LiteralPath $tempJournal -Destination $journal
