@@ -42,11 +42,20 @@ and warnings treated as errors (2026-12-07). Its source SHA-256 result was
 C++ CTest returned 1/1 PASS. The verified minimal Host SHA-256 is
 `5af9ed2e46404335c3dc3aec876e6c668e552fe12a05bc6194b168d5651b6b8b`.
 
-Only the standalone contract test harness has been upgraded from .NET 6
-to .NET 10 LTS to avoid the unsupported-framework NETSDK1138 warning;
-this new harness target still needs one Windows run. The actual
-MelonLoader WMR Host remains net6.0, an end-of-support compatibility
-risk for stable release. Run:
+The standalone contract test harness is now .NET 10 LTS and **passed
+8/8 scenarios on Windows without NETSDK1138**. Only the real MelonLoader
+WMR Host remains net6.0, an end-of-support compatibility risk
+for stable release. Latest Host SHA-256:
+`b28605806258594023a7188503f6adca9cae7838635c3e928c78abb5c4739253`.
+
+A new read-only loader preflight guard refuses foreign DLL proxy conflicts
+even when all reversible loader files are present. Verify it only with
+a disposable fake game layout:
+
+    pwsh -NoProfile -File .\tests\Test-WmrBootstrapFixture.ps1
+
+The fixture requires no MelonLoader binary or game files and still needs
+Windows testing. To run the previously verified managed/native tests:
 
     pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
     pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
