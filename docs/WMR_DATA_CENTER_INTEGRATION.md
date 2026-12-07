@@ -1,5 +1,8 @@
 # WMR Studio ↔ Data Center — première intégration en jeu
 
+> **7 décembre 2026 — Nouveau test prioritaire :** la [sonde MelonLoader WUB](WUB_GAME_INTEGRATION_PROBE.md) isole le premier chargement d'un MelonMod et la vérification d'un heartbeat en C++, sans confondre cela avec le Host WMR complet. Elle doit être compilée et testée sur un environnement Steam autorisé sans proxy tiers. La présence actuelle de winmm.dll continue à bloquer l'installation ; ne pas la contourner.
+
+
 **6 décembre 2026 — prototype source v0.2. Non encore testé dans Data Center.**
 
 ## État réellement validé
