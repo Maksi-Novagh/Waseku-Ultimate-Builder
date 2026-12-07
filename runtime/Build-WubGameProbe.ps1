@@ -5,7 +5,8 @@
 [CmdletBinding()]
 param(
     [string]$LoaderNet6 = (Join-Path $env:LOCALAPPDATA 'WasekuMelonLoaderCompat\stage\MelonLoader\net6'),
-    [switch]$UseOfficialReference
+    [switch]$UseOfficialReference,
+    [string]$OfficialArchivePath
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -16,18 +17,32 @@ function Fail([string]$reason) {
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     Fail 'DOTNET_SDK_MISSING'
 }
+if ($OfficialArchivePath -and -not $UseOfficialReference) {
+    Fail 'OFFICIAL_ARCHIVE_PATH_REQUIRES_USE_OFFICIAL_REFERENCE'
+}
 if ($UseOfficialReference) {
-    Write-Host "[WUB PROBE] Requested official v0.7.3 compile-only API reference."
+    Write-Host "[WUB PROBE] Using official v0.7.3 compile-only MelonLoader API."
     try {
-        $raw = & (Join-Path $PSScriptRoot 'Get-WubMelonReference.ps1')
-        $refInfo = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
+        $getRef = Join-Path $PSScriptRoot 'Get-WubMelonReference.ps1'
+        if ($OfficialArchivePath) {
+            $raw = & $getRef -ArchivePath $OfficialArchivePath
+        } else {
+            $raw = & $getRef
+        }
+        $refInfo = ($raw -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
         if ($refInfo.schema -ne 'wub.melon-reference.v1' -or
             $refInfo.mode -ne 'compile_only' -or
-            $refInfo.official_version -ne '0.7.3') {
-            Fail 'UNTRUSTED_OFFICIAL_REFERENCE_OUTPUT'
+            $refInfo.official_version -ne '0.7.3' -or
+            -not (Test-Path -LiteralPath $refInfo.reference_dll -PathType Leaf)) {
+            throw 'UNTRUSTED_OFFICIAL_REFERENCE_OUTPUT'
         }
-        $LoaderNet6 = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath([string]$refInfo.reference_dll))
-    } catch { Fail 'OFFICIAL_REFERENCE_DOWNLOAD_OR_VERIFICATION_FAILED' }
+        $LoaderNet6 = [IO.Path]::GetDirectoryName(
+            [IO.Path]::GetFullPath([string]$refInfo.reference_dll))
+    } catch {
+        Write-Warning ("[WUB PROBE] Official reference failed: " +
+            $_.Exception.GetType().Name + " / " + $_.Exception.Message)
+        Fail 'OFFICIAL_REFERENCE_UNAVAILABLE_SEE_WUB_REF_ERROR_PHASE'
+    }
 }
 try { $references = (Resolve-Path -LiteralPath $LoaderNet6 -ErrorAction Stop).ProviderPath }
 catch {
