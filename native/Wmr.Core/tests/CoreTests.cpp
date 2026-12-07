@@ -408,6 +408,38 @@ namespace {
                    "duplicate box id accepted");
     }
 
+    void TestSteamDiscoveryIsReadOnly() {
+        Fixture f;
+        const auto steam = f.root / "SteamFixture";
+        const auto library = f.root / "SecondaryLibrary";
+        const auto game = library / "steamapps/common/Data Center";
+        const auto executable = game / "Data Center.exe";
+        Write(executable, "synthetic Data Center executable, never executed");
+        fs::create_directories(library / "steamapps/workshop/content/4170200");
+        const auto config = steam / "steamapps/libraryfolders.vdf";
+        const auto vdf = std::string("\"libraryfolders\"\n{\n"
+            "\"1\"\n{\n\"path\" \"") +
+            wmr::Utf8(library) + "\"\n}\n}\n";
+        Write(config, vdf);
+        const auto result = wmr::DiscoverDataCenterFromSteamRoot(steam);
+        Require(result["schema"] == "wub.game-discovery.v1", "game discovery schema");
+        Require(result["found"] == true, "Steam secondary library missed");
+        Require(result["game_dir"] == wmr::Utf8(fs::canonical(game)),
+                "wrong Data Center directory");
+        Require(result["workshop_dir"] ==
+                wmr::Utf8(fs::canonical(library / "steamapps/workshop/content/4170200")),
+                "wrong Workshop directory");
+        Require(result["searched_libraries"] == 2, "wrong Steam library count");
+        Require(result["game_files_modified"] == false, "discovery reported game mutation");
+        Require(wmr::Utf8(executable).size() > 0, "test path invalid");
+        std::ifstream original(config, std::ios::binary);
+        const std::string after{std::istreambuf_iterator<char>{original},
+                                std::istreambuf_iterator<char>{}};
+        Require(after == vdf, "Steam VDF changed during discovery");
+        Require(!wmr::DiscoverDataCenterFromSteamRoot(f.root / "AbsentSteam").value(
+                "found", true), "missing Steam directory should not be found");
+    }
+
 }
 
 int main() {
@@ -421,7 +453,8 @@ int main() {
         TestProfilesAndCrashDiagnostics();
         TestGameBridgeRejectsMissingStaleAndUnverifiedProcess();
         TestOfflineMapSnapshot();
-        std::cout << "WUB Native C++20: 9 regression suites PASS\n";
+        TestSteamDiscoveryIsReadOnly();
+        std::cout << "WUB Native C++20: 10 regression suites PASS\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "WMR Native C++20 test FAIL: " << e.what() << '\n';
