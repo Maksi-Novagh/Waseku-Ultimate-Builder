@@ -86,6 +86,36 @@ Data Center. Do not use any third-party mirror or arbitrary downloaded DLL.
 The current game preflight has not changed; there is no need to rerun it
 unless the legitimate installation configuration changes.
 
+## 2026-12-07: third Windows test — offline integration checks PASS
+
+New evidence from the author's Windows terminal:
+
+- The synthetic probe fixture ran end-to-end: copied the synthetic
+  non-executable file into a disposable game folder, verified SHA-256,
+  restored it, and confirmed a pre-existing plugin was unchanged.
+- `Build-WubGameProbe.ps1 -UseOfficialReference` retrieved the cached official
+  API reference and successfully compiled `Wub.IntegrationProbe.dll` for
+  .NET 6. The build had two non-blocking nullable warnings:
+  CS8600 (`temporary`) and CS8618 (`_directory`).
+- Probe binary SHA-256 for **that specific build**:
+  `1a78432c0b14958c9d028bc17093c81860b479e5c9548896ace3661abc33ac05`.
+  Managed compile reference SHA-256:
+  `bdd43dc0f3893c208c95389b863ab61c967ae14204da0dd8051647e754c8709b`.
+- The source now uses nullable-safe fields/locals and enables
+  `TreatWarningsAsErrors` so future probes cannot be released with C#
+  warnings. **A warning-free rebuild after that change is pending.**
+- No file in the actual game directory was modified and there is still
+  no in-game callback evidence. The foreign proxy guard remains active.
+
+The **next local verification** is only:
+
+    git pull origin main
+    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1 -UseOfficialReference
+
+The expected result is success **without warnings**. If it fails, capture
+the first compiler diagnostic. Do not retry probe installation against the
+current third-party loader installation.
+
 ## Safe commands to run NOW on the current Windows installation
 
 From repo root:
