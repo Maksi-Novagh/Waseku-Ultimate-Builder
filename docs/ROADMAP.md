@@ -6,6 +6,8 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 
 ## Verified baseline
 
+- [x] **2026-12-07 portable packaging on author's Windows PC:** native C++20 Core/Studio built, CTest 1/1 PASS twice, `Publish-WUB.ps1` built and round-trip checksum-verified an unsigned x64 preview archive. This is packaging validation, not a loaded-mod or clean-PC release test.
+
 - [x] Patched MelonLoader 0.7.3 support module started with Data Center / Unity 6000.6.10f1 / IL2CPP metadata108 in a real test, 2026-12-04.
 - [x] Historical read-only AtlasProbe 0.3.2 observed 1,049 rack mounts and the two-floor layout, 2026-12-04. The original source was removed from main during a 2026-12-07 cleanup; Git history retains it.
 - [x] C++20 native WMR Core/CLI and WinUI 3 Studio compiled and a visible responsive Studio window was confirmed on Windows, 2026-12-06.
@@ -18,7 +20,7 @@ The detailed engineering and safety contract is in [WUB_PRODUCT_SPEC.md](WUB_PRO
 ## Immediate priority — usable public mod runner
 
 - [ ] **R0: First-run UX** — Steam multi-library discovery, invalid-game onboarding, native folder picker and legacy DLL file list committed; now compile/test on Windows and check a fresh account without Data Center.
-- [ ] **R1: Portable preview** — script native/Publish-WUB.ps1 committed. Build package, verify SHA-256 manifest and prerequisites, test on a second Windows machine without Visual Studio/Python.
+- [ ] **R1: Portable preview** — **first ZIP creation is now verified on Windows (2026-12-07):** x64 Studio and CLI built, CTest 1/1 PASS twice, archive extraction and SHA-256 manifest verification PASS; `WUB-0.1.0-preview.1-win-x64.zip` generated with SHA-256 `e4e3f047564ad32ed0cc1c16d606b2fde9afaa261c281ae9b9644aacc7fc6d40`. **Still required:** first-run launch from the extracted ZIP on a fresh profile/second Windows PC, dependencies and prerequisite checks. Do not mark the release complete.
 - [ ] **R2: Real loading** — make MelonLoader's original Mods/Plugins lifecycle work reliably with WUB, using a reversible, fail-closed installer; test no-mod boot, one mod, one plugin and clean removal.
 - [ ] **R3: WMR and safety** — one approved WMR mod, native-managed diagnostics, crash recovery and clear error messages.
 - [ ] **R4: Public stable release** — release docs, signing and clean-machine verification; only then label a build as stable. Do not equate packaging with a working loader.
