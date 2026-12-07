@@ -23,6 +23,7 @@ add_library(wmr_core STATIC
     Wmr.Core/src/DevSync.cpp
     Wmr.Core/src/Profiles.cpp
     Wmr.Core/src/GameBridge.cpp
+    Wmr.Core/src/GameProbe.cpp
     Wmr.Core/src/GameDiscovery.cpp
     Wmr.Core/src/MapSnapshot.cpp
     Wmr.Core/include/wmr/Core.h
