@@ -93,7 +93,13 @@ namespace Wmr.Host
                 SafeMode = _wmrSafeMode,
                 ManagedMods = _running.Count(x => x.Enabled),
                 EventPacks = _eventPacks.Count,
+#if WUB_HEADLESS_HOST
+                // The optional Unity IMGUI overlay is excluded from this build.
+                // Never advertise a non-existent in-game Hub to Studio.
+                GuiAvailable = false,
+#else
                 GuiAvailable = !_debugGuiFailed,
+#endif
                 LastRequestId = _bridgeLastRequestId,
                 LastRequestResult = _bridgeLastRequestResult
             };
