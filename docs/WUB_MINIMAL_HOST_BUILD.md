@@ -49,6 +49,26 @@ also be used:
 
     pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -LoaderNet6 "C:\trusted\MelonLoader\net6"
 
+## 2026-12-07 PowerShell StrictMode build-script fix
+
+The first on-device invocation of `Build-WmrHeadless.ps1 -UseOfficialReference`
+stopped **before the compiler was launched** because the script read
+`$LASTEXITCODE` following a *PowerShell script invocation*. That variable
+may be undefined under `Set-StrictMode`; it should be checked after
+native commands such as `dotnet`, not assumed after a successful `.ps1`
+helper call.
+
+The script now checks the immediate PowerShell command success and validates
+the helper's structured JSON and reference DLL path. The correction is
+**committed but awaits a fresh Windows build test**.
+
+If the official reference is already cached, an additional useful path is:
+
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -LoaderNet6 "$env:LOCALAPPDATA\WUB\References\MelonLoader-v0.7.3"
+
+This uses the verified compile-only API cache, not a game installation.
+Do not place the resulting Host DLL in Data Center yet.
+
 ## Actual game callback is still a separate gate
 
 Even after the minimal Host compiles, the next real-game milestones are:
