@@ -773,7 +773,12 @@ private:
         }
         const auto boot=wmr::Preflight(fs::path(m_game));
         const auto bridge=wmr::ReadGameBridgeStatus(fs::path(m_game));
-        const auto probe=wmr::ReadGameProbeStatus(fs::path(m_game));
+        wmr::Json probe;
+        try { probe=wmr::ReadGameProbeStatus(fs::path(m_game)); }
+        catch (const std::exception&) {
+            // A corrupted probe heartbeat must never hide Host diagnostics.
+            probe={{"connected",false},{"status_reason","INVALID_PROBE_STATUS"}};
+        }
         const bool connected=bridge.value("connected",false);
         const bool installed=bridge.value("host_installed",false);
         const bool safeMode=bridge.value("safe_mode",false);
