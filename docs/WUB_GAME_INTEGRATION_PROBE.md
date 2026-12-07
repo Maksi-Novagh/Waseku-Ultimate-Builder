@@ -49,6 +49,43 @@ remain unchanged.
 The official download is opt-in. If unavailable, the build prints a clear
 diagnostic instead of silently substituting an unknown DLL.
 
+## 2026-12-07: second Windows validation and fixes
+
+Second on-device test of probe tooling:
+
+- Core/Studio MSVC 19.52 compiled and CTest 1/1 PASS, including the native probe status reader.
+- Fixture reported a PowerShell parameter set error. Root cause:
+  `Split-Path -LiteralPath <path> -Parent` is an invalid combination
+  (PowerShell LiteralPathSet does not accept Parent).
+  The fixture path walk now uses `[IO.Path]::GetDirectoryName()`.
+- Build with official reference reported only a generic failure. The fetcher
+  now prints the actual **failure phase** and exception kind, and the builder
+  supports a manually downloaded official ZIP.
+- Read-only game preflight still correctly shows
+  `FOREIGN_PROXY_PRESENT_NO_CHAINLOAD` with `winmm.dll`. The real game has
+  no reversible MelonLoader session or probe installed. Do not retry Install.
+
+Re-test only the affected scripts (no native rebuild required for these
+PowerShell-only fixes):
+
+    git pull origin main
+    pwsh -NoProfile -File .\tests\Test-WubProbeFixture.ps1
+    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1 -UseOfficialReference
+
+If the last command reports a DOWNLOAD phase error, download the official
+`MelonLoader.x64.zip` from
+https://github.com/LavaGang/MelonLoader/releases/tag/v0.7.3
+using a browser, then execute:
+
+    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1 -UseOfficialReference -OfficialArchivePath "$env:USERPROFILE\Downloads\MelonLoader.x64.zip"
+
+The **entire archive** must match the pinned official SHA-256. A mismatched
+ZIP is rejected, not loaded. This does not install MelonLoader or modify
+Data Center. Do not use any third-party mirror or arbitrary downloaded DLL.
+
+The current game preflight has not changed; there is no need to rerun it
+unless the legitimate installation configuration changes.
+
 ## Safe commands to run NOW on the current Windows installation
 
 From repo root:
