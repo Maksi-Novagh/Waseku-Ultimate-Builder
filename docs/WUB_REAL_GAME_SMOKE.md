@@ -75,11 +75,15 @@ a specific integration-gate suite. Expected on the existing installation:
 `steam_entitlement_verified=false`. The latter two flags NEVER grant
 permission to install a Host.
 
-**Windows build and CTest PASSED, 2026-12-07.** The native CLI's real read-only result was `BLOCKED_FOREIGN_PROXY`, and no game files were changed. The `Start-Process` launch command was issued for `WMR-Studio.exe`, but this alone does not establish a visible, responsive window or prove the **Connexion au jeu** page displays the new guidance. Check the already-open Studio without starting a second instance:
+**Windows build and CTest PASSED, 2026-12-07.** The native CLI's real read-only result was `BLOCKED_FOREIGN_PROXY`, and no game files were changed. The `Start-Process` launch command was issued for `WMR-Studio.exe`, but this alone does not establish a visible, responsive window or prove the **Connexion au jeu** page displays the new guidance. If Studio is already open, inspect it without launching another instance:
 
     pwsh -NoProfile -File .\native\Diagnose-Studio.ps1 -NoLaunch
 
-Then inspect the **Connexion au jeu** screen for the foreign-proxy warning. This is a UI verification step only; no loader installation should follow in the current game directory.
+**Latest Windows report (2026-12-07):** no Studio process was running at the moment of this `-NoLaunch` check. The startup trace for PID 19876 shows successful window creation, shell rendering and activation, but no last-session exit reason. This is not enough to establish a crash or sustained UI responsiveness. To start and observe a fresh instance instead:
+
+    pwsh -NoProfile -File .\native\Diagnose-Studio.ps1 -ObserveSeconds 10
+
+Keep the launched window open during observation, then inspect the **Connexion au jeu** screen for the foreign-proxy warning. This is a UI verification step only; no loader installation should follow in the current game directory.
 
 ## Gate B — reversible MelonLoader bootstrap
 
