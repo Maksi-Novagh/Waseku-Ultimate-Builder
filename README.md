@@ -68,9 +68,7 @@ foreign-proxy game root. The CLI parity command is:
 
     & .\native\out\x64\Release\wmr-native.exe integration-gate --game-dir 'D:\SteamLibrary\steamapps\common\Data Center'
 
-**Source added; new Windows Studio build and CTest verification pending.**
-The decision helper never authorizes a game install or verifies Steam
-entitlement.
+**Windows-validated, 2026-12-07:** Studio, Core and CLI built successfully and native CTest 1/1 PASS. The actual CLI `integration-gate` correctly returned `BLOCKED_FOREIGN_PROXY`, `host_live=false` and `can_install_host_automatically=false`. The Studio launch was requested; verifying its visible and responsive window and **Connexion au jeu** display is still outstanding. Use `pwsh -NoProfile -File .\native\Diagnose-Studio.ps1 -NoLaunch`. The decision helper never authorizes a game install or verifies Steam entitlement.
 For a first real callback and Host heartbeat, use a separate properly
 licensed clean Steam test installation and the documented reversible gates.
 
