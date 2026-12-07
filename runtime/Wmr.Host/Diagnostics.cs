@@ -9,9 +9,6 @@ namespace Wmr.Host
     {
         private const int MaxDebugLines = 48;
         private readonly Queue<string> _debugLines = new();
-        private bool _debugExpanded;
-        private bool _debugGuiFailed;
-        private int _hubTab;
 
         private void DebugLine(string message)
         {
