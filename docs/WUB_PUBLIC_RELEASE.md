@@ -39,11 +39,18 @@ errors and zero warnings** against the official verified MelonLoader
 v0.7.3 managed compile-only reference. Host SHA-256 for the latest
 tested build: `4228f2d998fc6aedccb7b9bd1f8a970708193c9965f41a80d9f73b49353c7b99`.
 
-A separate .NET bridge contract harness now tests the actual Host
-`StudioBridge.cs` with inert fixtures and is invoked by
-`Build-WmrHeadless.ps1`. Its eight scenarios are **new, pending Windows
-execution**. C++ Reader also now rejects an orphan Host heartbeat
-when the Host DLL is missing; fresh CTest validation is pending.
+**Also verified on Windows:** the eight scenarios of the production
+`StudioBridge.cs` contract passed with inert fixtures; native C++ Core
+CTest 1/1 PASS (including orphaned-heartbeat rejection). The validated
+minimal Host build SHA-256 is
+`5af9ed2e46404335c3dc3aec876e6c668e552fe12a05bc6194b168d5651b6b8b`.
+
+The isolated test harness previously generated `NETSDK1138` because
+it targeted .NET 6. Its source now targets supported **.NET 10 LTS**;
+this test-only change needs a Windows re-test. The **real** WMR Host
+still targets .NET 6 for MelonLoader compatibility, which is an
+end-of-support security and compatibility risk to resolve before
+public stable release.
 
 None of this proves that MelonLoader can load the Host in Data Center,
 or that WUB is ready to distribute as a functioning mod runner.
