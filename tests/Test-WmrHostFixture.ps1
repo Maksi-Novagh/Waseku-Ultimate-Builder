@@ -86,6 +86,22 @@ try {
     }
     Write-Host '[PASS] Foreign winmm.dll blocks Host installation.'
 
+    # A leftover or unowned temp journal must not be overwritten.
+    $unownedTemp = Join-Path $game 'UserData/Wmr/.host-install.tmp'
+    try {
+        Put $unownedTemp 'UNOWNED_TEMP_JOURNAL_MUST_SURVIVE'
+        $originalTempHash = (Get-FileHash -LiteralPath $unownedTemp -Algorithm SHA256).Hash
+        ExpectBlocked 'Install' $true 'UNOWNED_HOST_TEMP_JOURNAL_PRESENT'
+        Require ((Get-FileHash -LiteralPath $unownedTemp -Algorithm SHA256).Hash -eq
+            $originalTempHash) 'UNOWNED_TEMP_JOURNAL_WAS_OVERWRITTEN'
+        Require (-not (Test-Path -LiteralPath $target)) 'TEMP_CONFLICT_CREATED_HOST'
+    } finally {
+        if (Test-Path -LiteralPath $unownedTemp) {
+            Remove-Item -LiteralPath $unownedTemp -Force
+        }
+    }
+    Write-Host '[PASS] Unowned staging journal is preserved and blocks installation.'
+
     & $installer -Mode Install -GameDir $game -FixtureOnly -AcceptRisk | Out-Host
     Require ($LASTEXITCODE -eq 0) 'HOST_INSTALL_FAILED'
     Require (Test-Path -LiteralPath $target -PathType Container) 'HOST_TARGET_MISSING'
