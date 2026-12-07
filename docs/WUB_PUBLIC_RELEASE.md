@@ -97,6 +97,14 @@ releases should use a signed installer and predictable per-user upgrades.
 
 ## In-game integration status (2026-12-07)
 
+The first Windows probe build encountered a missing patched MelonLoader
+reference folder; the old fixture was blocked as a consequence. A pinned
+official upstream v0.7.3 compile-only reference fetcher and a fully synthetic
+rollback fixture are now committed for Windows revalidation. Both are
+development-side tools and never install MelonLoader into Data Center.
+
+
+
 A minimal independent C# MelonLoader callback probe, a guarded test-only installer,
 and a PID-verified native heartbeat reader have been added to the repo
 (see [probe guide](WUB_GAME_INTEGRATION_PROBE.md)). They are **not yet built
