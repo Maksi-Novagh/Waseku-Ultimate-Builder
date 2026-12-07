@@ -7,6 +7,7 @@
 #endif
 #include <appmodel.h>
 #include <shellapi.h>
+#include <shobjidl.h>
 #include <wmr/Core.h>
 #include <algorithm>
 #include <array>
@@ -247,6 +248,29 @@ void StartSteam() {
         L"steam://rungameid/4170200",nullptr,nullptr,SW_SHOW))<=32)
         MessageBoxW(nullptr,L"Steam indisponible.",L"WMR Studio",MB_OK|MB_ICONWARNING);
 }
+std::optional<std::wstring> PickGameFolder() {
+    winrt::com_ptr<IFileOpenDialog> dialog;
+    winrt::check_hresult(CoCreateInstance(
+        CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+        IID_PPV_ARGS(dialog.put())));
+    DWORD flags = 0;
+    winrt::check_hresult(dialog->GetOptions(&flags));
+    winrt::check_hresult(dialog->SetOptions(
+        flags | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM));
+    winrt::check_hresult(dialog->SetTitle(L"Choisir le dossier Data Center"));
+    const auto hr = dialog->Show(nullptr);
+    if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return std::nullopt;
+    winrt::check_hresult(hr);
+    winrt::com_ptr<IShellItem> item;
+    winrt::check_hresult(dialog->GetResult(item.put()));
+    wchar_t* raw = nullptr;
+    winrt::check_hresult(item->GetDisplayName(SIGDN_FILESYSPATH, &raw));
+    if (!raw) throw wmr::Error("GAME_FOLDER_PICKER_EMPTY");
+    std::wstring result{raw};
+    CoTaskMemFree(raw);
+    return result;
+}
+
 hstring SafeError(std::exception const& error) {
     std::wstring message = L"Erreur WMR : ";
     message += to_hstring(error.what()).c_str();
@@ -317,8 +341,8 @@ private:
     ctl::StackPanel m_nav{nullptr};
     ctl::TextBlock m_footer{nullptr};
     ctl::TextBox m_gameField{nullptr},m_sourceField{nullptr};
-    std::wstring m_game=LR"(D:\SteamLibrary\steamapps\common\Data Center)";
-    std::wstring m_source=LR"(D:\SteamLibrary\steamapps\workshop\content\4170200)";
+    std::wstring m_game;
+    std::wstring m_source;
     std::optional<wmr::Inventory> m_inventory;
     std::set<std::string> m_selected;
     hstring m_console=L"Les derniers diagnostics apparaîtront ici.";
@@ -340,6 +364,18 @@ private:
         return fs::path(folder)/"WMR"/"Studio"/"settings.json";
     }
     void LoadSettings() {
+        // First-run discovery is read-only and optional. A moved or missing game
+        // must never prevent WUB from displaying its Settings page.
+        try {
+            const auto found = wmr::DiscoverLocalDataCenter();
+            if (found.value("found", false)) {
+                m_game = to_hstring(found.at("game_dir").get<std::string>()).c_str();
+                if (found.contains("workshop_dir") && found.at("workshop_dir").is_string())
+                    m_source = to_hstring(found.at("workshop_dir").get<std::string>()).c_str();
+            }
+        } catch (...) {
+            // Search failure is equivalent to an unconfigured installation.
+        }
         try {
             const auto file=SettingsFile();
             if(!fs::is_regular_file(file)||wmr::IsUnsafePath(file))return;
@@ -461,6 +497,21 @@ private:
     }
     void Dashboard(){
         Title(L"Tableau de bord",L"Votre environnement Data Center, au même endroit.");
+        try {
+            wmr::ValidateGame(fs::path(m_game));
+        } catch (const std::exception&) {
+            auto setup=Stack(12);
+            setup.Children().Append(Text(L"Bienvenue dans WUB",25));
+            setup.Children().Append(Text(
+                L"Data Center n'a pas été trouvé automatiquement. "
+                L"Configurez son dossier depuis les paramètres. "
+                L"WUB reste utilisable sans installer de chargeur ni modifier le jeu.",15,true));
+            setup.Children().Append(Button(L"Configurer Data Center",[this]{
+                m_tab=7;Draw();
+            },true));
+            m_page.Children().Append(Card(setup));
+            return;
+        }
         const auto s=wmr::Preflight(fs::path(m_game));
         auto grid=ctl::Grid();
         for(int i=0;i<3;++i){
@@ -676,6 +727,16 @@ private:
     void GameConnection(){
         Title(L"Connexion à Data Center",
               L"Lien local entre Studio et WMR Host — sans injection ni modification des sauvegardes.");
+        try { wmr::ValidateGame(fs::path(m_game)); }
+        catch (const std::exception&) {
+            m_page.Children().Append(Card(Text(
+                L"Dossier de Data Center absent ou invalide. "
+                L"Choisissez un dossier valide dans Paramètres.",15,true)));
+            m_page.Children().Append(Button(L"Ouvrir les paramètres",[this]{
+                m_tab=7;Draw();
+            },true));
+            return;
+        }
         const auto boot=wmr::Preflight(fs::path(m_game));
         const auto bridge=wmr::ReadGameBridgeStatus(fs::path(m_game));
         const bool connected=bridge.value("connected",false);
@@ -774,14 +835,26 @@ private:
         auto paths=Stack(11);
         paths.Children().Append(Text(L"Dossier de Data Center.exe",13,true));
         m_gameField=ctl::TextBox();m_gameField.Text(m_game);paths.Children().Append(m_gameField);
-        paths.Children().Append(Text(L"Workshop 4170200 ou UserData/Wmr/DevMods",13,true));
+        paths.Children().Append(Button(L"Parcourir les dossiers...",[this]{
+            try {
+                const auto chosen=PickGameFolder();
+                if (!chosen) return;
+                m_gameField.Text(hstring(*chosen));
+                const fs::path root(*chosen);
+                const auto library=root.parent_path().parent_path().parent_path();
+                const auto workshop=library / "steamapps/workshop/content/4170200";
+                if (fs::is_directory(workshop) && !wmr::IsUnsafePath(workshop))
+                    m_sourceField.Text(hstring(workshop.wstring()));
+            } catch (const std::exception& e) { Status(SafeError(e)); }
+        }));
+        paths.Children().Append(Text(L"Workshop 4170200 ou UserData/Wmr/DevMods (facultatif)",13,true));
         m_sourceField=ctl::TextBox();m_sourceField.Text(m_source);paths.Children().Append(m_sourceField);
         paths.Children().Append(Button(L"Appliquer les chemins",[this]{
             const auto game=m_gameField.Text();
             const auto source=m_sourceField.Text();
             try{
                 wmr::ValidateGame(fs::path(game.c_str()));
-                wmr::ValidatePackageRoot(fs::path(source.c_str()));
+                if (!source.empty()) wmr::ValidatePackageRoot(fs::path(source.c_str()));
                 const auto oldGame=m_game,oldSource=m_source;
                 m_game=game.c_str();m_source=source.c_str();
                 try { SaveSettings(); }
@@ -790,7 +863,8 @@ private:
                     throw;
                 }
                 m_inventory.reset();m_selected.clear();
-                Status(L"Chemins enregistrés dans le profil Windows local WMR Studio.");
+                Status(L"Chemins enregistrés pour WUB.");
+                m_tab=0;Draw();
             }catch(std::exception const& e){Status(SafeError(e));}
         },true));
         m_page.Children().Append(Card(paths));
