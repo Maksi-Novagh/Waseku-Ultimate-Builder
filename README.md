@@ -76,6 +76,23 @@ This runs the native Studio build and CTest, then packages App/WUB.exe, the offl
 
 The Windows App SDK Runtime 2.7 and Visual C++ x64 Redistributable are prerequisites for this framework-dependent unpackaged WinUI app. See [Public release and verification gates](docs/WUB_PUBLIC_RELEASE.md).
 
+## Current game integration development (WUB probe)
+
+WUB now includes a separate, developer-only **MelonLoader callback probe** in C#/.NET 6, an offline probe build script, a guarded hash-journal installer/restore, and a native `game-probe` status reader. It checks a live Data Center process before claiming a real game connection. It is not the final WMR Host or a public automatic mod installer.
+
+Read [WUB game integration probe](docs/WUB_GAME_INTEGRATION_PROBE.md) before testing. With the current foreign `winmm.dll` loader in the game root, **only read-only Status is appropriate**; do not bypass the conflict guard or modify foreign DLLs.
+
+Build and inspect without writing to the game:
+
+    git pull origin main
+    pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Studio
+    pwsh -NoProfile -File .\runtime\Build-WubGameProbe.ps1
+    $game = 'D:\SteamLibrary\steamapps\common\Data Center'
+    pwsh -NoProfile -File .\runtime\Test-WubGameProbe.ps1 -Mode Status -GameDir $game
+    & .\native\out\x64\Release\wmr-native.exe game-probe --game-dir $game
+
+All new probe code still needs Windows compilation and CTest validation.
+
 ## Next milestone
 
 Stabilize first-run setup and packaging on Windows, validate the portable build on a clean Windows user account/VM, then prove a reversible no-mod loader boot and one legacy MelonLoader **mod** plus **plugin** in an authorized Steam installation. Only after a stable, reproducible mod-runner should the map, trainer, or shop gain priority.
