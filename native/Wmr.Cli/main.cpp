@@ -61,6 +61,10 @@ namespace {
             return {{"result", "PASS"}, {"schema", "wmr.events.v1"},
                     {"code_executed", false}};
         }
+        if (command == "map-summary") {
+            return wmr::InspectMapSnapshot(
+                wmr::PathFromUtf8(Option(args, "--file", true)));
+        }
         if (command == "profile-compare") {
             return wmr::CompareProfiles(
                 wmr::PathFromUtf8(Option(args, "--left", true)),
