@@ -61,8 +61,9 @@ Windows testing. To run the previously verified managed/native tests:
     pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Core
 
 The full in-game Host and MelonLoader compatibility still require a
-clean authorized test environment. See
-[minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md).
+clean authorized test environment. See the [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md)
+and the [authorized real-game integration gates](docs/WUB_REAL_GAME_SMOKE.md).
+
 
 ## Technology direction
 
