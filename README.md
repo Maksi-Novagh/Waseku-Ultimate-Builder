@@ -51,8 +51,10 @@ loader, probe and headless Host preview checks:
 
 This summary does not launch Data Center, install DLLs, modify saves,
 verify Steam entitlement or establish that a Host ever ran in game.
-The command and its synthetic regression are new and **pending Windows
-verification**. To test it without accessing any real game files:
+**Windows-validated, 2026-12-07:** its TEMP-only fixture passed and a
+real read-only inspection returned `BLOCKED_FOREIGN_PROXY` for the
+current `winmm.dll` installation, with no files touched. Re-run the
+fixture without accessing a real game:
 
     pwsh -NoProfile -File .\tests\Test-WubGameReadinessFixture.ps1
 
