@@ -23,6 +23,7 @@ add_library(wmr_core STATIC
     Wmr.Core/src/DevSync.cpp
     Wmr.Core/src/Profiles.cpp
     Wmr.Core/src/GameBridge.cpp
+    Wmr.Core/src/GameDiscovery.cpp
     Wmr.Core/src/MapSnapshot.cpp
     Wmr.Core/include/wmr/Core.h
     Wmr.Core/src/Internal.h)
@@ -30,7 +31,7 @@ target_include_directories(wmr_core PUBLIC Wmr.Core/include)
 target_link_libraries(wmr_core PUBLIC nlohmann_json::nlohmann_json)
 if(WIN32)
     target_compile_definitions(wmr_core PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(wmr_core PRIVATE Bcrypt.lib)
+    target_link_libraries(wmr_core PRIVATE Bcrypt.lib Advapi32.lib)
 else()
     find_package(OpenSSL REQUIRED COMPONENTS Crypto)
     target_link_libraries(wmr_core PRIVATE OpenSSL::Crypto)
