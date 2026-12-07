@@ -102,6 +102,29 @@ and preservation of synthetic files and saves:
 
     pwsh -NoProfile -File .\tests\Test-WmrBootstrapFixture.ps1
 
-This fixture is not yet verified on the user's Windows machine. It writes
-only synthetic non-executable files to a randomly named Windows TEMP folder;
-it never launches Data Center or MelonLoader.
+**Validated on Windows on 2026-12-07:** clean synthetic loader,
+foreign winmm.dll, foreign winhttp.dll, missing interop and original
+file/save hash preservation all PASS. The test did not launch Data Center
+or MelonLoader.
+
+## Next offline step — WMR Host installer restore suite
+
+A new fixture at `tests/Test-WmrHostFixture.ps1` now tests the full
+WMR Host installer with synthetic non-executable DLL placeholders in
+Windows TEMP. It verifies preview-only behavior, consent, foreign proxy
+refusal, three-file SHA-256 install journal, tamper-protected deletion,
+restoration after the loader has gone missing, and preservation of
+pre-existing mods, plugins, saves and user notes.
+
+The production installer now refuses pre-existing unknown temporary
+journal files and uses an explicit `-FixtureOnly` flag limited to
+a randomly named Windows TEMP game layout. It cannot substitute test
+sources when invoked against a normal game directory.
+
+**This NEW Host installer fixture has not yet been executed on Windows.**
+
+    git pull origin main
+    pwsh -NoProfile -File .\tests\Test-WmrHostFixture.ps1
+
+Once it passes, further offline installer tests need not block the
+actual callback-probe validation on a separate clean Steam installation.
