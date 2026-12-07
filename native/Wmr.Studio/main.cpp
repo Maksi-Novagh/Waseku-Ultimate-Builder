@@ -773,6 +773,7 @@ private:
         }
         const auto boot=wmr::Preflight(fs::path(m_game));
         const auto bridge=wmr::ReadGameBridgeStatus(fs::path(m_game));
+        const auto probe=wmr::ReadGameProbeStatus(fs::path(m_game));
         const bool connected=bridge.value("connected",false);
         const bool installed=bridge.value("host_installed",false);
         const bool safeMode=bridge.value("safe_mode",false);
@@ -807,6 +808,17 @@ private:
         live.Children().Append(Text(
             L"Dernière demande : "+to_hstring(
                 bridge.value("last_request_result",std::string{"NONE"})),12,true));
+        auto probeStatus=Stack(6);
+        probeStatus.Children().Append(Text(L"Diagnostic MelonLoader indépendant",18));
+        probeStatus.Children().Append(Text(
+            probe.value("connected",false)
+                ? L"Sonde MelonLoader active dans Data Center (callbacks vérifiés)"
+                : L"Sonde non connectée : "+to_hstring(
+                    probe.value("status_reason",std::string{"UNKNOWN"})),13,true));
+        probeStatus.Children().Append(Text(
+            L"La sonde confirme seulement le chargement d'un mod et son "
+            L"callback OnUpdate. Elle ne prouve PAS que le Host WMR est opérationnel.",12,true));
+        live.Children().Append(probeStatus);
 
         auto row=Row();
         row.Children().Append(Button(L"Actualiser l'état",[this]{
