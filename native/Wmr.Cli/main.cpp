@@ -76,6 +76,9 @@ namespace {
                 wmr::PathFromUtf8(Option(args, "--right", true)));
         }
         const auto game = wmr::PathFromUtf8(Option(args, "--game-dir", true));
+        if (command == "game-probe") {
+            return wmr::ReadGameProbeStatus(game);
+        }
         if (command == "game-bridge") {
             return wmr::ReadGameBridgeStatus(game);
         }
