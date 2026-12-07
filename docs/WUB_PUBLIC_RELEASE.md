@@ -34,15 +34,19 @@ This checksum identifies **that specific local archive**. A later source revisio
 
 ## WMR Host compile-only milestone (2026-12-07)
 
-Two local Windows builds compiled Wmr.SDK and minimal Wmr.Host successfully
-against the pinned official MelonLoader 0.7.3 managed reference, without
-opening or modifying Data Center. Three C# warnings were caused only by
-fields from the excluded Unity IMGUI overlay. They have been moved to the
-optional overlay source, and the minimal Host now fails on compiler
-warnings. **A new Windows build after these source changes is still pending.**
+**Verified on Windows:** Wmr.SDK and minimal Wmr.Host build with **zero
+errors and zero warnings** against the official verified MelonLoader
+v0.7.3 managed compile-only reference. Host SHA-256 for the latest
+tested build: `4228f2d998fc6aedccb7b9bd1f8a970708193c9965f41a80d9f73b49353c7b99`.
 
-This does **not** prove that MelonLoader can load the Host or that WUB is
-ready to distribute as a functioning mod runner.
+A separate .NET bridge contract harness now tests the actual Host
+`StudioBridge.cs` with inert fixtures and is invoked by
+`Build-WmrHeadless.ps1`. Its eight scenarios are **new, pending Windows
+execution**. C++ Reader also now rejects an orphan Host heartbeat
+when the Host DLL is missing; fresh CTest validation is pending.
+
+None of this proves that MelonLoader can load the Host in Data Center,
+or that WUB is ready to distribute as a functioning mod runner.
 
 ## First-run and distribution work now in source
 
