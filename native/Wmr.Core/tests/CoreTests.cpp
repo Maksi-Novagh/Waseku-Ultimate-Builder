@@ -336,6 +336,78 @@ namespace {
         Require(legacy["melon_metadata_verified"] == false, "false compatibility claim");
 
     }
+    void TestOfflineMapSnapshot() {
+        Fixture f;
+        const auto snapshotFile = f.root / "wub-synthetic-map.json";
+        const Json initial = {
+            {"schema", "wub.map.snapshot.v1"},
+            {"origin", "synthetic"},
+            {"game_build_fingerprint", "synthetic"},
+            {"scene_id", "WUB_MapTest"},
+            {"captured_utc", "2026-12-07T11:00:00Z"},
+            {"coordinate_system", "unity-local-y-up"},
+            {"bounds", {{"min", Json::array({-10, -1, -10})},
+                        {"max", Json::array({10, 9, 10})}}},
+            {"floors", Json::array({
+                {{"id", "f0"}, {"label", "Ground floor"}, {"y", 0}},
+                {{"id", "f1"}, {"label", "Upper floor"}, {"y", 5}}
+            })},
+            {"boxes", Json::array({
+                {{"id", "floor-a"}, {"floor_id", "f0"}, {"kind", "floor"},
+                 {"center", Json::array({0, 0, 0})},
+                 {"size", Json::array({16, 0.2, 16})}},
+                {{"id", "rack-a"}, {"floor_id", "f0"}, {"kind", "rack"},
+                 {"center", Json::array({1, 1, 1})},
+                 {"size", Json::array({1, 2, 1})}},
+                {{"id", "rack-b"}, {"floor_id", "f1"}, {"kind", "rack"},
+                 {"center", Json::array({2, 6, 2})},
+                 {"size", Json::array({1, 2, 1})}}
+            })}
+        };
+        Write(snapshotFile, initial.dump());
+        const auto result = wmr::InspectMapSnapshot(snapshotFile);
+        Require(result["schema"] == "wub.map.summary.v1", "unexpected map summary schema");
+        Require(result["box_count"] == 3, "missing map boxes");
+        Require(result["floors"].size() == 2, "wrong map floor count");
+        Require(result["offline_geometry_only"] == true, "offline-only marker missing");
+        Require(result["teleport_available"] == false, "map invented teleport support");
+        Require(result["live_player_position_available"] == false,
+                "map invented live-player support");
+        Require(result["snapshot_sha256"].get<std::string>().size() == 64,
+                "snapshot sha256 missing");
+        Require(wmr::ReadJson(snapshotFile) == initial, "read-only map check modified file");
+        Require(!fs::exists(f.game / "UserData/Wmr/maps"), "map wrote to game");
+
+        auto bad = initial;
+        bad["player_position"] = Json::array({0, 0, 0});
+        ShouldFail([&] { wmr::ValidateMapSnapshot(bad); },
+                   "unsafe player field accepted");
+        bad = initial;
+        bad["floors"].push_back(bad["floors"][0]);
+        ShouldFail([&] { wmr::ValidateMapSnapshot(bad); },
+                   "duplicate floor accepted");
+        bad = initial;
+        bad["boxes"][1]["floor_id"] = "missing";
+        ShouldFail([&] { wmr::ValidateMapSnapshot(bad); },
+                   "unknown map floor accepted");
+        bad = initial;
+        bad["boxes"][1]["size"][0] = -1;
+        ShouldFail([&] { wmr::ValidateMapSnapshot(bad); },
+                   "negative box dimension accepted");
+        bad = initial;
+        bad["boxes"][1]["center"][0] = 100000;
+        ShouldFail([&] { wmr::ValidateMapSnapshot(bad); },
+                   "out-of-bounds box accepted");
+        bad = initial;
+        bad["origin"] = "observed-local";
+        ShouldFail([&] { wmr::ValidateMapSnapshot(bad); },
+                   "local capture without build fingerprint accepted");
+        bad = initial;
+        bad["boxes"].push_back(bad["boxes"][0]);
+        ShouldFail([&] { wmr::ValidateMapSnapshot(bad); },
+                   "duplicate box id accepted");
+    }
+
 }
 
 int main() {
@@ -348,7 +420,8 @@ int main() {
         TestLegacyModsReadOnly();
         TestProfilesAndCrashDiagnostics();
         TestGameBridgeRejectsMissingStaleAndUnverifiedProcess();
-        std::cout << "WMR Native C++20: 8 regression suites PASS\n";
+        TestOfflineMapSnapshot();
+        std::cout << "WUB Native C++20: 9 regression suites PASS\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "WMR Native C++20 test FAIL: " << e.what() << '\n';
