@@ -123,7 +123,10 @@ if ($FixtureOnly) {
                            'FakeSteam/steamapps/common',
                            'FakeSteam/steamapps/common/Data Center',
                            'FakeBuild', 'FakeBuild/Release',
-                           'FakeBuild/Release/net6.0')) {
+                           'FakeBuild/Release/net6.0',
+                           'FakeBuild/Headless',
+                           'FakeBuild/Headless/Release',
+                           'FakeBuild/Headless/Release/net6.0')) {
         NoLink (Join-Path $fixtureRoot $segment)
     }
     if ((Get-Content -LiteralPath $marker -Raw -Encoding utf8).Trim() -ne
