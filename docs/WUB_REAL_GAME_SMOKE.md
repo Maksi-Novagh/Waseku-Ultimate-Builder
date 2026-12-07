@@ -35,9 +35,19 @@ Read-only commands from the repository root, substituting the clean game
 installation's real path:
 
     $game = 'X:\SteamLibrary\steamapps\common\Data Center'
+    pwsh -NoProfile -File .\runtime\Get-WubGameReadiness.ps1 -GameDir $game
+
+This new convenience command combines the existing bootstrap, probe and
+headless-Host-preview checks into one JSON summary. It reports the most
+important blocker first, does not install or launch anything, and ALWAYS
+sets steam_entitlement_verified and real_game_callbacks_verified to false.
+**The combined command is new and still needs a Windows test.**
+
+The three original, separately usable read-only commands are:
+
     pwsh -NoProfile -File .\runtime\Test-WmrBootstrap.ps1 -GameDir $game
     pwsh -NoProfile -File .\runtime\Test-WubGameProbe.ps1 -Mode Status -GameDir $game
-    pwsh -NoProfile -File .\runtime\Install-Wmr.ps1 -Mode Preview -GameDir $game
+    pwsh -NoProfile -File .\runtime\Install-Wmr.ps1 -Mode Preview -GameDir $game -HeadlessSmoke
 
 All three commands inspect only. Steam AppID is 4170200. A vanilla game
 does NOT have MelonLoader; therefore a missing loader is expected at this
