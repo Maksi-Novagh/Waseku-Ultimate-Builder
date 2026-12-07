@@ -69,6 +69,36 @@ If the official reference is already cached, an additional useful path is:
 This uses the verified compile-only API cache, not a game installation.
 Do not place the resulting Host DLL in Data Center yet.
 
+## 2026-12-07 Windows compilation result and warning cleanup
+
+The author's first Windows run with a cached local MelonLoader reference
+successfully built both Wmr.SDK and the minimal Wmr.Host. After pulling
+the earlier StrictMode fix, the second run also succeeded with
+`-UseOfficialReference`.
+
+The second binary's SHA-256 was
+`11fb1b8ecf438a0f54f04c06b151f7061660e62120ac0fc6fc0ec3e78e943cce`.
+This identifies the binary from that specific build, not a future release
+or a game-tested mod.
+
+Both runs had three non-blocking C# warnings:
+`CS0649` for `Loader._debugGuiFailed` and `CS0169` for
+`Loader._debugExpanded` and `Loader._hubTab`. These fields are exclusively
+used by the Unity IMGUI overlay and are now declared in
+`DebugOverlay.cs` instead of shared `Diagnostics.cs`. The minimal
+build additionally uses `TreatWarningsAsErrors=true`. No functionality
+was removed from the full variant.
+
+**Source fixes are committed, but the new zero-warning build is not yet
+verified on Windows.** Re-run only:
+
+    git pull origin main
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
+
+The desired outcome is Wmr.SDK and Wmr.Host compiling with **zero
+warnings**. Do not copy the resulting DLL into the current game:
+`FOREIGN_PROXY_PRESENT_NO_CHAINLOAD` remains a separate blocker.
+
 ## Actual game callback is still a separate gate
 
 Even after the minimal Host compiles, the next real-game milestones are:
