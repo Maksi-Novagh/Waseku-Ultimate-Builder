@@ -54,7 +54,7 @@ if ($FixtureOnly) {
     # This never permits a custom DLL for a live Steam installation.
     $fixtureRoot = $game
     for ($i = 0; $i -lt 4; $i++) {
-        $fixtureRoot = Split-Path -LiteralPath $fixtureRoot -Parent
+        $fixtureRoot = [IO.Path]::GetDirectoryName($fixtureRoot)
     }
     $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd(
         [char[]]@([char]92, [char]47)) + [IO.Path]::DirectorySeparatorChar
