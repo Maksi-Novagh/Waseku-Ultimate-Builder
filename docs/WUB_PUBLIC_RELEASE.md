@@ -73,10 +73,14 @@ Windows validation. None of these tests execute a mod or the game.
 - The read-only `Test-WmrBootstrapFixture.ps1` **passed on Windows
   2026-12-07** for clean, foreign-proxy and incomplete synthetic layouts,
   with original file/save hashes preserved.
-- A new `Test-WmrHostFixture.ps1` now tests the real Host installer
-  against fake non-executable files in a disposable TEMP layout. It
-  checks consent, mixed proxy refusal, unowned stage refusal,
-  SHA-256 journaling, tampering and rollback. **Pending Windows run.**
+- `Test-WmrHostFixture.ps1` **passed on Windows 2026-12-07**:
+  consent, foreign-proxy refusal, unowned stage refusal, SHA-256
+  journal, tamper protection, restore without the loader and
+  unchanged mods/plugins/saves in a disposable TEMP layout.
+- A new **headless-smoke** build receipt now pins the exact loader
+  reference, minimal Host and SDK via SHA-256. The opt-in installer
+  refuses a mismatched loader. Expanded TEMP-only fixture scenarios
+  and receipt build are **pending Windows verification**.
 - The normal Host installer still refuses the current game directory's
   foreign proxy and cannot be tested as a real loader there.
 - No real in-game WMR Host callback has been verified.
