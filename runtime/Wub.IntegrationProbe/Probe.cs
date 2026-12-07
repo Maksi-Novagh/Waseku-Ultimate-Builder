@@ -15,7 +15,7 @@ namespace Wub.IntegrationProbe
     {
         private const long PeriodMs = 1000;
         private const int MaxFailuresLogged = 3;
-        private string _directory;
+        private string? _directory;
         private long _nextTick;
         private long _ticks;
         private int _failures;
@@ -49,10 +49,11 @@ namespace Wub.IntegrationProbe
 
         private void Pulse(string state)
         {
-            string temporary = null;
+            string? temporary = null;
             try
             {
-                if (_directory == null)
+                string? directory = _directory;
+                if (directory is null)
                 {
                     var userdata = MelonEnvironment.UserDataDirectory;
                     if (!Directory.Exists(userdata) || IsReparse(userdata))
@@ -65,11 +66,12 @@ namespace Wub.IntegrationProbe
                     if (IsReparse(folder)) throw new IOException("UNSAFE_PROBE_DIRECTORY");
                     Directory.CreateDirectory(folder);
                     if (IsReparse(folder)) throw new IOException("UNSAFE_PROBE_DIRECTORY");
+                    directory = folder;
                     _directory = folder;
                 }
-                if (IsReparse(_directory) || IsReparse(MelonEnvironment.UserDataDirectory))
+                if (IsReparse(directory) || IsReparse(MelonEnvironment.UserDataDirectory))
                     throw new IOException("UNSAFE_PROBE_DIRECTORY");
-                var path = Path.Combine(_directory, "status.json");
+                var path = Path.Combine(directory, "status.json");
                 if (IsReparse(path)) throw new IOException("UNSAFE_PROBE_STATUS");
                 var status = new
                 {
@@ -84,7 +86,7 @@ namespace Wub.IntegrationProbe
                 var payload = JsonSerializer.Serialize(status);
                 if (Encoding.UTF8.GetByteCount(payload) > 1024)
                     throw new IOException("PROBE_STATUS_TOO_LARGE");
-                temporary = Path.Combine(_directory,
+                temporary = Path.Combine(directory,
                     ".status-" + Guid.NewGuid().ToString("N") + ".tmp");
                 File.WriteAllText(temporary, payload, new UTF8Encoding(false));
                 File.Move(temporary, path, true);
