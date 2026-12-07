@@ -67,7 +67,10 @@ try {
                 }
             }
     )
-    $preview = & $installer -Mode Preview -GameDir $game -FixtureOnly 4>&1 | Out-String
+    # Preview writes diagnostics via Write-Host (PowerShell information stream 6).
+    # Capture that stream explicitly; 4>&1 captures verbose, not Write-Host.
+    $preview = & $installer -Mode Preview -GameDir $game -FixtureOnly 6>&1 |
+        Out-String
     Require ($LASTEXITCODE -eq 0) 'PREVIEW_FAILED'
     Require (-not (Test-Path -LiteralPath $target)) 'PREVIEW_CREATED_HOST'
     Require (-not (Test-Path -LiteralPath $journal)) 'PREVIEW_CREATED_JOURNAL'
@@ -182,11 +185,15 @@ try {
     $minimalReceipt | ConvertTo-Json -Depth 3 |
         Set-Content -LiteralPath $receiptFile -Encoding utf8 -NoNewline
 
-    $headlessPreview = & $installer -Mode Preview -GameDir $game -FixtureOnly -HeadlessSmoke |
+    # Capture Write-Host's information stream rather than silently dropping it
+    # while the user sees the text in the console.
+    $headlessPreview = & $installer -Mode Preview -GameDir $game -FixtureOnly -HeadlessSmoke 6>&1 |
         Out-String
     Require ($LASTEXITCODE -eq 0) 'HEADLESS_PREVIEW_FAILED'
     Require ($headlessPreview.Contains('Headless smoke build/loader match: True')) (
         'HEADLESS_VALID_RECEIPT_NOT_RECOGNIZED')
+    Require ($headlessPreview.Contains('Headless smoke blocker: NONE')) (
+        'HEADLESS_PREVIEW_REPORTED_A_BLOCKER')
     Require (-not (Test-Path -LiteralPath $target)) 'HEADLESS_PREVIEW_CREATED_HOST'
     Write-Host '[PASS] Read-only headless smoke preview recognizes an exact loader match.'
 
