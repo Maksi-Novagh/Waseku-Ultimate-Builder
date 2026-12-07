@@ -52,6 +52,10 @@ namespace wmr {
     Inventory Scan(const fs::path& root);
     Json InventoryJson(const Inventory& inventory);
     Json Preflight(const fs::path& game, const std::optional<fs::path>& workshop = std::nullopt);
+    // Pure, read-only rendering decision from the native preflight and
+    // process-verified status readers. No install or license claims.
+    Json ExplainGameIntegrationGate(const Json& bootstrap,
+                                    const Json& probe, const Json& bridge);
     Json PreviewApproval(const Inventory& inventory, const std::vector<std::string>& selected);
     Json ApplyApproval(const fs::path& game, const Inventory& inventory,
                        const std::vector<std::string>& selected, bool explicitConsent);
