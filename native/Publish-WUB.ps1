@@ -173,26 +173,13 @@ Download releases only from the project's original official GitHub repo.
     if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) {
         Fail 'ARCHIVE_NOT_CREATED'
     }
-    # Re-extract the produced ZIP and verify each packaged file. A checksum
-    # list guards against accidental corruption, not against an attacker who
-    # can replace both the archive and its manifest.
+    # Re-extract the produced ZIP and verify each packaged file.
     $verifyRoot = Join-Path $temp 'verify'
     Expand-Archive -LiteralPath $zip -DestinationPath $verifyRoot -ErrorAction Stop
     $extracted = Join-Path $verifyRoot $package
     $fileCount = 0
     foreach ($line in (Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS.txt'))) {
-        if ($line -notmatch '^([a-f0-9]{64})  (.+)
-    Write-Host "[PASS] Portable WUB preview archived and checksum-verified: $zip"
-    Write-Host "[SHA256] $sha"
-    Write-Host "[READY FOR REVIEW] A second Windows PC without development tools must test extraction, prerequisites, UI launch and first-run discovery."
-    Write-Host "[BLOCKED FOR STABLE RELEASE] MelonLoader mod/plugin and WMR Host installation are not yet validated end-to-end."
-    Write-Host "[SAFE] No Data Center executable, DLL, save, config or license file was changed."
-} finally {
-    if (Test-Path -LiteralPath $temp) {
-        Remove-Item -LiteralPath $temp -Recurse -Force
-    }
-}
-) { Fail 'INVALID_HASH_MANIFEST_ENTRY' }
+        if ($line -notmatch '^([a-f0-9]{64})  (.+)$') { Fail 'INVALID_HASH_MANIFEST_ENTRY' }
         $expected = $Matches[1]
         $relative = $Matches[2]
         if ($relative -match '(^/|^\\|:|\.\.)') { Fail 'UNSAFE_ARCHIVE_RELATIVE_PATH' }
@@ -211,7 +198,7 @@ Download releases only from the project's original official GitHub repo.
         Fail 'ARCHIVE_UNEXPECTED_FILE_COUNT'
     }
     $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-Host "[PASS] Portable WUB preview archived: $zip"
+    Write-Host "[PASS] Portable WUB preview archived and checksum-verified: $zip"
     Write-Host "[SHA256] $sha"
     Write-Host "[READY FOR REVIEW] A second Windows PC without development tools must test extraction, prerequisites, UI launch and first-run discovery."
     Write-Host "[BLOCKED FOR STABLE RELEASE] MelonLoader mod/plugin and WMR Host installation are not yet validated end-to-end."
