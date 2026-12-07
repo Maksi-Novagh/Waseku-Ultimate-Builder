@@ -1,4 +1,0 @@
-rack_id,zone,role
-CORE-1,F1,Core / spine
-SAN-1,F2,SAN fabric
-DMZ-1,DMZ,Firewall
