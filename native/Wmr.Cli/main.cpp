@@ -76,6 +76,17 @@ namespace {
                 wmr::PathFromUtf8(Option(args, "--right", true)));
         }
         const auto game = wmr::PathFromUtf8(Option(args, "--game-dir", true));
+        if (command == "integration-gate") {
+            // Same fail-closed presentation used in WinUI Studio.
+            // Malformed heartbeat data cannot hide a foreign-proxy block.
+            const auto boot = wmr::Preflight(game);
+            Json probe = Json::object(), bridge = Json::object();
+            try { probe = wmr::ReadGameProbeStatus(game); }
+            catch (const std::exception&) {}
+            try { bridge = wmr::ReadGameBridgeStatus(game); }
+            catch (const std::exception&) {}
+            return wmr::ExplainGameIntegrationGate(boot, probe, bridge);
+        }
         if (command == "game-probe") {
             return wmr::ReadGameProbeStatus(game);
         }
