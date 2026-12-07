@@ -61,10 +61,6 @@ namespace {
             return {{"result", "PASS"}, {"schema", "wmr.events.v1"},
                     {"code_executed", false}};
         }
-        if (command == "atlas") {
-            return wmr::InspectAtlasSummary(wmr::PathFromUtf8(
-                Option(args, "--summary", true)));
-        }
         if (command == "profile-compare") {
             return wmr::CompareProfiles(
                 wmr::PathFromUtf8(Option(args, "--left", true)),
