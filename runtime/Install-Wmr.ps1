@@ -8,7 +8,8 @@ param(
     [string]$Mode = 'Preview',
     [Parameter(Mandatory=$true)][string]$GameDir,
     [switch]$AcceptRisk,
-    [switch]$FixtureOnly
+    [switch]$FixtureOnly,
+    [switch]$HeadlessSmoke
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,71 @@ function NoLink([string]$path) {
             Fail "SYMLINK_OR_REPARSE_POINT_REFUSED"
         }
     }
+}
+function HeadlessBuildBlocker([string]$sourceDir, [string]$loaderDll) {
+    # Never trust a stale, unbound minimal Host DLL. Both the DLLs and the
+    # actual game-managed loader must exactly match a post-build receipt.
+    $hostFile = Join-Path $sourceDir 'Wmr.Host.dll'
+    $sdkFile = Join-Path $sourceDir 'Wmr.SDK.dll'
+    $receiptFile = Join-Path $sourceDir 'wmr.headless-smoke-build.json'
+    foreach ($path in @($sourceDir, $hostFile, $sdkFile, $receiptFile)) {
+        if (-not (Test-Path -LiteralPath $path)) {
+            return 'HEADLESS_BUILD_OR_RECEIPT_MISSING'
+        }
+        if (((Get-Item -LiteralPath $path -Force).Attributes -band
+                [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            return 'HEADLESS_BUILD_REPARSE_POINT_REFUSED'
+        }
+    }
+    foreach ($path in @($hostFile, $sdkFile, $receiptFile)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            return 'HEADLESS_BUILD_FILE_INVALID'
+        }
+    }
+    if (-not (Test-Path -LiteralPath $loaderDll -PathType Leaf)) {
+        return 'VERIFIED_MELONLOADER_NOT_PRESENT'
+    }
+    if (((Get-Item -LiteralPath $loaderDll -Force).Attributes -band
+            [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        return 'MELONLOADER_REPARSE_POINT_REFUSED'
+    }
+    if ((Get-Item -LiteralPath $receiptFile).Length -gt 4096) {
+        return 'HEADLESS_RECEIPT_OVERSIZED'
+    }
+    try {
+        $record = Get-Content -LiteralPath $receiptFile -Raw -Encoding utf8 |
+            ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $record) { return 'HEADLESS_RECEIPT_INVALID_JSON' }
+        $names = @($record.PSObject.Properties.Name)
+        foreach ($requiredName in @('schema', 'mode', 'target_framework',
+             'gui_included', 'in_game_callbacks_verified',
+             'melonloader_reference_sha256', 'host_sha256', 'sdk_sha256')) {
+            if ($requiredName -notin $names) {
+                return 'HEADLESS_RECEIPT_INVALID_SCHEMA'
+            }
+        }
+        if ($record.schema -ne 'wmr.headless-smoke-build.v1' -or
+            $record.mode -ne 'headless-smoke' -or
+            $record.target_framework -ne 'net6.0' -or
+            $record.gui_included -ne $false -or
+            $record.in_game_callbacks_verified -ne $false) {
+            return 'HEADLESS_RECEIPT_INVALID_SCHEMA'
+        }
+        foreach ($key in @('melonloader_reference_sha256',
+                           'host_sha256', 'sdk_sha256')) {
+            if ([string]$record.$key -cnotmatch '^[a-f0-9]{64}$') {
+                return 'HEADLESS_RECEIPT_INVALID_SHA256'
+            }
+        }
+        if ((Hash $hostFile) -ne [string]$record.host_sha256 -or
+            (Hash $sdkFile) -ne [string]$record.sdk_sha256) {
+            return 'HEADLESS_BUILD_HASH_MISMATCH'
+        }
+        if ((Hash $loaderDll) -ne [string]$record.melonloader_reference_sha256) {
+            return 'HEADLESS_REFERENCE_MISMATCH'
+        }
+    } catch { return 'HEADLESS_RECEIPT_INSPECTION_FAILED' }
+    return 'NONE'
 }
 try {
     $game = (Resolve-Path -LiteralPath $GameDir -ErrorAction Stop).ProviderPath
@@ -78,6 +144,19 @@ if ($FixtureOnly) {
 $exe = Join-Path $game 'Data Center.exe'
 $melon = Join-Path $game 'MelonLoader/net6/MelonLoader.dll'
 $loaderState = Join-Path $game '.waseku-live-loader-backup/state.json'
+$source = Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0'
+if ($HeadlessSmoke) {
+    $source = Join-Path $PSScriptRoot 'Wmr.Host/bin/headless/Release/net6.0'
+}
+if ($FixtureOnly) {
+    # Only for a verified TEMP fixture. Never use these bytes in a real game.
+    $fakeBuild = if ($HeadlessSmoke) {
+        'FakeBuild/Headless/Release/net6.0'
+    } else {
+        'FakeBuild/Release/net6.0'
+    }
+    $source = Join-Path $fixtureRoot $fakeBuild
+}
 $alternateProxyNames = @(
     foreach ($candidate in @('winhttp.dll', 'winmm.dll')) {
         $entry = Get-Item -LiteralPath (Join-Path $game $candidate) -Force -ErrorAction SilentlyContinue
@@ -86,6 +165,13 @@ $alternateProxyNames = @(
 )
 if ($Mode -eq 'Preview') {
     Write-Host "[WMR] Host installer PREVIEW only; does not modify Data Center."
+    Write-Host "[WMR] Headless smoke build requested: $([bool]$HeadlessSmoke)"
+    if ($HeadlessSmoke) {
+        $headlessBlocker = HeadlessBuildBlocker $source $melon
+        Write-Host "[WMR] Headless smoke build/loader match: $($headlessBlocker -eq 'NONE')"
+        Write-Host "[WMR] Headless smoke blocker: $headlessBlocker"
+        Write-Host "[WMR] This mode has NO Unity IMGUI and is NOT game-verified."
+    }
     Write-Host "[WMR] Game executable present: $(Test-Path -LiteralPath $exe -PathType Leaf)"
     Write-Host "[WMR] Reversible MelonLoader DLL present: $(Test-Path -LiteralPath $melon -PathType Leaf)"
     Write-Host "[WMR] Reversible loader journal present: $(Test-Path -LiteralPath $loaderState -PathType Leaf)"
@@ -96,7 +182,7 @@ if ($Mode -eq 'Preview') {
     }
     Write-Host "[WMR] Host directory already present: $(Test-Path -LiteralPath (Join-Path $game 'Mods/Wmr.Host'))"
     Write-Host "[WMR] Host installer journal present: $(Test-Path -LiteralPath (Join-Path $game 'UserData/Wmr/host-install.json'))"
-    Write-Host "[WMR] Built Wmr.Host.dll present: $(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0/Wmr.Host.dll') -PathType Leaf)"
+    Write-Host "[WMR] Selected built Wmr.Host.dll present: $(Test-Path -LiteralPath (Join-Path $source 'Wmr.Host.dll') -PathType Leaf)"
     if (-not (Test-Path -LiteralPath $melon -PathType Leaf)) {
         Write-Warning "[WMR] BLOCKED: no MelonLoader.dll in Data Center. DO NOT run Install. Diagnose with runtime/Test-WmrBootstrap.ps1 -GameDir <game>."
     }
@@ -144,15 +230,13 @@ $target = Join-Path $mods 'Wmr.Host'
 $pending = Join-Path $mods '.Wmr.Host-stage'
 $journal = Join-Path $wmrDir 'host-install.json'
 $tempJournal = Join-Path $wmrDir '.host-install.tmp'
-$source = Join-Path $PSScriptRoot 'Wmr.Host/bin/Release/net6.0'
-if ($FixtureOnly) {
-    # These are inert text bytes with DLL-shaped names, never actual assemblies.
-    # Source override is inaccessible for any real game directory.
-    $source = Join-Path $fixtureRoot 'FakeBuild/Release/net6.0'
-}
 $files = @('Wmr.Host.dll', 'Wmr.SDK.dll', 'manifest.json')
 if ($Mode -eq 'Install') {
     if (-not $AcceptRisk) { Fail 'EXPLICIT_ACCEPT_RISK_REQUIRED_FOR_INSTALL' }
+    if ($HeadlessSmoke) {
+        $headlessBlocker = HeadlessBuildBlocker $source $melon
+        if ($headlessBlocker -ne 'NONE') { Fail $headlessBlocker }
+    }
     foreach($path in @($wmrDir, $target, $pending, $journal, $tempJournal)) { NoLink $path }
     if (Test-Path -LiteralPath $tempJournal) {
         # A previous or third-party journal temp file is not ours to overwrite.
@@ -175,6 +259,9 @@ if ($Mode -eq 'Install') {
     foreach($name in @('Wmr.Host.dll', 'Wmr.SDK.dll')) {
         Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $pending $name)
     }
+    if ($HeadlessSmoke -and (HeadlessBuildBlocker $source $melon) -ne 'NONE') {
+        Fail 'HEADLESS_SOURCE_CHANGED_DURING_INSTALL'
+    }
     '{"name":"Waseku Mod Runtime Host","source":"WMR"}' |
         Set-Content -LiteralPath (Join-Path $pending 'manifest.json') -Encoding utf8
     $hashes = @()
@@ -195,7 +282,11 @@ if ($Mode -eq 'Install') {
         Set-Content -LiteralPath $tempJournal -Encoding utf8
     Move-Item -LiteralPath $tempJournal -Destination $journal -Force
     Write-Host "[WMR] Installed into $target with rollback journal."
-    Write-Host "[NEXT] Launch Data Center; validate WMR GUI with zero approved mods."
+    if ($HeadlessSmoke) {
+        Write-Host "[NOTE] Headless Host smoke: no in-game GUI. Use native game-bridge to verify callbacks."
+    } else {
+        Write-Host "[NEXT] Launch Data Center; validate WMR GUI with zero approved mods."
+    }
     Write-Host "[NOTE] This does not install any Workshop mods or change saves."
     exit 0
 }
