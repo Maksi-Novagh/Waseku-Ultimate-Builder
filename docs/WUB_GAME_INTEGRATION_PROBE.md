@@ -116,6 +116,29 @@ The expected result is success **without warnings**. If it fails, capture
 the first compiler diagnostic. Do not retry probe installation against the
 current third-party loader installation.
 
+## 2026-12-07: warning-free C# probe verified, minimal Host build added
+
+The latest Windows command rebuilt the real MelonLoader integration probe
+with zero warnings and TreatWarningsAsErrors active. This particular build's
+SHA-256 is:
+
+    0bbecc77a8df9d9b4df12406cbca6dd37ad252e6e88d61dd03e3d5dcb35032c8
+
+This proves compile-time compatibility with the pinned official MelonLoader
+v0.7.3 API reference, not that Data Center has loaded or run the probe.
+
+A separate **compile-only minimal WMR Host** configuration is now in source:
+its mod lifecycle, approved WMR mod loading and Studio heartbeat bridge can
+be compiled without the optional Unity IMGUI overlay and without generated
+game interop assemblies. This preserves the complete Host source and does
+not install anything. The minimal Host build is **pending Windows verification**.
+
+    git pull origin main
+    pwsh -NoProfile -File .\runtime\Build-WmrHeadless.ps1 -UseOfficialReference
+
+See [minimal Host instructions](WUB_MINIMAL_HOST_BUILD.md) for what this does
+and does not prove.
+
 ## Safe commands to run NOW on the current Windows installation
 
 From repo root:
