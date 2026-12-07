@@ -72,18 +72,19 @@ class NativeWmrStudioSourceTests(unittest.TestCase):
         self.assertNotIn("GameAssembly.dll", src)
         self.assertNotIn(".save", src)
 
-    def test_fluid_winui_interface_has_ten_pages(self):
+    def test_native_studio_focuses_on_mod_management(self):
         src = read("Wmr.Studio/main.cpp")
         for marker in ("Windows App SDK", "WinUI 3", "Vue générale", "Mes mods",
-                       "Workshop", "Developer Center", "Trainer", "Ultimate Builder",
+                       "Workshop", "Developer Center",
                        "Paramètres", "À propos", "WMR Studio", "Card("):
             self.assertIn(marker, src)
         self.assertIn("wmr::Scan", src)
         self.assertIn("wmr::ApplyApproval", src)
-        self.assertIn("wmr::InspectAtlasSummary", src)
         self.assertIn("wmr::SafeMode", src)
         self.assertIn('L"Connexion au jeu"', src)
-        self.assertIn("static constexpr int tabs=10;", src)
+        self.assertIn("static constexpr int tabs=8;", src)
+        self.assertNotIn('L"Ultimate Builder"', src)
+        self.assertNotIn('L"Trainer"', src)
         self.assertIn("SaveSettings()", src)
         self.assertNotIn("subprocess", src)
         self.assertNotIn("CreateProcessW(", src)
