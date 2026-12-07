@@ -91,7 +91,11 @@ Build and inspect without writing to the game:
     pwsh -NoProfile -File .\runtime\Test-WubGameProbe.ps1 -Mode Status -GameDir $game
     & .\native\out\x64\Release\wmr-native.exe game-probe --game-dir $game
 
-All new probe code still needs Windows compilation and CTest validation.
+Optional synthetic rollback test after building the probe:
+
+    pwsh -NoProfile -File .\tests\Test-WubProbeFixture.ps1
+
+All new probe code and the rollback fixture still need Windows validation.
 
 ## Next milestone
 
