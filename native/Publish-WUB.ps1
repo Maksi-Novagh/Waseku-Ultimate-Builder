@@ -7,8 +7,7 @@ This is NOT a MelonLoader installer, code-signing tool or proof of game integrat
 param(
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$')]
     [string]$Version = '0.1.0-preview.1',
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
-    [switch]$SkipBuild
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist')
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -36,10 +35,10 @@ try {
     Pop-Location
 }
 
-if (-not $SkipBuild) {
-    & (Join-Path $PSScriptRoot 'Build-Native.ps1') -Mode Studio -Arch x64
-    if ($LASTEXITCODE -ne 0) { Fail 'WINDOWS_NATIVE_BUILD_OR_CTEST_FAILED' }
-}
+# No skip-build option for public artifacts: the package's commit must match
+# the source that was just compiled and tested.
+& (Join-Path $PSScriptRoot 'Build-Native.ps1') -Mode Studio -Arch x64
+if ($LASTEXITCODE -ne 0) { Fail 'WINDOWS_NATIVE_BUILD_OR_CTEST_FAILED' }
 
 $build = Join-Path $PSScriptRoot 'out/x64'
 $studio = Join-Path $build 'Wmr.Studio/Release'
@@ -124,7 +123,8 @@ compatibility is established. Never work around the installer conflict gate.
 This is an UNOFFICIAL community application, not endorsed by Waseku or Valve.
 This portable preview is not code-signed. Windows may show a SmartScreen
 warning. Do not ignore security warnings from untrusted downloads.
-No Administrator rights, Python or Visual Studio are needed to run App/WUB.exe.
+WUB itself does not request Administrator rights. Prerequisite installers may.
+No Python or Visual Studio is needed to run App/WUB.exe.
 Game paths and settings are stored under the local Windows user's profile.
 
 Troubleshooting:
