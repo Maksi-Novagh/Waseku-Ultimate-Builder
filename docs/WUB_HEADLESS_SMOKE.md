@@ -1,10 +1,6 @@
 # WUB — Minimal Host in-game smoke path (experimental)
 
-**Status 2026-12-07:** source implemented; **new hash-bound receipt /
-installer mode is not yet validated on Windows**. The previously verified
-minimal C# compilation, Studio bridge protocol and original installer
-rollback are **offline** tests. This is not a public release or a claim that
-MelonLoader has loaded Wmr.Host inside Data Center.
+**Status 2026-12-07:** minimal Host + SDK compilation, eight bridge-contract cases and SHA-256 build receipt **validated on Windows** (Host SHA-256 `058d58decf61540f1f7cb230b22351b893b455c08a7a0a83a8e689900fa2468c`). The expanded headless installer fixture remains **pending a complete passing run**. Neither source compilation nor synthetic installation proves a real Data Center callback.
 
 ## Why this path exists
 
@@ -102,6 +98,4 @@ non-executable game DLLs. It now also exercises a fake headless build
 receipt: matching preview, wrong MelonLoader SHA rejection, tampered SDK
 rejection, SHA-bound Host installation and restoration.
 
-**The new receipt and headless installer path are NOT yet proven on Windows.**
-If either command fails, do not attempt a real installation. Never copy a
-compiled Host DLL into the current third-party-loader game directory.
+**The receipt generation was proven on Windows.** In the first expanded fixture run, its real installer Preview correctly printed `Headless smoke build/loader match: True` and `Headless smoke blocker: NONE`; then the test itself failed with `HEADLESS_VALID_RECEIPT_NOT_RECOGNIZED` because `Write-Host` emits to PowerShell stream 6, which was not captured by `Out-String`. The fixture now redirects `6>&1` for the two Preview captures and explicitly checks that `blocker: NONE` is present. This correction still needs a Windows re-test. The existing game root's foreign proxy remains a hard stop; do not copy any Host DLL into it.
