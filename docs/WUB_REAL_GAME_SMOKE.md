@@ -56,7 +56,7 @@ stage. A game executable alone never proves authorization or entitlement.
 If any tool reports a conflicting native DLL, unexpected loader state,
 invalid journal, reparse-point risk or other blocker, STOP.
 
-## Optional native Studio readiness review (new source, not yet Windows-tested)
+## Native Studio readiness review (Core/CLI/Studio build tested on Windows)
 
 After rebuilding the native Core and Studio, the desktop **Connexion au jeu**
 page now maps the existing read-only bootstrap, probe and Host reader
@@ -75,9 +75,11 @@ a specific integration-gate suite. Expected on the existing installation:
 `steam_entitlement_verified=false`. The latter two flags NEVER grant
 permission to install a Host.
 
-**This additional native integration UX is committed but still pending
-a Windows build, CTest and visual Studio verification.** The already
-verified PowerShell one-command report remains independently available.
+**Windows build and CTest PASSED, 2026-12-07.** The native CLI's real read-only result was `BLOCKED_FOREIGN_PROXY`, and no game files were changed. The `Start-Process` launch command was issued for `WMR-Studio.exe`, but this alone does not establish a visible, responsive window or prove the **Connexion au jeu** page displays the new guidance. Check the already-open Studio without starting a second instance:
+
+    pwsh -NoProfile -File .\native\Diagnose-Studio.ps1 -NoLaunch
+
+Then inspect the **Connexion au jeu** screen for the foreign-proxy warning. This is a UI verification step only; no loader installation should follow in the current game directory.
 
 ## Gate B — reversible MelonLoader bootstrap
 
