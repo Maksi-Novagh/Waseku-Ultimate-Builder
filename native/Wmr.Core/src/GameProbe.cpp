@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cwchar>
+#include <iterator>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
