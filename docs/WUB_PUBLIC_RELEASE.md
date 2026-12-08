@@ -78,6 +78,20 @@ not verified as an uploaded GitHub Release attachment.
 checks and **PASSED on Windows 2026-12-08**; no game files or original
 portable ZIP were changed.
 
+## 2026-12-08 isolated first-run preparation (new source)
+
+`native/Test-WubFirstRun.ps1` now supports a portable preview GUI
+smoke using a temporary LOCALAPPDATA/APPDATA, confirms a WinUI startup
+trace in that sandbox, and separately checks native no-game discovery
+against an empty synthetic Steam library. No real Data Center
+files, Steam account or existing WUB preferences are modified by its
+intended test flow. **It has not yet run on Windows.**
+
+**This is NOT a fresh Windows user or VM test.** Normal Steam discovery
+also reads the Windows user registry; the helper does not override
+that. A genuine clean-account/second-PC first-run test and visual
+review remain outstanding.
+
 ## What is actually verified?
 
 ### WUB 0.1.0-preview.1 — first successful packaging (2026-12-07)
