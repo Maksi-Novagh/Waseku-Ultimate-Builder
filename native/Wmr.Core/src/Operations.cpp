@@ -72,6 +72,17 @@ Json Preflight(const fs::path& source, const std::optional<fs::path>& workshop) 
             alternateProxyNames.emplace_back(name);
     }
     const bool alternateProxyConflict = !alternateProxyNames.empty();
+    // These are traces of a third-party loader, not necessarily DLLs
+    // currently executed by Windows. Their presence means this is NOT a
+    // clean test install even if winmm.dll is no longer named that way.
+    std::vector<std::string> foreignLoaderArtifacts;
+    for (const char* name : {"winmm.dllk", "OnlineFix64.dll",
+                             "OnlineFix.ini", "dlllist.txt"}) {
+        const auto candidate = game / name;
+        if (fs::exists(candidate) || IsUnsafePath(candidate))
+            foreignLoaderArtifacts.emplace_back(name);
+    }
+    const bool thirdPartyLoaderConflict = !foreignLoaderArtifacts.empty();
     const bool backupPresent = fs::is_directory(loaderBackup) && !IsUnsafePath(loaderBackup);
     bool stateVerified = false;
     std::string statePhase = "absent";
@@ -93,7 +104,8 @@ Json Preflight(const fs::path& source, const std::optional<fs::path>& workshop) 
     }
     const bool reversibleLoaderReady = melonOk && proxyPresent &&
                                        backupPresent && stateVerified &&
-                                       !alternateProxyConflict;
+                                       !alternateProxyConflict &&
+                                       !thirdPartyLoaderConflict;
     Json data = {
         {"category", "WMR_NATIVE_DATA_CENTER_PREFLIGHT"},
         {"game_app_id", AppId},
@@ -102,6 +114,8 @@ Json Preflight(const fs::path& source, const std::optional<fs::path>& workshop) 
         {"melonloader_native_proxy_present", proxyPresent},
         {"alternate_proxy_conflict", alternateProxyConflict},
         {"conflicting_proxy_names", alternateProxyNames},
+        {"third_party_loader_conflict", thirdPartyLoaderConflict},
+        {"third_party_loader_artifacts", foreignLoaderArtifacts},
         {"reversible_loader_backup_present", backupPresent},
         {"reversible_loader_state_phase", statePhase},
         {"reversible_loader_ready", reversibleLoaderReady},
@@ -116,6 +130,7 @@ Json Preflight(const fs::path& source, const std::optional<fs::path>& workshop) 
         {"game_save_changed", false},
         {"launcher_can_boot_wmr", hostOk && reversibleLoaderReady && !fs::exists(safemode)},
         {"blocker", alternateProxyConflict ? "ALTERNATE_PROXY_PRESENT_REQUIRES_REVIEW" :
+                    thirdPartyLoaderConflict ? "THIRD_PARTY_LOADER_FILES_REQUIRES_REVIEW" :
                     !melonOk ? "MELONLOADER_DLL_MISSING" :
                     !proxyPresent ? "NATIVE_PROXY_DLL_MISSING" :
                     !stateVerified ? "REVERSIBLE_LOADER_STATE_UNVERIFIED" :
@@ -148,6 +163,7 @@ Json ExplainGameIntegrationGate(const Json& bootstrap,
         throw Error("INVALID_NATIVE_BOOTSTRAP_STATUS");
 
     const bool foreign = bootstrap.value("alternate_proxy_conflict", false);
+    const bool thirdParty = bootstrap.value("third_party_loader_conflict", false);
     const bool loaderLayout = bootstrap.value("reversible_loader_ready", false);
     const bool probeValid = probe.is_object() &&
         probe.value("schema", std::string{}) == "wub.probe.result.v1" &&
@@ -164,6 +180,9 @@ Json ExplainGameIntegrationGate(const Json& bootstrap,
     const char* nextGate = nullptr;
     if (foreign) {
         category = "BLOCKED_FOREIGN_PROXY";
+        nextGate = "USE_SEPARATE_CLEAN_AUTHORIZED_STEAM_INSTALL";
+    } else if (thirdParty) {
+        category = "BLOCKED_THIRD_PARTY_LOADER";
         nextGate = "USE_SEPARATE_CLEAN_AUTHORIZED_STEAM_INSTALL";
     } else if (!loaderLayout) {
         category = "BOOTSTRAP_NOT_READY";
@@ -191,9 +210,12 @@ Json ExplainGameIntegrationGate(const Json& bootstrap,
         {"next_gate", nextGate},
         {"game_app_id", AppId},
         {"foreign_proxy_conflict", foreign},
-        {"reversible_loader_layout_present", loaderLayout && !foreign},
-        {"independent_probe_live", probeLive && !foreign && loaderLayout},
-        {"host_live", hostLive && !foreign && loaderLayout},
+        {"third_party_loader_conflict", thirdParty},
+        {"third_party_loader_artifacts",
+         bootstrap.value("third_party_loader_artifacts", Json::array())},
+        {"reversible_loader_layout_present", loaderLayout && !foreign && !thirdParty},
+        {"independent_probe_live", probeLive && !foreign && !thirdParty && loaderLayout},
+        {"host_live", hostLive && !foreign && !thirdParty && loaderLayout},
         {"host_file_present", hostInstalled},
         {"can_install_host_automatically", false},
         {"steam_entitlement_verified", false},
