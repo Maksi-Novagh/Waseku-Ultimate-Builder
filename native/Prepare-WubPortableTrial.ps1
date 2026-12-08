@@ -139,7 +139,7 @@ install MelonLoader or mods, touch saves, or verify game ownership.
     $readmePath = Join-Path $stage 'README-SECOND-PC.txt'
     [IO.File]::WriteAllText($readmePath, $guide, [Text.UTF8Encoding]::new($false))
 
-    $manifestLines = @(
+    [string[]]$manifestLines = @(
         '# SHA-256 of trial-kit files; does not replace internal ZIP SHA256SUMS.txt'
     )
     foreach ($file in (Get-ChildItem -LiteralPath $stage -File | Sort-Object Name)) {
