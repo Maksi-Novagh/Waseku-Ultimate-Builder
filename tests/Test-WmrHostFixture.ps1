@@ -90,6 +90,19 @@ try {
     }
     Write-Host '[PASS] Foreign winmm.dll blocks Host installation.'
 
+    foreach ($artifact in @('winmm.dllk', 'OnlineFix64.dll', 'OnlineFix.ini', 'dlllist.txt')) {
+        $path = Join-Path $game $artifact
+        try {
+            Put $path 'FAKE_THIRD_PARTY_LOADER_REMNANT_NOT_EXECUTED'
+            ExpectBlocked 'Install' $true 'THIRD_PARTY_LOADER_ARTIFACTS_REQUIRE_REVIEW'
+            Require (-not (Test-Path -LiteralPath $target)) (
+                'THIRD_PARTY_REMNANT_ALLOWED_HOST_INSTALL')
+        } finally {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        }
+        Write-Host "[PASS] Host installer refuses third-party artifact $artifact."
+    }
+
     # A managed MelonLoader.dll alone is insufficient: the reversible
     # native bootstrap must also be present before any Host installation.
     $nativeBootstrap = Join-Path $game 'version.dll'
