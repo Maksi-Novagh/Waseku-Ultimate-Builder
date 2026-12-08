@@ -48,6 +48,25 @@ try {
     Require ($report.ready_to_review_install -eq $true) 'PREFLIGHT_NOT_READY'
     Require ($report.blocker -eq 'NONE') 'UNEXPECTED_PREFLIGHT_BLOCKER'
 
+    foreach ($artifact in @('winmm.dllk', 'OnlineFix64.dll', 'OnlineFix.ini', 'dlllist.txt')) {
+        $path = Join-Path $game $artifact
+        try {
+            [IO.File]::WriteAllText($path, 'WUB_FAKE_THIRD_PARTY_LOADER_NOT_EXECUTED')
+            $blocked = & $installer -Mode Status -GameDir $game -Workspace $workspace -FixtureOnly |
+                ConvertFrom-Json
+            Require ($LASTEXITCODE -eq 0) 'THIRD_PARTY_PREFLIGHT_SCRIPT_FAILED'
+            Require ($blocked.blocker -eq 'THIRD_PARTY_LOADER_ARTIFACTS_REQUIRE_REVIEW') (
+                'THIRD_PARTY_ARTIFACT_NOT_BLOCKED')
+            Require ($blocked.ready_to_review_install -eq $false) (
+                'THIRD_PARTY_ARTIFACT_ALLOWED_PROBE')
+            Require (@($blocked.foreign_loader_artifacts).Contains($artifact)) (
+                'THIRD_PARTY_ARTIFACT_NOT_REPORTED')
+        } finally {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        }
+        Write-Host "[PASS] Probe preflight refuses $artifact remnants."
+    }
+
     & $installer -Mode Install -GameDir $game -Workspace $workspace -FixtureOnly -AcceptRisk | Out-Host
     Require ($LASTEXITCODE -eq 0) 'INSTALL_FAILED'
     $placed = Join-Path $game 'Mods/Wub.IntegrationProbe.dll'
