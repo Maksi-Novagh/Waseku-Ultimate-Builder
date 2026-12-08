@@ -58,8 +58,19 @@ fixture without accessing a real game:
 
     pwsh -NoProfile -File .\tests\Test-WubGameReadinessFixture.ps1
 
-The existing game installation contains a foreign winmm.dll and is NOT
-an installation target. Never rename or chainload that third-party DLL.
+The existing game installation is NOT an integration test target.
+On 2026-12-07 it contained `winmm.dll`. The 2026-12-08 directory listing
+instead showed `winmm.dllk`, `OnlineFix64.dll`, `OnlineFix.ini` and
+`dlllist.txt`. These support/renamed files do **not** prove a loader
+is active, but the game folder is not a clean authorized test environment.
+Do not rename, delete, chainload or otherwise change these files to
+evade readiness checks. Use a separate licensed Steam installation.
+
+A new **third-party loader footprint guard** now blocks the clean-install
+classification and guarded bootstrap/Host/probe actions on those support
+filenames, independently of active `winmm.dll`/`winhttp.dll` names.
+New synthetic Python, PowerShell and C++ tests are committed; **Windows
+revalidation pending**.
 
 The native C++ Core/CLI and WinUI Studio now also have a **read-only
 integration-gate view**: it displays the exact blocker and safe next
@@ -68,7 +79,11 @@ foreign-proxy game root. The CLI parity command is:
 
     & .\native\out\x64\Release\wmr-native.exe integration-gate --game-dir 'D:\SteamLibrary\steamapps\common\Data Center'
 
-**Windows-validated, 2026-12-07:** Studio, Core and CLI built successfully and native CTest 1/1 PASS. The actual CLI `integration-gate` correctly returned `BLOCKED_FOREIGN_PROXY`, `host_live=false` and `can_install_host_automatically=false`. The Studio launch was requested; verifying its visible and responsive window and **Connexion au jeu** display is still outstanding. Use `pwsh -NoProfile -File .\native\Diagnose-Studio.ps1 -NoLaunch`. The decision helper never authorizes a game install or verifies Steam entitlement.
+**Windows-validated, 2026-12-07:** Studio, Core and CLI built successfully and native CTest 1/1 PASS. The actual CLI `integration-gate` correctly returned `BLOCKED_FOREIGN_PROXY`, `host_live=false` and `can_install_host_automatically=false`. **2026-12-08 live Studio process check PASS:** PID `1556`,
+`Responding: True`, nonzero main window handle and correct title, with
+dashboard rendering confirmed by startup log. The **Connexion au jeu**
+screen itself is still pending visual inspection. The decision helper
+never authorizes game installation or verifies Steam entitlement.
 For a first real callback and Host heartbeat, use a separate properly
 licensed clean Steam test installation and the documented reversible gates.
 
