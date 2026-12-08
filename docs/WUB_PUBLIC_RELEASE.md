@@ -46,6 +46,21 @@ with the four named remnants, no verified host and no game/save writes.
 The existing game folder is not a suitable integration test
 environment. Do not edit third-party files or attempt a proxy-chain.
 
+## 2026-12-08 portable preview QA tooling (new source)
+
+Standalone `native/Test-WubPortable.ps1` now validates a WUB
+preview ZIP or extracted root on Windows without Visual Studio,
+Git, Python or CMake. It checks archive entry safety, full SHA-256
+manifest, version/schema, absence of bundled third-party game
+loader files, and runs the packaged CLI `version` command.
+An optional `-LaunchSmoke` launches only WUB Studio and observes
+the UI process/window. See [Portable QA](WUB_PORTABLE_QA.md).
+
+**Source committed; not yet tested on Windows.** The earlier
+0.1.0-preview.1 archive was locally built and opened, but the
+updated 0.1.0-preview.2 package has not been produced or validated.
+A fresh account/second PC test is still needed before release.
+
 ## What is actually verified?
 
 ### WUB 0.1.0-preview.1 — first successful packaging (2026-12-07)
