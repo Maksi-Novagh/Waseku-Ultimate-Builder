@@ -89,6 +89,11 @@ never authorizes game installation or verifies Steam entitlement.
 For a first real callback and Host heartbeat, use a separate properly
 licensed clean Steam test installation and the documented reversible gates.
 
+For the portable preview, a **new standalone ZIP integrity/CLI/optional GUI
+auditor** is available at `native/Test-WubPortable.ps1`. Its source has
+not yet been Windows-tested. The portable ZIP has not been validated
+on a fresh PC. See [portable second-PC QA](docs/WUB_PORTABLE_QA.md).
+
 See [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
 [SHA-bound headless Host smoke](docs/WUB_HEADLESS_SMOKE.md) and
 [authorized real-game integration gates](docs/WUB_REAL_GAME_SMOKE.md).
