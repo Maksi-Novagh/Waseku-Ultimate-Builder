@@ -85,7 +85,7 @@ smoke using a temporary LOCALAPPDATA/APPDATA, confirms a WinUI startup
 trace in that sandbox, and separately checks native no-game discovery
 against an empty synthetic Steam library. No real Data Center
 files, Steam account or existing WUB preferences are modified by its
-intended test flow. **It has not yet run on Windows.**
+intended test flow. **Windows run PASS, 2026-12-08**: portable SHA/CLI verification, empty synthetic Steam discovery, WinUI PID 8448 responding and startup trace confined to TEMP. Steam was still discoverable in the real current Windows account, so this is not proof of game-absent onboarding.
 
 **This is NOT a fresh Windows user or VM test.** Normal Steam discovery
 also reads the Windows user registry; the helper does not override
