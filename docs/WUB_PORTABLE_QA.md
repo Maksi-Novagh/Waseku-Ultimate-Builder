@@ -135,11 +135,12 @@ waits until you close WUB yourself, then cleans only its disposable
 first-run TEMP settings folder. It was added after the initial
 settings-isolation smoke and is not yet independently Windows-tested.
 
-**The earlier 2026-12-08 first-run run retained**
-`WUB-FirstRun-8c9125e1d2a44b29841fbb3b62470dd5` under Windows TEMP.
-After closing that particular WUB GUI, the developer may safely
-delete that exact temporary folder; it is not the normal WUB settings.
-Never delete another user's folders, or delete this while its GUI runs.
+**The earlier 2026-12-08 first-run run retained** a
+`WUB-FirstRun-<random-id>` folder under Windows TEMP. After closing
+the GUI from that run, the tester may delete only the exact temporary
+folder printed by their own console output. It is not the normal WUB
+settings. Never delete another user's folders or remove this folder
+while its GUI runs.
 
 ## Remaining release gates
 
