@@ -108,6 +108,15 @@ sandboxed startup trace. The real user's Steam libraries still found
 the game; game-absent onboarding is **not** yet verified. It cannot replace a genuine fresh Windows
 account/PC onboarding test. See [Portable QA](docs/WUB_PORTABLE_QA.md).
 
+For the remaining clean-PC onboarding check, a new optional
+`native/Prepare-WubPortableTrial.ps1` assembles an offline
+SecondPC-Trial folder from the existing preview.2 ZIP with transfer
+SHA-256 checksums and both portable QA scripts. It does not rebuild
+preview.2 or modify game files. **Kit creation is pending Windows
+verification.** The first-run smoke now offers `-WaitForClose`
+to clean temporary settings after a manual GUI close. See
+[portable QA](docs/WUB_PORTABLE_QA.md).
+
 See [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
 [SHA-bound headless Host smoke](docs/WUB_HEADLESS_SMOKE.md) and
 [authorized real-game integration gates](docs/WUB_REAL_GAME_SMOKE.md).
