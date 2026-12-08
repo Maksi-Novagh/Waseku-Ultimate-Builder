@@ -101,10 +101,11 @@ and ZIP traversal. Fresh-user/second-PC first-run verification is
 still pending. See
 [portable second-PC QA](docs/WUB_PORTABLE_QA.md).
 
-A standalone `native/Test-WubFirstRun.ps1` now provides a
-TEMP-isolated settings and WinUI smoke for an extracted preview,
-plus a synthetic empty Steam library discovery check. **Source added;
-Windows test pending.** It cannot replace a genuine fresh Windows
+The standalone `native/Test-WubFirstRun.ps1` TEMP-isolated
+settings/WinUI smoke **PASSED on Windows 2026-12-08** for preview.2:
+CLI + empty synthetic Steam checks PASS, responding PID 8448 and a
+sandboxed startup trace. The real user's Steam libraries still found
+the game; game-absent onboarding is **not** yet verified. It cannot replace a genuine fresh Windows
 account/PC onboarding test. See [Portable QA](docs/WUB_PORTABLE_QA.md).
 
 See [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
