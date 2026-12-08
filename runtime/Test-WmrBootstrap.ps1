@@ -25,6 +25,18 @@ function OneFile([string]$base, [string]$relative) {
     return (ExistsLeaf (Join-Path $base $relative))
 }
 
+function InspectForeignLoaderArtifacts([string]$gameRoot) {
+    # These are file-presence indicators, NOT proof a particular DLL is loaded.
+    # Require review even if the original winmm.dll is no longer present.
+    $found = @()
+    foreach ($name in @('winmm.dllk', 'OnlineFix64.dll', 'OnlineFix.ini', 'dlllist.txt')) {
+        $path = Join-Path $gameRoot $name
+        if ($null -ne (Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue)) {
+            $found += $name
+        }
+    }
+    return $found
+}
 function InspectAlternateProxies([string]$gameRoot) {
     $records = @()
     # These are the exact DLL names blocked by live_loader_smoke.py.
@@ -125,6 +137,8 @@ try {
     $alternateProxies = @(InspectAlternateProxies $game)
     $alternateProxyNames = @($alternateProxies | ForEach-Object { $_.name })
     $alternateProxyConflict = ($alternateProxies.Count -gt 0)
+    $foreignLoaderArtifacts = @(InspectForeignLoaderArtifacts $game)
+    $foreignLoaderConflict = ($alternateProxyConflict -or $foreignLoaderArtifacts.Count -gt 0)
     $gameRunning = @(Get-Process -Name 'Data Center' -ErrorAction SilentlyContinue).Count -gt 0
 
     $phase = 'INSPECT_BUILD_WORKSPACE'
@@ -140,13 +154,15 @@ try {
     # identical in spirit to the native preflight and probe installer.
     $loaderReady = $melon -and $interop -and $corlib -and $unity -and
         $imgui -and $proxy -and $stateValid -and $statePhase -eq 'installed' -and
-        (-not $alternateProxyConflict)
+        (-not $foreignLoaderConflict)
     $workspaceLayout = $stageMelon -and $candidateNative -and
         $candidateManifest -and $candidateCpp2il
     $backupConflict = (ExistsDir $backup) -or $statePresent
-    $canReviewPrepare = ((-not $backupConflict) -and (-not $wmrHostDllPresent) -and (-not $hostJournal) -and (-not $gameRunning) -and (-not $melon) -and (-not $proxy) -and (-not $alternateProxyConflict) -and $workspaceLayout)
+    $canReviewPrepare = ((-not $backupConflict) -and (-not $wmrHostDllPresent) -and (-not $hostJournal) -and (-not $gameRunning) -and (-not $melon) -and (-not $proxy) -and (-not $foreignLoaderConflict) -and $workspaceLayout)
     $category = if ($alternateProxyConflict) {
         'ALTERNATE_PROXY_PRESENT_REQUIRES_REVIEW'
+    } elseif ($foreignLoaderArtifacts.Count -gt 0) {
+        'THIRD_PARTY_LOADER_FILES_REQUIRES_REVIEW'
     } elseif ($loaderReady) {
         'REVERSIBLE_LOADER_PRESENT'
     } elseif ($backupConflict -and -not $loaderReady) {
@@ -159,7 +175,9 @@ try {
         'LOADER_PARTIALLY_PRESENT_OR_UNVERIFIED'
     }
     $nextAction = if ($alternateProxyConflict) {
-        'STOP: inspect winhttp.dll/winmm.dll origin and compatibility; do not rename, remove, or bypass this guard'
+        'STOP: inspect alternate DLL proxy origin; do not rename, remove, or bypass this guard'
+    } elseif ($foreignLoaderArtifacts.Count -gt 0) {
+        'STOP: third-party loader support files remain; do not rename, remove or reuse. Use a separate clean authorized Steam installation'
     } elseif ($loaderReady) {
         'Build-Wmr.ps1 then Install-Wmr.ps1 -Mode Preview'
     } elseif ($backupConflict) {
@@ -178,6 +196,8 @@ try {
         game_loader_dll_present=$melon
         game_loader_proxy_present=$proxy
         alternate_proxy_conflict=$alternateProxyConflict
+        foreign_loader_artifacts=$foreignLoaderArtifacts
+        foreign_loader_conflict=$foreignLoaderConflict
         conflicting_proxy_names=$alternateProxyNames
         conflicting_proxy_files=$alternateProxies
         game_interop_dll_present=$interop
