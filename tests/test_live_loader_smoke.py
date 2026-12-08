@@ -58,6 +58,32 @@ class LiveSmokeTests(unittest.TestCase):
                         (game / name).unlink()
                 self.assertEqual(smoke.conflicting_proxy_names(game), ())
 
+    def test_preflight_refuses_third_party_loader_remnants_without_proxy(self):
+        with tempfile.TemporaryDirectory() as d:
+            game, _, _ = fixture(Path(d), existing=False)
+            (game / "Data Center.exe").write_bytes(b"synthetic executable")
+            with patch.object(smoke.smoke, "select_game_inputs",
+                              return_value=(game / "Data Center.exe",
+                                            game / "Data Center.exe",
+                                            "Data Center.exe")):
+                for name in ("winmm.dllk", "OnlineFix64.dll",
+                             "OnlineFix.ini", "dlllist.txt"):
+                    with self.subTest(remnant=name):
+                        path = game / name
+                        path.write_text("synthetic marker, never executed")
+                        self.assertEqual(smoke.conflicting_proxy_names(game), ())
+                        self.assertEqual(smoke.third_party_loader_artifacts(game),
+                                         (name,))
+                        with self.assertRaisesRegex(
+                            smoke.SmokeError,
+                            "THIRD_PARTY_LOADER_ARTIFACTS_REQUIRE_REVIEW"
+                        ):
+                            smoke.verify_game(game)
+                        self.assertEqual(path.read_text(),
+                                         "synthetic marker, never executed")
+                        path.unlink()
+                self.assertEqual(smoke.third_party_loader_artifacts(game), ())
+
     def test_roundtrip_existing_game_loader(self):
         with tempfile.TemporaryDirectory() as d:
             game, stage, native = fixture(Path(d))
