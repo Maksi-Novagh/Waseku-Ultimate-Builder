@@ -94,9 +94,11 @@ For the portable preview, the standalone ZIP integrity/CLI auditor at
 the previous preview.1 and the new preview.2 ZIP. The preview.2
 publisher also passed native CTest twice and archive checks; local ZIP
 SHA-256: `6c60f5fd01f9eedb181c42b9e8c0d43399fd3482852d72b9b836de0d8f29b442`.
-The optional `-LaunchSmoke` UI test and fresh-PC verification are still
-pending. A new TEMP-only `tests/Test-WubPortableFixture.ps1` checks
-tamper/refusal cases (Windows validation pending). See
+**Windows 2026-12-08:** `-LaunchSmoke` of extracted preview.2 PASS
+(PID 23532, responsive WUB WinUI title); TEMP-only negative fixture
+also PASS for tampering, unlisted files, loader artifacts, missing CLI
+and ZIP traversal. Fresh-user/second-PC first-run verification is
+still pending. See
 [portable second-PC QA](docs/WUB_PORTABLE_QA.md).
 
 See [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
