@@ -22,6 +22,27 @@ new integration warning correctly**. A separate `Diagnose-Studio.ps1
 needed. The game itself remains excluded from loader-install tests until
 a separate clean, licensed Steam installation exists.
 
+## 2026-12-08 live Studio confirmation and loader footprint guard
+
+A fresh `native/Diagnose-Studio.ps1 -ObserveSeconds 10` run on
+Windows reported **PID 1556 RUNNING**, **Responding: True**, main
+window handle **30936632** and the expected WUB Studio title.
+The application startup trace reached dashboard rendering and window
+activation. The **Connexion au jeu** page remains to be visually checked;
+these logs do not prove live Data Center callbacks.
+
+The latest game-root file inventory shows `winmm.dllk`,
+`OnlineFix64.dll`, `OnlineFix.ini` and `dlllist.txt`, with no
+`winmm.dll` listed under that exact name. These are **third-party loader
+remnants requiring review**; their presence does not prove which DLL,
+if any, is active. The new source refuses clean-install bootstrap,
+probe and Host installation on such remnants, independently of active
+alternate proxy DLLs. Expanded synthetic Python/PowerShell/C++
+regressions are committed but **not yet Windows-tested**.
+
+The existing game folder is not a suitable integration test
+environment. Do not edit third-party files or attempt a proxy-chain.
+
 ## What is actually verified?
 
 ### WUB 0.1.0-preview.1 — first successful packaging (2026-12-07)
