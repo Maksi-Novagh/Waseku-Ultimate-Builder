@@ -108,17 +108,21 @@ environment, or evidence that game mods run.
 
 5. Close other WUB Studio instances. On a PC/account where Data Center
    is genuinely ABSENT, run:
-   pwsh -NoProfile -File .\Test-WubFirstRun.ps1 -ArtifactPath '.\Extracted\__ROOT__' -RequireGameAbsent
+   pwsh -NoProfile -File .\Test-WubFirstRun.ps1 -ArtifactPath '.\Extracted\__ROOT__' -RequireGameAbsent -WaitForClose
 
    This launches ONLY WUB.exe, not Data Center. It uses TEMP-isolated
    LOCALAPPDATA/APPDATA for WUB startup settings. The command should
    report a responsive WinUI window and sandboxed startup trace.
+   The command waits for YOU to close WUB normally, then removes its
+   temporary first-run sandbox. It does not close the app for you.
 
 6. MANUALLY VERIFY the Welcome/Configure Data Center card, Settings,
    folder-picker dialog, and "Connexion au jeu" page. No game should
    be installed or modified to perform this test. Close the GUI normally.
    Record the Windows edition, presence of prerequisites, pass/fail
    for each screen and any startup error (not personal Steam details).
+   Do not send logs containing personal directories or account details
+   without reviewing/redacting them first.
 
 If -RequireGameAbsent reports that Data Center is detected, that PC
 does not qualify for the "game absent" acceptance test. Do not edit
