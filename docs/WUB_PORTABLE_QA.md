@@ -3,7 +3,7 @@
 Status on 2026-12-08: the portable auditor **passed on Windows** for both
 preview.1 and the newly published-to-disk preview.2 ZIP. Native build,
 CTest twice, archive re-extraction, full SHA-256 checks and packaged CLI
-all PASS. **No preview.2 GUI or fresh Windows account/second PC tested yet.**
+all PASS. **Preview.2 GUI smoke passed on the developer PC** (PID 23532, responding WinUI title). A fresh Windows account/second PC has NOT been tested yet.
 Packaging is not proof of actual game mod loading.
 
 ## Purpose
@@ -64,7 +64,7 @@ It tests checksum tampering, unlisted files, a SHA-listed `winmm.dllk`,
 missing CLI binary, and a malicious ZIP traversal entry. Finally,
 it rechecks the restored TEMP copy. No WUB GUI or Data Center runs.
 
-**This NEW negative-test fixture is committed but not yet Windows-tested.**
+**Windows PASS, 2026-12-08:** all negative cases passed against a disposable copy: README tampering, unlisted file, SHA-listed third-party loader remnant, missing CLI, ZIP traversal and full restoration. The original ZIP was left unchanged.
 
 ## Optional WUB GUI check
 
@@ -96,10 +96,10 @@ B0h loader-remnant guards passed Windows tests on 2026-12-08:
 Python 18/18, four PowerShell fixtures, native CTest 1/1 and both real
 read-only diagnoses. This is separate from the portable QA.
 
-The standalone auditor and preview.2 archive already passed the original
-Windows positive tests. The NEW negative-test fixture and preview.2 GUI
-smoke remain pending. R1 remains incomplete until portable dependencies,
-GUI, and first-run flows work in a fresh environment.
+The standalone auditor and preview.2 archive passed positive and negative
+Windows tests, and the extracted preview.2 GUI responded correctly for
+the developer. R1 remains incomplete until portable dependencies, the
+first-run UI, and settings work in a genuinely fresh account or PC.
 R2/R2a in-game callbacks still require a separately authorized clean
 Steam test installation. Do not rename, delete, bypass or chainload
 third-party game-loader files.
