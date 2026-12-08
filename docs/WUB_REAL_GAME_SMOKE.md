@@ -16,9 +16,20 @@ legacy MelonMod and MelonPlugin loading, and clean-machine distribution.
 
 ## Current game directory is NOT a valid integration test target
 
-Last read-only reports showed foreign winmm.dll / Online-Fix-related files
-in the game directory, with no installed reversible MelonLoader or probe.
-The correct result is FOREIGN_PROXY_PRESENT_NO_CHAINLOAD.
+On 2026-12-07, read-only status showed `winmm.dll` with
+Online-Fix-related files and no reversible MelonLoader or probe.
+On **2026-12-08**, a fresh directory listing no longer showed
+`winmm.dll` under that name, but did show `winmm.dllk`,
+`OnlineFix64.dll`, `OnlineFix.ini` and `dlllist.txt`.
+
+The latter files are an **unreviewed third-party loader footprint**, not
+proof that a renamed DLL is currently loaded. A changed extension does
+NOT establish a clean authorized game installation.
+
+New source now detects these support/renamed files separately from
+active proxy filenames in the Python/PowerShell/native preflights and
+refuses Host/probe installation. Its new Windows regressions remain
+**pending**, and there has been no new real-game install.
 
 Do not rename, delete, overwrite, configure, proxy-chain or patch these
 third-party DLLs, and do not bypass license, Steam or game authentication
@@ -79,11 +90,43 @@ permission to install a Host.
 
     pwsh -NoProfile -File .\native\Diagnose-Studio.ps1 -NoLaunch
 
-**Latest Windows report (2026-12-07):** no Studio process was running at the moment of this `-NoLaunch` check. The startup trace for PID 19876 shows successful window creation, shell rendering and activation, but no last-session exit reason. This is not enough to establish a crash or sustained UI responsiveness. To start and observe a fresh instance instead:
+**2026-12-08 live check PASS:** `Diagnose-Studio.ps1 -ObserveSeconds 10`
+reported PID `1556`, `RUNNING`, `Responding: True`, a nonzero
+main window handle `30936632` and the expected WUB Studio title.
+The startup log confirms dashboard rendering and window activation.
+The **Connexion au jeu** page has not yet been visually inspected.
+
+To repeat live diagnostics after any new Studio build:
 
     pwsh -NoProfile -File .\native\Diagnose-Studio.ps1 -ObserveSeconds 10
 
 Keep the launched window open during observation, then inspect the **Connexion au jeu** screen for the foreign-proxy warning. This is a UI verification step only; no loader installation should follow in the current game directory.
+
+## 2026-12-08 offline regression: loader remnants
+
+The newest guard treats the following game-root names as **suspicious
+third-party artifacts requiring review**, distinct from active DLL proxy
+names: `winmm.dllk`, `OnlineFix64.dll`, `OnlineFix.ini`,
+`dlllist.txt`. A single match is enough to prevent clean-install
+classification and any WUB Host/probe/bootstrap install attempt.
+
+New tests use fake files only under disposable directories:
+
+    py -3 -m unittest discover -s tests -p test_live_loader_smoke.py
+    pwsh -NoProfile -File .\tests\Test-WmrBootstrapFixture.ps1
+    pwsh -NoProfile -File .\tests\Test-WubProbeFixture.ps1
+    pwsh -NoProfile -File .\tests\Test-WmrHostFixture.ps1
+    pwsh -NoProfile -File .\tests\Test-WubGameReadinessFixture.ps1
+    pwsh -NoProfile -File .\native\Build-Native.ps1 -Mode Studio
+
+After these pass, the **read-only** reports on the existing game may
+correctly return `BLOCKED_THIRD_PARTY_LOADER` even with no
+`winmm.dll` name present. If an actual DLL proxy name also exists,
+`BLOCKED_FOREIGN_PROXY` takes precedence. The supported action is
+still an independently licensed, separate clean Steam test installation.
+
+**The expanded tests are committed but pending Windows execution.**
+Never rename/delete third-party files to change the classification.
 
 ## Gate B — reversible MelonLoader bootstrap
 
