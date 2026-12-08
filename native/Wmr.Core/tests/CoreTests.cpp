@@ -184,6 +184,25 @@ namespace {
                     "unsafe launcher preflight accepted alternate proxy");
             fs::remove(proxyFile);
         }
+        for (const auto* marker : {"winmm.dllk", "OnlineFix64.dll",
+                                   "OnlineFix.ini", "dlllist.txt"}) {
+            const auto path = f.game / marker;
+            Write(path, "synthetic dormant loader artifact, never executed");
+            const auto report = wmr::Preflight(f.game);
+            Require(report["alternate_proxy_conflict"] == false,
+                    "dormant artifact misrepresented as active proxy");
+            Require(report["third_party_loader_conflict"] == true,
+                    "third-party loader artifact was missed");
+            Require(report["third_party_loader_artifacts"].size() == 1,
+                    "wrong artifact inventory size");
+            Require(report["reversible_loader_ready"] == false,
+                    "third-party remnant allowed loader to appear ready");
+            Require(report["blocker"] == "THIRD_PARTY_LOADER_FILES_REQUIRES_REVIEW",
+                    "third-party loader remnant was not a hard stop");
+            Require(report["launcher_can_boot_wmr"] == false,
+                    "third-party loader remnant allowed a bootstrap");
+            fs::remove(path);
+        }
         ShouldFail([&] { wmr::SafeMode(f.game, true, false); },
                    "safe mode enabled without consent");
         auto result = wmr::SafeMode(f.game, true, true);
@@ -564,6 +583,24 @@ namespace {
                     "USE_SEPARATE_CLEAN_AUTHORIZED_STEAM_INSTALL",
                     "foreign proxy did not route to a separate clean game");
             fs::remove(proxy);
+        }
+        for (const auto* marker : {"winmm.dllk", "OnlineFix64.dll",
+                                   "OnlineFix.ini", "dlllist.txt"}) {
+            const auto path = f.game / marker;
+            Write(path, "synthetic foreign loader remnant, never executed");
+            const auto blocked = wmr::ExplainGameIntegrationGate(
+                wmr::Preflight(f.game), simulatedProbe, simulatedHost);
+            Require(blocked["category"] == "BLOCKED_THIRD_PARTY_LOADER",
+                    "dormant loader artifact did not block native Studio");
+            Require(blocked["foreign_proxy_conflict"] == false,
+                    "artifact incorrectly reported as running DLL proxy");
+            Require(blocked["third_party_loader_conflict"] == true,
+                    "artifact conflict not reported to Studio");
+            Require(blocked["host_live"] == false,
+                    "Host connected despite unresolved loader remnant");
+            Require(blocked["can_install_host_automatically"] == false,
+                    "artifact allowed automatic Host installation");
+            fs::remove(path);
         }
 
         const auto unavailable = wmr::ExplainGameIntegrationGate(
