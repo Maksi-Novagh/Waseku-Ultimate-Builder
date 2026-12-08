@@ -49,6 +49,18 @@ def conflicting_proxy_names(game: Path) -> tuple[str, ...]:
                  if (game / name).exists() or (game / name).is_symlink())
 
 
+def third_party_loader_artifacts(game: Path) -> tuple[str, ...]:
+    """Conservative filenames only; never infer that a dormant DLL is active.
+
+    Online-Fix leftovers and a nonstandard winmm.dllk file indicate an
+    unreviewed install, even when the expected winmm.dll trigger is absent.
+    This is a hard stop for clean-install smoke, not a license verdict.
+    """
+    names = ("winmm.dllk", "OnlineFix64.dll", "OnlineFix.ini", "dlllist.txt")
+    return tuple(name for name in names
+                 if (game / name).exists() or (game / name).is_symlink())
+
+
 def verify_game(game: Path) -> None:
     binary, metadata, exe = smoke.select_game_inputs(game)
     if exe.casefold() != "data center.exe":
@@ -58,6 +70,10 @@ def verify_game(game: Path) -> None:
     # Reject known alternate proxy triggers for this clean v0.7.3 smoke.
     if conflicting_proxy_names(game):
         raise SmokeError("OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW")
+    # A renamed proxy or adjacent third-party loader support file still
+    # requires a separately clean Steam test installation, not an install.
+    if third_party_loader_artifacts(game):
+        raise SmokeError("THIRD_PARTY_LOADER_ARTIFACTS_REQUIRE_REVIEW")
     if not binary.is_file() or not metadata.is_file():
         raise SmokeError("GAME_FILES_MISSING")
 
@@ -384,6 +400,12 @@ def main() -> int:
                 details["next_action"] = (
                     "Inspect these DLLs read-only; do not rename, delete "
                     "or bypass the proxy protection.")
+            elif str(exc) == "THIRD_PARTY_LOADER_ARTIFACTS_REQUIRE_REVIEW":
+                details["foreign_loader_artifacts"] = list(
+                    third_party_loader_artifacts(args.game_dir))
+                details["next_action"] = (
+                    "Review these third-party loader remnants read-only; "
+                    "do not rename, delete or reuse them as a bootstrap.")
         emit("FAIL", reason=str(exc), **details)
         return 1
     except (OSError, ValueError):
