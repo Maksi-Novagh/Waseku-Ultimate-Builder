@@ -74,6 +74,27 @@ try {
         Write-Host "[PASS] Conflict $proxy blocks a complete synthetic loader without modifying it."
     }
 
+    foreach ($artifact in @('winmm.dllk', 'OnlineFix64.dll', 'OnlineFix.ini', 'dlllist.txt')) {
+        $path = Join-Path $game $artifact
+        try {
+            [IO.File]::WriteAllText($path, 'WUB_FAKE_DORMANT_LOADER_FILE_NOT_EXECUTED')
+            $report = Preflight
+            Require ($report.alternate_proxy_conflict -eq $false) 'DORMANT_FILE_CALLED_ACTIVE_PROXY'
+            Require ($report.foreign_loader_conflict -eq $true) 'DORMANT_FILE_NOT_DETECTED'
+            Require ($report.reversible_loader_ready -eq $false) 'DORMANT_FILE_LOADER_READY'
+            Require ($report.category -eq 'THIRD_PARTY_LOADER_FILES_REQUIRES_REVIEW') (
+                'DORMANT_FILE_CATEGORY_WRONG')
+            Require (@($report.foreign_loader_artifacts).Contains($artifact)) (
+                'DORMANT_FILE_MISSING_FROM_REPORT')
+            Require ($report.may_review_reversible_prepare -eq $false) (
+                'DORMANT_FILE_ALLOWED_BOOTSTRAP_PREPARE')
+            Require ($report.next_action.StartsWith('STOP:')) 'DORMANT_FILE_NO_STOP'
+        } finally {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        }
+        Write-Host "[PASS] Unreviewed loader artifact $artifact blocks clean smoke."
+    }
+
     $missing = Join-Path $game 'MelonLoader/Il2CppAssemblies/UnityEngine.IMGUIModule.dll'
     Rename-Item -LiteralPath $missing -NewName 'UnityEngine.IMGUIModule.dll.fake-missing'
     try {
