@@ -101,6 +101,12 @@ and ZIP traversal. Fresh-user/second-PC first-run verification is
 still pending. See
 [portable second-PC QA](docs/WUB_PORTABLE_QA.md).
 
+A standalone `native/Test-WubFirstRun.ps1` now provides a
+TEMP-isolated settings and WinUI smoke for an extracted preview,
+plus a synthetic empty Steam library discovery check. **Source added;
+Windows test pending.** It cannot replace a genuine fresh Windows
+account/PC onboarding test. See [Portable QA](docs/WUB_PORTABLE_QA.md).
+
 See [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
 [SHA-bound headless Host smoke](docs/WUB_HEADLESS_SMOKE.md) and
 [authorized real-game integration gates](docs/WUB_REAL_GAME_SMOKE.md).
