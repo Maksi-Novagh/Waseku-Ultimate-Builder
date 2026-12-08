@@ -530,14 +530,16 @@ private:
             ctl::Grid::SetColumn(card,i);grid.Children().Append(card);
         }
         m_page.Children().Append(grid);
-        if(s.value("alternate_proxy_conflict",false)){
+        if(s.value("alternate_proxy_conflict",false) ||
+           s.value("third_party_loader_conflict",false)){
             auto blocked=Stack(9);
-            blocked.Children().Append(Text(L"Chargeur tiers détecté",19));
+            blocked.Children().Append(Text(L"Installation non propre : chargeur tiers",19));
             blocked.Children().Append(Text(
-                L"Data Center contient winhttp.dll ou winmm.dll. "
-                L"WUB ne remplace pas ces DLL et ne contourne aucun chargeur. "
-                L"L'intégration MelonLoader est bloquée sur cette installation "
-                L"tant que sa compatibilité n'a pas été établie.",13,true));
+                L"Un proxy DLL ou des fichiers résiduels d'un chargeur tiers "
+                L"(par exemple OnlineFix64.dll, winmm.dllk) sont présents. "
+                L"Ces fichiers ne prouvent pas qu'un chargeur est actif, "
+                L"mais bloquent les essais MelonLoader. Ne les modifiez pas. "
+                L"Utilisez une installation Steam séparée et autorisée.",13,true));
             blocked.Children().Append(Button(L"Voir le diagnostic",[this]{
                 m_tab=9;Draw();
             }));
@@ -886,6 +888,14 @@ private:
                 L"pas et n'essayez pas de le chaîner avec MelonLoader. "
                 L"Pour tester WMR, utilisez une installation Steam propre "
                 L"et autorisée, indépendante de celle-ci.",14,true));
+        }else if(gateCategory=="BLOCKED_THIRD_PARTY_LOADER"){
+            installation.Children().Append(Text(
+                L"Fichiers résiduels d'un chargeur tiers détectés "
+                L"(winmm.dllk, OnlineFix64.dll, OnlineFix.ini ou dlllist.txt). "
+                L"Ils ne prouvent pas qu'un proxy est actif, mais cette "
+                L"installation ne convient pas aux essais MelonLoader. "
+                L"Ne renommez et ne supprimez aucun fichier. "
+                L"Utilisez une autre installation Steam propre et autorisée.",14,true));
         }else if(gateCategory=="BOOTSTRAP_NOT_READY"){
             installation.Children().Append(Text(
                 L"Bootstrap réversible non prêt. Aucun Host ne doit être "
