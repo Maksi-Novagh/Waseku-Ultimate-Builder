@@ -76,6 +76,11 @@ $foreign = @(
         if (Present (Join-Path $game $name)) { $name }
     }
 )
+$foreignLoaderArtifacts = @(
+    foreach ($name in @('winmm.dllk', 'OnlineFix64.dll', 'OnlineFix.ini', 'dlllist.txt')) {
+        if (Present (Join-Path $game $name)) { $name }
+    }
+)
 $running = @((Get-Process -Name 'Data Center' -ErrorAction SilentlyContinue)).Count -gt 0
 $stateValid = $false
 if ((Leaf $stateFile) -and -not (IsLink $stateFile)) {
@@ -98,7 +103,9 @@ foreach ($path in @($mods, $userdata, $wmr, $target, $stage, $journal,
     if (IsLink $path) { $requiredPathsSafe = $false }
 }
 $blocker = if ($foreign.Count -gt 0) { 'FOREIGN_PROXY_PRESENT_NO_CHAINLOAD' }
-    elseif (-not $requiredPathsSafe) { 'UNSAFE_REPARSE_POINT' }
+    elseif ($foreignLoaderArtifacts.Count -gt 0) {
+        'THIRD_PARTY_LOADER_ARTIFACTS_REQUIRE_REVIEW'
+    } elseif (-not $requiredPathsSafe) { 'UNSAFE_REPARSE_POINT' }
     elseif ($running) { 'CLOSE_DATA_CENTER_FIRST' }
     elseif (-not (Leaf $melon) -or -not (Leaf $proxy) -or -not $stateValid) {
         'VERIFIED_REVERSIBLE_MELONLOADER_NOT_ACTIVE'
@@ -120,6 +127,7 @@ if ($Mode -eq 'Status') {
         game_executable_present = $true
         game_running = $running
         foreign_proxy_names = $foreign
+        foreign_loader_artifacts = $foreignLoaderArtifacts
         reversible_loader_state_valid = $stateValid
         melonloader_present = (Leaf $melon)
         native_proxy_present = (Leaf $proxy)
