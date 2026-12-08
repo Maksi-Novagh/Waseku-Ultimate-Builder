@@ -56,10 +56,20 @@ loader files, and runs the packaged CLI `version` command.
 An optional `-LaunchSmoke` launches only WUB Studio and observes
 the UI process/window. See [Portable QA](WUB_PORTABLE_QA.md).
 
-**Source committed; not yet tested on Windows.** The earlier
-0.1.0-preview.1 archive was locally built and opened, but the
-updated 0.1.0-preview.2 package has not been produced or validated.
-A fresh account/second PC test is still needed before release.
+**Windows 2026-12-08 evidence:** the standalone auditor PASSED on both
+preview.1 and preview.2, including ZIP extraction, full SHA-256 files,
+manifest, and CLI version. The user successfully built preview.2
+from clean source; publisher CTest passed twice (1/1 each) and archive
+round-trip checksum PASS. Local preview.2 ZIP SHA-256:
+`6c60f5fd01f9eedb181c42b9e8c0d43399fd3482852d72b9b836de0d8f29b442`.
+
+**Still pending:** opt-in portable GUI launch, fresh Windows profile or
+second PC prerequisites, onboarding and real mod loading. The ZIP is
+not verified as an uploaded GitHub Release attachment.
+
+A new `tests/Test-WubPortableFixture.ps1` runs negative checks against
+a disposable copy to ensure corrupted/unlisted and third-party loader
+files cannot pass the portable audit. New test **awaits Windows run**.
 
 ## What is actually verified?
 
