@@ -168,6 +168,12 @@ $alternateProxyNames = @(
         if ($null -ne $entry) { $candidate }
     }
 )
+$foreignLoaderArtifacts = @(
+    foreach ($candidate in @('winmm.dllk', 'OnlineFix64.dll', 'OnlineFix.ini', 'dlllist.txt')) {
+        $entry = Get-Item -LiteralPath (Join-Path $game $candidate) -Force -ErrorAction SilentlyContinue
+        if ($null -ne $entry) { $candidate }
+    }
+)
 if ($Mode -eq 'Preview') {
     Write-Host "[WMR] Host installer PREVIEW only; does not modify Data Center."
     Write-Host "[WMR] Headless smoke build requested: $([bool]$HeadlessSmoke)"
@@ -183,8 +189,12 @@ if ($Mode -eq 'Preview') {
     Write-Host "[WMR] Reversible loader journal present: $(Test-Path -LiteralPath $loaderState -PathType Leaf)"
     Write-Host "[WMR] Alternate proxy conflict: $($alternateProxyNames.Count -gt 0)"
     Write-Host "[WMR] Alternate proxy names: $($alternateProxyNames -join ', ')"
+    Write-Host "[WMR] Third-party loader artifacts: $($foreignLoaderArtifacts -join ', ')"
     if ($alternateProxyNames.Count -gt 0) {
-        Write-Warning "[WMR] BLOCKED: winhttp.dll/winmm.dll present. Inspect their origin, do not rename, delete, or bypass preflight."
+        Write-Warning "[WMR] BLOCKED: alternate DLL proxy present. Inspect origin; do not rename, delete, or bypass preflight."
+    }
+    if ($foreignLoaderArtifacts.Count -gt 0) {
+        Write-Warning "[WMR] BLOCKED: third-party loader support files detected. These do not prove active loading but rule out a clean test install."
     }
     Write-Host "[WMR] Host directory already present: $(Test-Path -LiteralPath (Join-Path $game 'Mods/Wmr.Host'))"
     Write-Host "[WMR] Host installer journal present: $(Test-Path -LiteralPath (Join-Path $game 'UserData/Wmr/host-install.json'))"
@@ -210,6 +220,9 @@ foreach($file in $required) {
 if ($Mode -eq 'Install') {
     if ($alternateProxyNames.Count -gt 0) {
         Fail 'OTHER_PROXY_DLL_PRESENT_REQUIRES_REVIEW'
+    }
+    if ($foreignLoaderArtifacts.Count -gt 0) {
+        Fail 'THIRD_PARTY_LOADER_ARTIFACTS_REQUIRE_REVIEW'
     }
     NoLink $loaderState
     if ((Get-Item -LiteralPath $loaderState).Length -gt 65536) {
