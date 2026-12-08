@@ -84,13 +84,21 @@ $probeValid = $null -ne $probe -and
     $probe.synthetic_fixture -eq $false
 
 $foreign = @()
+$foreignLoaderArtifacts = @()
 if ($bootstrapValid) {
     $foreign = @($bootstrap.conflicting_proxy_names | Where-Object { $null -ne $_ })
+    $foreignLoaderArtifacts = @(
+        $bootstrap.foreign_loader_artifacts | Where-Object { $null -ne $_ })
 } else {
     # Fail closed even if one of the nested JSON diagnostics is unavailable.
     foreach ($candidate in @('winmm.dll', 'winhttp.dll')) {
         if (Test-Path -LiteralPath (Join-Path $game $candidate)) {
             $foreign += $candidate
+        }
+    }
+    foreach ($candidate in @('winmm.dllk', 'OnlineFix64.dll', 'OnlineFix.ini', 'dlllist.txt')) {
+        if (Test-Path -LiteralPath (Join-Path $game $candidate)) {
+            $foreignLoaderArtifacts += $candidate
         }
     }
 }
@@ -104,7 +112,9 @@ $probePreflightReady = $probeValid -and
 $hostReceiptMatches = $hostBlocker -eq 'NONE'
 
 $category = if ($foreign.Count -gt 0) { 'BLOCKED_FOREIGN_PROXY' }
-    elseif (-not $bootstrapValid) { 'BLOCKED_BOOTSTRAP_DIAGNOSTIC' }
+    elseif ($foreignLoaderArtifacts.Count -gt 0) {
+        'BLOCKED_THIRD_PARTY_LOADER'
+    } elseif (-not $bootstrapValid) { 'BLOCKED_BOOTSTRAP_DIAGNOSTIC' }
     elseif (-not $loaderReady) { 'BOOTSTRAP_NOT_READY' }
     elseif (-not $probeValid) { 'BLOCKED_PROBE_DIAGNOSTIC' }
     elseif (-not $probePreflightReady) { 'PROBE_PREFLIGHT_BLOCKED' }
@@ -113,6 +123,10 @@ $category = if ($foreign.Count -gt 0) { 'BLOCKED_FOREIGN_PROXY' }
 $nextGate = switch ($category) {
     'BLOCKED_FOREIGN_PROXY' {
         'STOP_KEEP_FOREIGN_DLLS_UNCHANGED_USE_SEPARATE_CLEAN_AUTHORIZED_STEAM_INSTALL'
+        break
+    }
+    'BLOCKED_THIRD_PARTY_LOADER' {
+        'STOP_KEEP_THIRD_PARTY_ARTIFACTS_UNCHANGED_USE_SEPARATE_CLEAN_AUTHORIZED_STEAM_INSTALL'
         break
     }
     'BLOCKED_BOOTSTRAP_DIAGNOSTIC' {
@@ -142,6 +156,7 @@ Emit ([ordered]@{
     game_app_id = '4170200'
     category = $category
     foreign_proxy_names = @($foreign)
+    foreign_loader_artifacts = @($foreignLoaderArtifacts)
     bootstrap_category = if ($bootstrapValid) { [string]$bootstrap.category } else {
         'DIAGNOSTIC_UNAVAILABLE'
     }
