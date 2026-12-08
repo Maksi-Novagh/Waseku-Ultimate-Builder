@@ -112,8 +112,7 @@ When the smoke succeeds it leaves its WUB GUI open for inspection and
 retains a TEMP first-run folder while it may be in use. Close the GUI
 normally, then remove only that displayed TEMP folder.
 
-**The new first-run helper has not yet been executed on Windows.**
-The fresh-account/second-PC release gate is still open.
+**Windows run PASS, 2026-12-08:** SHA/CLI baseline, empty synthetic Steam discovery, responding WinUI PID `8448` and sandboxed startup log. Current user Steam discovery returned `found=true`; no-game Welcome/Configure card still needs a truly clean profile. The helper retained this Windows TEMP folder while the GUI could be active: `WUB-FirstRun-8c9125e1d2a44b29841fbb3b62470dd5`. **Close the window before removing that folder**, and never delete another user's settings. The fresh-account/second-PC release gate stays open.
 
 ## Remaining release gates
 
