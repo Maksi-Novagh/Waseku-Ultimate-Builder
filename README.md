@@ -69,8 +69,10 @@ evade readiness checks. Use a separate licensed Steam installation.
 A new **third-party loader footprint guard** now blocks the clean-install
 classification and guarded bootstrap/Host/probe actions on those support
 filenames, independently of active `winmm.dll`/`winhttp.dll` names.
-New synthetic Python, PowerShell and C++ tests are committed; **Windows
-revalidation pending**.
+**Windows validated on 2026-12-08:** 18 Python tests, four
+synthetic PowerShell suites and native CTest 1/1 all passed. The two
+real read-only diagnostics agree on `BLOCKED_THIRD_PARTY_LOADER` with
+these four unreviewed files; no game/save writes or runtime Host proven.
 
 The native C++ Core/CLI and WinUI Studio now also have a **read-only
 integration-gate view**: it displays the exact blocker and safe next
