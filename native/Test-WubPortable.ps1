@@ -60,10 +60,11 @@ try {
                     $name -match '(^|/)\.{1,2}(/|$)') {
                     Fail 'UNSAFE_ZIP_ENTRY_PATH'
                 }
-                if ($name -notmatch '^([^/]+)/') {
+                if ($name -match '^([^/]+)/') {
+                    $rootName = [string]$Matches[1]
+                } else {
                     Fail 'UNSAFE_ZIP_ENTRY_PATH'
                 }
-                $rootName = [string]$Matches[1]
                 if ($rootName -notmatch '^WUB-\d+\.\d+\.\d+-preview\.\d+-win-x64$') {
                     Fail 'UNEXPECTED_PORTABLE_ROOT_NAME'
                 }
@@ -133,11 +134,12 @@ try {
         [StringComparer]::OrdinalIgnoreCase)
     $prefix = $root + [IO.Path]::DirectorySeparatorChar
     foreach ($line in (Get-Content -LiteralPath $checksums -Encoding ascii)) {
-        if ($line -cnotmatch '^([a-f0-9]{64})  ([^\\:]+)$') {
+        if ($line -cmatch '^([a-f0-9]{64})  ([^\\:]+)$') {
+            $expectedHash = $Matches[1]
+            $relative = $Matches[2]
+        } else {
             Fail 'CHECKSUM_MANIFEST_INVALID_ROW'
         }
-        $expectedHash = $Matches[1]
-        $relative = $Matches[2]
         if ($relative.StartsWith('/') -or
             $relative -match '(^|/)\.{1,2}(/|$)' -or
             $relative -eq 'SHA256SUMS.txt' -or
