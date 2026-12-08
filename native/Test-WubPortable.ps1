@@ -40,7 +40,7 @@ try {
         }
         # Inspect archive structure before Expand-Archive to limit path
         # traversal, duplicate-entry and ZIP bomb risks.
-        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.ZipFile
         $zip = [IO.Compression.ZipFile]::OpenRead($artifact)
         try {
             $entries = @($zip.Entries)
@@ -57,8 +57,10 @@ try {
                 if ([string]::IsNullOrWhiteSpace($name) -or
                     $name.StartsWith('/') -or $name.Contains('\') -or
                     $name.Contains(':') -or
-                    $name -match '(^|/)\.{1,2}(/|$)' -or
-                    $name -notmatch '^([^/]+)/') {
+                    $name -match '(^|/)\.{1,2}(/|$)') {
+                    Fail 'UNSAFE_ZIP_ENTRY_PATH'
+                }
+                if ($name -notmatch '^([^/]+)/') {
                     Fail 'UNSAFE_ZIP_ENTRY_PATH'
                 }
                 $rootName = [string]$Matches[1]
@@ -75,7 +77,7 @@ try {
                 if ($bytes -gt 805306368) { Fail 'OVERSIZED_ZIP_CONTENT' }
             }
             if ($roots.Count -ne 1) { Fail 'ZIP_CONTAINS_MULTIPLE_ROOTS' }
-            $packageName = @($roots)[0]
+            $packageName = @($roots.GetEnumerator())[0]
         } finally { $zip.Dispose() }
         $temp = Join-Path ([IO.Path]::GetTempPath()) (
             'WUB-Portable-Verify-' + [guid]::NewGuid().ToString('N'))
@@ -107,6 +109,7 @@ try {
         NotLink $path
     }
     $manifest = ReadJson $manifestPath
+    if ($null -eq $manifest) { Fail 'MANIFEST_JSON_EMPTY' }
     if ($manifest.schema -ne 'wub.portable-preview.v1' -or
         $manifest.version -notmatch '^\d+\.\d+\.\d+-preview\.\d+$' -or
         $manifest.platform -ne 'windows-x64' -or
@@ -171,6 +174,9 @@ try {
     }
     foreach ($file in $files) {
         NotLink $file.FullName
+    }
+    foreach ($directory in (Get-ChildItem -LiteralPath $root -Directory -Recurse -Force)) {
+        NotLink $directory.FullName
     }
     $forbidden = @('winmm.dll','winhttp.dll','winmm.dllk',
        'version.dll','OnlineFix64.dll','OnlineFix.ini','dlllist.txt',
