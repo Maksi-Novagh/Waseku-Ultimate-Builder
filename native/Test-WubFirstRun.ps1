@@ -11,7 +11,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$ArtifactPath,
     [ValidateRange(3,30)][int]$ObserveSeconds = 10,
-    [switch]$RequireGameAbsent
+    [switch]$RequireGameAbsent,
+    [switch]$WaitForClose
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -136,7 +137,16 @@ try {
         Write-Host '[NOTE] Game not detected. Inspect the Welcome/Configure Data Center card manually.'
     }
     Write-Host '[NOTE] Inspect Settings and Connexion au jeu visually, then close WUB normally.'
-    Write-Host "[NOTE] Temporary first-run data retained while GUI may be running: $rootTemp"
+    if ($WaitForClose) {
+        Write-Host '[WUB FIRST RUN] Waiting for YOU to close the WUB window normally; sandbox will then be deleted.'
+        $proc.WaitForExit()
+        $proc.Refresh()
+        if ($proc.ExitCode -ne 0) { Fail 'FRESH_SETTINGS_GUI_NONZERO_EXIT' }
+        Write-Host '[PASS] First-run WUB window closed normally; sandbox cleanup enabled.'
+    } else {
+        Write-Host "[NOTE] Temporary first-run data retained while GUI may be running: $rootTemp"
+        Write-Host '[NOTE] Use -WaitForClose on future runs for automatic cleanup after you close the GUI.'
+    }
     Write-Host '[SAFE] No game launch, mod install, license update or edit to original WUB settings.'
 } finally {
     # Never delete a temporary LOCALAPPDATA tree while a live child GUI
