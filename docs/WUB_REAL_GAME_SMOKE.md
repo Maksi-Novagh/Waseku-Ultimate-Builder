@@ -26,10 +26,13 @@ The latter files are an **unreviewed third-party loader footprint**, not
 proof that a renamed DLL is currently loaded. A changed extension does
 NOT establish a clean authorized game installation.
 
-New source now detects these support/renamed files separately from
+New source detects these support/renamed files separately from
 active proxy filenames in the Python/PowerShell/native preflights and
-refuses Host/probe installation. Its new Windows regressions remain
-**pending**, and there has been no new real-game install.
+refuses Host/probe installation. **All new Windows regressions passed on
+2026-12-08**: Python 18/18, four PowerShell synthetic suites and native
+CTest 1/1. Both real read-only reports returned
+`BLOCKED_THIRD_PARTY_LOADER` with these four file names. There was
+no new real-game install or mod execution.
 
 Do not rename, delete, overwrite, configure, proxy-chain or patch these
 third-party DLLs, and do not bypass license, Steam or game authentication
@@ -125,7 +128,10 @@ correctly return `BLOCKED_THIRD_PARTY_LOADER` even with no
 `BLOCKED_FOREIGN_PROXY` takes precedence. The supported action is
 still an independently licensed, separate clean Steam test installation.
 
-**The expanded tests are committed but pending Windows execution.**
+**Windows test PASS, 2026-12-08:** Python 18/18, the four PowerShell
+synthetic fixtures and native CTest 1/1 all passed. Both read-only
+PowerShell and CLI reports for the actual game folder returned
+`BLOCKED_THIRD_PARTY_LOADER`; no game files were changed.
 Never rename/delete third-party files to change the classification.
 
 ## Gate B — reversible MelonLoader bootstrap
