@@ -33,6 +33,7 @@ if ($env:OS -ne 'Windows_NT') { Fail 'WINDOWS_REQUIRED' }
 $artifact = (Resolve-Path -LiteralPath $ArtifactPath -ErrorAction Stop).ProviderPath
 NotLink $artifact
 $temp = $null
+$guiLaunched = $false
 try {
     if (Test-Path -LiteralPath $artifact -PathType Leaf) {
         if ([IO.Path]::GetExtension($artifact) -ine '.zip') {
@@ -78,7 +79,10 @@ try {
                 if ($bytes -gt 805306368) { Fail 'OVERSIZED_ZIP_CONTENT' }
             }
             if ($roots.Count -ne 1) { Fail 'ZIP_CONTAINS_MULTIPLE_ROOTS' }
-            $packageName = @($roots.GetEnumerator())[0]
+            foreach ($oneRoot in $roots) {
+                $packageName = $oneRoot
+                break
+            }
         } finally { $zip.Dispose() }
         $temp = Join-Path ([IO.Path]::GetTempPath()) (
             'WUB-Portable-Verify-' + [guid]::NewGuid().ToString('N'))
@@ -216,6 +220,7 @@ try {
         }
         Write-Host '[WUB PORTABLE] Launching WUB.exe only (never Data Center)'
         $proc = Start-Process -FilePath $exe -WorkingDirectory $app -PassThru
+        $guiLaunched = $true
         Start-Sleep -Seconds $ObserveSeconds
         $proc.Refresh()
         if ($proc.HasExited) { Fail 'PORTABLE_STUDIO_EXITED_BEFORE_OBSERVATION' }
@@ -236,7 +241,7 @@ try {
     if ($null -ne $temp -and (Test-Path -LiteralPath $temp)) {
         # The GUI must not be launched from a disposable extraction, because
         # the temp root must remain available until its window is closed.
-        if ($LaunchSmoke) {
+        if ($guiLaunched) {
             Write-Host "[WUB PORTABLE] Retaining temporary GUI test extraction: $temp"
         } else {
             Remove-Item -LiteralPath $temp -Recurse -Force
