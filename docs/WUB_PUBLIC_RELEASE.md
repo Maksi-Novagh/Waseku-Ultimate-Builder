@@ -63,13 +63,20 @@ from clean source; publisher CTest passed twice (1/1 each) and archive
 round-trip checksum PASS. Local preview.2 ZIP SHA-256:
 `6c60f5fd01f9eedb181c42b9e8c0d43399fd3482852d72b9b836de0d8f29b442`.
 
-**Still pending:** opt-in portable GUI launch, fresh Windows profile or
-second PC prerequisites, onboarding and real mod loading. The ZIP is
+**Windows 2026-12-08 follow-up PASS:** the negative archive fixture refused
+README tampering, unlisted files, SHA-listed third-party loader artifacts,
+missing CLI and ZIP traversal, then revalidated the restored copy.
+The extracted preview.2 GUI smoke also PASSED (PID 23532,
+responsive WinUI window with expected WUB title). These are same-PC
+results, not a clean Windows profile test.
+
+**Still pending:** fresh Windows profile or second-PC prerequisites,
+onboarding, UI review of Connexion au jeu and actual game mod loading. The ZIP is
 not verified as an uploaded GitHub Release attachment.
 
-A new `tests/Test-WubPortableFixture.ps1` runs negative checks against
-a disposable copy to ensure corrupted/unlisted and third-party loader
-files cannot pass the portable audit. New test **awaits Windows run**.
+`tests/Test-WubPortableFixture.ps1` performed its disposable negative
+checks and **PASSED on Windows 2026-12-08**; no game files or original
+portable ZIP were changed.
 
 ## What is actually verified?
 
