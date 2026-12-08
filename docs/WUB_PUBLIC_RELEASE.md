@@ -38,7 +38,10 @@ remnants requiring review**; their presence does not prove which DLL,
 if any, is active. The new source refuses clean-install bootstrap,
 probe and Host installation on such remnants, independently of active
 alternate proxy DLLs. Expanded synthetic Python/PowerShell/C++
-regressions are committed but **not yet Windows-tested**.
+regressions **passed on Windows on 2026-12-08** (Python 18/18, four
+PowerShell suites, native CTest 1/1). The actual read-only PowerShell
+and native CLI diagnostics both returned `BLOCKED_THIRD_PARTY_LOADER`,
+with the four named remnants, no verified host and no game/save writes.
 
 The existing game folder is not a suitable integration test
 environment. Do not edit third-party files or attempt a proxy-chain.
