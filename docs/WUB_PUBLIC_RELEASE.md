@@ -92,6 +92,20 @@ also reads the Windows user registry; the helper does not override
 that. A genuine clean-account/second-PC first-run test and visual
 review remain outstanding.
 
+## 2026-12-08 second-PC trial-kit tooling (new source)
+
+`native/Prepare-WubPortableTrial.ps1` is an opt-in, non-overwriting
+assembler for the existing verified preview.2 ZIP. It rechecks archive
+integrity, copies the ZIP and both standalone QA scripts into a
+transfer-ready folder under `native/dist`, writes SHA-256 transfer
+checksums and second-PC instructions. It does NOT publish a GitHub
+Release, rebuild the application or install/load any game DLL.
+
+The first-run checker also now supports `-WaitForClose`: after a
+manual GUI close it removes its own disposable LOCALAPPDATA sandbox.
+These **new source changes still need a Windows run**. R1 remains
+open until a real clean-account/second-PC onboarding check is done.
+
 ## What is actually verified?
 
 ### WUB 0.1.0-preview.1 — first successful packaging (2026-12-07)
