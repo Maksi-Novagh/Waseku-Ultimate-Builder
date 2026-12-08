@@ -1,8 +1,10 @@
 # WUB — second Windows PC portable preview QA
 
-Status on 2026-12-08: this audit script is committed but has NOT
-yet been executed on Windows. Do not equate packaging with a working
-in-game mod loader.
+Status on 2026-12-08: the portable auditor **passed on Windows** for both
+preview.1 and the newly published-to-disk preview.2 ZIP. Native build,
+CTest twice, archive re-extraction, full SHA-256 checks and packaged CLI
+all PASS. **No preview.2 GUI or fresh Windows account/second PC tested yet.**
+Packaging is not proof of actual game mod loading.
 
 ## Purpose
 
@@ -12,22 +14,25 @@ PowerShell 7. The app itself should need only the supported Microsoft
 Visual C++ x64 Redistributable and Windows App SDK Runtime compatible
 with pinned WinAppSDK 2.7.0. It does not install these prerequisites.
 
-## Make the updated preview on the development PC
+## Preview.2 local artifact — already built
 
-From the repository root:
-
-    git pull origin main
-    pwsh -NoProfile -File .\native\Publish-WUB.ps1 -Version '0.1.0-preview.2'
-
-The publisher rebuilds native Studio/CLI and runs CTest, packages a
-clean Git revision with app-local WinUI DLLs, writes a SHA-256 manifest,
-and round-trip checks the ZIP. It refuses to overwrite an existing
-archive. The expected local file, if the build succeeds, is:
+The developer ran `native/Publish-WUB.ps1 -Version '0.1.0-preview.2'`
+successfully on Windows on 2026-12-08. It compiled C++20/WinUI Studio,
+ran CTest 1/1 PASS twice, generated and re-extracted the following ZIP
+and verified its SHA-256 manifest:
 
     native\dist\WUB-0.1.0-preview.2-win-x64.zip
 
-No new archive exists as a verified release until the developer runs
-that build successfully. The earlier preview.1 ZIP is a different build.
+**ZIP SHA-256:** `6c60f5fd01f9eedb181c42b9e8c0d43399fd3482852d72b9b836de0d8f29b442`
+
+`native/Test-WubPortable.ps1` also independently audited the ZIP
+and passed its packaged CLI smoke test. Preview.1 similarly passed.
+
+Do **not** rerun the publisher with the same preview.2 version: it
+intentionally refuses overwriting an existing archive. This ZIP was
+created on the user's PC, **not uploaded to a verified GitHub Release**.
+Future revisions should choose a distinct preview version and run the
+same checks.
 
 ## Offline archive and CLI check on any Windows PC
 
@@ -46,6 +51,20 @@ MelonLoader or Steam, and does NOT install anything.
 Alternatively pass the already extracted WUB-...-win-x64 directory
 as -ArtifactPath. For a ZIP input, verification uses a disposable TEMP
 folder and cleans it afterward.
+
+## New negative regression for archive safety
+
+A new fixture checks that the verifier rejects **tampered or unexpected
+files**, not only valid archives. It works on an extracted disposable
+copy of the already-built ZIP, not the original:
+
+    pwsh -NoProfile -File .\tests\Test-WubPortableFixture.ps1 -ArtifactPath '.\native\dist\WUB-0.1.0-preview.2-win-x64.zip'
+
+It tests checksum tampering, unlisted files, a SHA-listed `winmm.dllk`,
+missing CLI binary, and a malicious ZIP traversal entry. Finally,
+it rechecks the restored TEMP copy. No WUB GUI or Data Center runs.
+
+**This NEW negative-test fixture is committed but not yet Windows-tested.**
 
 ## Optional WUB GUI check
 
@@ -77,9 +96,10 @@ B0h loader-remnant guards passed Windows tests on 2026-12-08:
 Python 18/18, four PowerShell fixtures, native CTest 1/1 and both real
 read-only diagnoses. This is separate from the portable QA.
 
-The NEW portable ZIP auditor and any preview.2 package are unverified
-until the Windows commands pass. R1 remains incomplete until portable
-dependencies, GUI, and first-run flows work in a fresh environment.
+The standalone auditor and preview.2 archive already passed the original
+Windows positive tests. The NEW negative-test fixture and preview.2 GUI
+smoke remain pending. R1 remains incomplete until portable dependencies,
+GUI, and first-run flows work in a fresh environment.
 R2/R2a in-game callbacks still require a separately authorized clean
 Steam test installation. Do not rename, delete, bypass or chainload
 third-party game-loader files.
