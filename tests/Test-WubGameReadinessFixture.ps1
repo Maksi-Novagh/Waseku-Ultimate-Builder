@@ -82,6 +82,27 @@ try {
         Write-Host "[PASS] $name blocks all later integration stages."
     }
 
+    foreach ($artifact in @('winmm.dllk', 'OnlineFix64.dll', 'OnlineFix.ini', 'dlllist.txt')) {
+        $path = Join-Path $game $artifact
+        try {
+            [IO.File]::WriteAllText($path, 'NONEXECUTABLE_THIRD_PARTY_LOADER_REMNANT')
+            $report = Inspect
+            Require ($report.category -eq 'BLOCKED_THIRD_PARTY_LOADER') (
+                'THIRD_PARTY_REMNANT_WAS_NOT_BLOCKED')
+            Require (@($report.foreign_proxy_names).Count -eq 0) (
+                'REMNANT_MISIDENTIFIED_AS_ACTIVE_PROXY')
+            Require (@($report.foreign_loader_artifacts).Contains($artifact)) (
+                'REMNANT_NOT_IN_READINESS_INVENTORY')
+            Require ($report.reversible_loader_ready -eq $false) (
+                'REMNANT_APPROVED_REVERSIBLE_LOADER')
+            Require ($report.next_gate.StartsWith('STOP_KEEP_THIRD_PARTY_ARTIFACTS')) (
+                'REMNANT_FAILED_TO_STOP_INSTALL')
+        } finally {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        }
+        Write-Host "[PASS] Read-only readiness refuses $artifact remnants."
+    }
+
     $interop = Join-Path $game 'MelonLoader/Il2CppAssemblies/UnityEngine.IMGUIModule.dll'
     Rename-Item -LiteralPath $interop -NewName 'UnityEngine.IMGUIModule.dll.not-present'
     try {
