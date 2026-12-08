@@ -87,6 +87,34 @@ au jeu warning. The smoke does not verify each screen automatically.
 A launch may read the Steam libraries for discovery but does not modify
 game files or saves.
 
+## Fresh-settings / first-run smoke (new; Windows test pending)
+
+A standalone `native/Test-WubFirstRun.ps1` runs an additional smoke of
+an **already-extracted** preview.2 without changing your normal WUB
+settings. It audits the portable package first, then checks that the
+native CLI correctly reports no game for an EMPTY synthetic Steam
+library under TEMP. It launches only `App/WUB.exe` with TEMP
+`LOCALAPPDATA` and `APPDATA`, verifies a responsive WinUI window and
+checks the WUB startup trace in that isolated settings folder.
+
+Run after closing the previous WUB window:
+
+    pwsh -NoProfile -File .\native\Test-WubFirstRun.ps1 -ArtifactPath '.\native\dist\extracted-preview-2\WUB-0.1.0-preview.2-win-x64'
+
+**Important:** this does not change Windows Steam registry discovery.
+On a PC where Steam already has Data Center, WUB may still detect the
+game. That is not proof of missing-game onboarding. On a genuinely
+clean user account or second Windows PC with no Data Center, use
+`-RequireGameAbsent` and visually check the Welcome/Configure
+Data Center card. Do not use that flag on a PC with the game installed.
+
+When the smoke succeeds it leaves its WUB GUI open for inspection and
+retains a TEMP first-run folder while it may be in use. Close the GUI
+normally, then remove only that displayed TEMP folder.
+
+**The new first-run helper has not yet been executed on Windows.**
+The fresh-account/second-PC release gate is still open.
+
 ## Remaining release gates
 
 The original 0.1.0-preview.1 ZIP was built and launched on the author's
