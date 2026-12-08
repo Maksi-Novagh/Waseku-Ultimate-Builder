@@ -114,6 +114,33 @@ normally, then remove only that displayed TEMP folder.
 
 **Windows run PASS, 2026-12-08:** SHA/CLI baseline, empty synthetic Steam discovery, responding WinUI PID `8448` and sandboxed startup log. Current user Steam discovery returned `found=true`; no-game Welcome/Configure card still needs a truly clean profile. The helper retained this Windows TEMP folder while the GUI could be active: `WUB-FirstRun-8c9125e1d2a44b29841fbb3b62470dd5`. **Close the window before removing that folder**, and never delete another user's settings. The fresh-account/second-PC release gate stays open.
 
+## Transfer-ready second-PC kit (new source; Windows run pending)
+
+Instead of rebuilding preview.2, use the existing SHA-256-verified local
+ZIP to assemble a private transfer folder from the repository root:
+
+    pwsh -NoProfile -File .\native\Prepare-WubPortableTrial.ps1 -ArtifactPath '.\native\dist\WUB-0.1.0-preview.2-win-x64.zip'
+
+This creates (when successful) a new, non-overwriting
+`native/dist/WUB-0.1.0-preview.2-win-x64-SecondPC-Trial` directory with
+the existing ZIP, standalone portable auditor and first-run script,
+`README-SECOND-PC.txt`, and `SHA256-TRANSFER.txt`. The script first
+revalidates the original archive/CLI; it does not compile, install or
+launch Data Center. **Kit creation has not yet been executed on Windows.**
+
+Copy the ENTIRE directory onto another Windows PC or fresh account.
+The readme explains the CLI audit, ZIP extraction, and first-run
+`-RequireGameAbsent -WaitForClose` check. The `-WaitForClose` option
+waits until you close WUB yourself, then cleans only its disposable
+first-run TEMP settings folder. It was added after the initial
+settings-isolation smoke and is not yet independently Windows-tested.
+
+**The earlier 2026-12-08 first-run run retained**
+`WUB-FirstRun-8c9125e1d2a44b29841fbb3b62470dd5` under Windows TEMP.
+After closing that particular WUB GUI, the developer may safely
+delete that exact temporary folder; it is not the normal WUB settings.
+Never delete another user's folders, or delete this while its GUI runs.
+
 ## Remaining release gates
 
 The original 0.1.0-preview.1 ZIP was built and launched on the author's
