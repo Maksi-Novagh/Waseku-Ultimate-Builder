@@ -89,10 +89,15 @@ never authorizes game installation or verifies Steam entitlement.
 For a first real callback and Host heartbeat, use a separate properly
 licensed clean Steam test installation and the documented reversible gates.
 
-For the portable preview, a **new standalone ZIP integrity/CLI/optional GUI
-auditor** is available at `native/Test-WubPortable.ps1`. Its source has
-not yet been Windows-tested. The portable ZIP has not been validated
-on a fresh PC. See [portable second-PC QA](docs/WUB_PORTABLE_QA.md).
+For the portable preview, the standalone ZIP integrity/CLI auditor at
+`native/Test-WubPortable.ps1` **PASSED on Windows (2026-12-08)** for both
+the previous preview.1 and the new preview.2 ZIP. The preview.2
+publisher also passed native CTest twice and archive checks; local ZIP
+SHA-256: `6c60f5fd01f9eedb181c42b9e8c0d43399fd3482852d72b9b836de0d8f29b442`.
+The optional `-LaunchSmoke` UI test and fresh-PC verification are still
+pending. A new TEMP-only `tests/Test-WubPortableFixture.ps1` checks
+tamper/refusal cases (Windows validation pending). See
+[portable second-PC QA](docs/WUB_PORTABLE_QA.md).
 
 See [minimal Host build](docs/WUB_MINIMAL_HOST_BUILD.md),
 [SHA-bound headless Host smoke](docs/WUB_HEADLESS_SMOKE.md) and
